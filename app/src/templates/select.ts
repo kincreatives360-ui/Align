@@ -20,6 +20,8 @@ export function applyTemplate(state: ProjectState, template: Template): ProjectS
     ...state,
     templateId: template.id,
     params: {},
+    ...(template.movo ? { frame: { ...state.frame, aspect: template.frame } } : {}),
+    ...(template.movo ? { animation: { ...state.animation, duration: 0, ...template.movo.animation } } : {}),
     style: state.keepStyle ? state.style : styleWithDefaults(template.style),
   };
 }

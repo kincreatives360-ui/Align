@@ -9,6 +9,7 @@ import { SCHEMA_VERSION } from './types';
 export const BASE_STYLE: StyleTree = {
   card: {
     radius: .06,
+    shape: 'normal',
     border: 0,
     aspect: 'auto',
     back: 'mirror',

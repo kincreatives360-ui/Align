@@ -42,6 +42,12 @@ describe('buildFrame', () => {
     for (const c of d.cards) expect(Number.isNaN(c.opacity)).toBe(false);
   });
 
+  it('keeps profile-only MOVO spinner size out of the card height scale', () => {
+    const frame = buildFrame(stateFor('movo.spinner.spinner-01'), 0, 360, 450);
+    expect(frame.cards[0].h).toBeCloseTo(0.8);
+    expect(frame.cards.some(card => card.opacity > 0.002)).toBe(true);
+  });
+
   it('uses the shared Animation speed in the existing template layout pipeline', () => {
     const normal = stateFor('carousel-classic');
     const fast = stateFor('carousel-classic');
@@ -548,3 +554,5 @@ describe('mediaPicker', () => {
     expect(mediaPicker({ order: 'in', seed: 1, images: [], set: 'auto' })(0)?.id).toBe('photo-01');
   });
 });
+
+

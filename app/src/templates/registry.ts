@@ -11,6 +11,7 @@ import { KINETIC_TEMPLATES } from './catalog/kinetic';
 import { SCULPTURE_TEMPLATES } from './catalog/sculpture';
 import { CHOREOGRAPHY_A_TO_E_TEMPLATES } from './catalog/choreographyAtoE';
 import { CHOREOGRAPHY_F_TO_J_TEMPLATES } from './catalog/choreographyFtoJ';
+import { MOVO_TEMPLATES, MOVO_CATEGORIES } from './catalog/movo';
 
 export const LIQUID_LENS: Template = GLASS_TEMPLATES[0];
 import {
@@ -36,6 +37,7 @@ export const CATEGORIES: { id: CategoryId; label: string }[] = [
   { id: 'kinetic', label: 'Kinetic' },
   { id: 'sculpture', label: 'Sculpture' },
   { id: 'choreo', label: 'Choreography' },
+  ...MOVO_CATEGORIES,
 ];
 
 /** A gentle horizontal drift — enough to prove the pipeline end to end. */
@@ -194,6 +196,7 @@ export const TEMPLATES: Template[] = [
   ...SCULPTURE_TEMPLATES,
   ...CHOREOGRAPHY_A_TO_E_TEMPLATES,
   ...CHOREOGRAPHY_F_TO_J_TEMPLATES,
+  ...MOVO_TEMPLATES,
 ];
 
 const BY_ID = new Map<string, Template>([

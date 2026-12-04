@@ -540,10 +540,12 @@ describe('template categories', () => {
 
     expect(archivedIds).toHaveLength(166);
     expect(new Set(archivedIds).size).toBe(166);
-    expect(catalogIds).toHaveLength(171);
-    expect(new Set(catalogIds).size).toBe(171);
-    expect(catalogIds.filter(id => !appOnlyIds.has(id)).sort()).toEqual([...archivedIds].sort());
-    expect(CATEGORIES).toHaveLength(11);
+    const movoIds = TEMPLATES.filter(template => template.movo).map(template => template.id);
+    expect(movoIds).toHaveLength(147);
+    expect(catalogIds).toHaveLength(318);
+    expect(new Set(catalogIds).size).toBe(318);
+    expect(catalogIds.filter(id => !appOnlyIds.has(id)).sort()).toEqual([...archivedIds, ...movoIds].sort());
+    expect(CATEGORIES).toHaveLength(22);
     expect(new Set(TEMPLATES.map(template => template.cat))).toEqual(new Set(CATEGORIES.map(category => category.id)));
 
     for (const id of APP_ONLY_TEMPLATE_IDS) {
@@ -568,6 +570,17 @@ describe('template categories', () => {
       { id: 'kinetic', label: 'Kinetic' },
       { id: 'sculpture', label: 'Sculpture' },
       { id: 'choreo', label: 'Choreography' },
+      { id: 'movo-frames', label: 'Movo Frames' },
+      { id: 'movo-orbit', label: 'Movo Orbit' },
+      { id: 'movo-paper', label: 'Movo Paper' },
+      { id: 'movo-showcase', label: 'Movo Showcase' },
+      { id: 'movo-sliders', label: 'Movo Sliders' },
+      { id: 'movo-sphere', label: 'Movo Sphere' },
+      { id: 'movo-spinner', label: 'Movo Spinner' },
+      { id: 'movo-stack', label: 'Movo Stack' },
+      { id: 'movo-stickers', label: 'Movo Stickers' },
+      { id: 'movo-twist', label: 'Movo Twist' },
+      { id: 'movo-wheel', label: 'Movo Wheel' },
     ]);
 
     const categoryIds = new Set(CATEGORIES.map(category => category.id));

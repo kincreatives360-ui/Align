@@ -30,13 +30,20 @@ export function clipLength(state: ProjectState): number {
   const t = byId(state.templateId);
   if (!t) return 10;
   const d = durationRef(t, state.params);
-  return animationLoopDuration(d, state.animation);
+  return t.movo
+    ? Math.max(0.5, state.animation.duration > 0 ? state.animation.duration : d)
+    : animationLoopDuration(d, state.animation);
 }
 
 /** Get clip info: { loop, clip, rate, loops } — same shape as the reference. */
 export function clipInfo(state: ProjectState): { loop: number; clip: number; rate: number; loops: number } {
   const t = byId(state.templateId);
-  const loop = t ? animationLoopDuration(durationRef(t, state.params), state.animation) : 10;
+  const d = t ? durationRef(t, state.params) : 10;
+  const loop = t
+    ? t.movo
+      ? Math.max(0.5, state.animation.duration > 0 ? state.animation.duration : d)
+      : animationLoopDuration(d, state.animation)
+    : 10;
   const ex = state.export;
   const clip = Math.max(0.5, ex?.duration || loop);
   if (!ex?.seamless) {
