@@ -10,6 +10,7 @@ const template = (style?: Template['style']): Template => ({
   n: 4,
   aspect: 1.5,
   frame: '16:9',
+  params: [],
   style,
   layout: () => ({}),
 });

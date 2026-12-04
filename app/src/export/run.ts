@@ -109,6 +109,12 @@ export async function runExport(state: ProjectState): Promise<void> {
       const el = elementFor(item);
       if (el && item.kind === 'image' && el instanceof HTMLImageElement) logos.set(item.id, el);
     }
+    const logoId = state.style.logo.id;
+    if (logoId && !logos.has(logoId)) {
+      const { getLogoElement } = await import('../brand/brand');
+      const brandLogo = await getLogoElement(logoId);
+      if (brandLogo) logos.set(logoId, brandLogo);
+    }
     
     const appLike = makeAppLike(state, renderer!, logos);
     const signal = { aborted: false } as AbortSignal;

@@ -52,7 +52,7 @@ describe('reference template controls', () => {
         path: 'params.gap',
         label: 'Gap',
         min: 0,
-        max: 1.5,
+        max: 4.5,
         step: 0.01,
         def: 0.3,
         unit: 'rem',
@@ -73,8 +73,8 @@ describe('reference template controls', () => {
         type: 'range',
         path: 'params.orphan',
         label: 'Orphan',
-        min: -2,
-        max: 2,
+        min: -8,
+        max: 8,
         step: 0.5,
         def: 0,
       },
@@ -90,6 +90,18 @@ describe('reference template controls', () => {
       },
       { type: 'toggle', path: 'params.counter', label: 'Counter', def: false },
     ]);
+  });
+
+  it('widens continuous controls and card counts while keeping percent controls bounded', () => {
+    const controls = adaptReferenceControls([
+      { key: 'tilt', label: 'Tilt', type: 'range', min: -0.3, max: 0.3, step: 0.01, def: 0 },
+      { key: 'count', label: 'Cards', type: 'range', min: 1, max: 24, step: 1, def: 8 },
+      { key: 'opacity', label: 'Opacity', type: 'range', min: 0.2, max: 1, step: 0.01, def: 0.8 },
+    ]);
+
+    expect(controls[0]).toMatchObject({ min: -2, max: 2 });
+    expect(controls[1]).toMatchObject({ min: 1, max: 100 });
+    expect(controls[2]).toMatchObject({ min: 0, max: 1 });
   });
 
   it('keeps explicit source group order and the existing auto-groups for app controls', () => {
@@ -110,7 +122,8 @@ describe('reference template controls', () => {
     } as Template;
 
     expect(controlGroups(template).map(group => [group.title, group.controls.map(c => c.label)])).toEqual([
-      ['Motion', ['Speed', 'Cards']],
+      // Explicit template Speed suppresses the shared duplicate.
+      ['Motion', ['Cards']],
       ['Motion', ['Gap']],
       ['Layout', ['Flow']],
     ]);

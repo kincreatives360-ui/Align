@@ -102,9 +102,10 @@ export const blobToDataURL = (b: Blob): Promise<string> =>
 export const dataURLToBlob = async (u: string): Promise<Blob> => (await fetch(u)).blob();
 
 /* ---------- the AlignCanvas library: media/library/manifest.json ---------- */
-const LIB = new URL('./media/library/', import.meta.url);
-
-export const libUrl = (p: string): string => new URL(p, LIB).href;
+export const libUrl = (p: string): string => {
+  if (p.startsWith('http://') || p.startsWith('https://') || p.startsWith('data:')) return p;
+  return `/media/library/${p.replace(/^\//, '')}`;
+};
 
 let libP: Promise<LibraryItem[]> | null = null;
 

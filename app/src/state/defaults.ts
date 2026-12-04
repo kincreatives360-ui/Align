@@ -117,6 +117,37 @@ export const DEFAULT_MEDIA: MediaState = {
   images: [],
 };
 
+export const DEFAULT_ANIMATION = {
+  duration: 0,
+  alternate: false,
+  movement: 'auto',
+  direction: 'forward',
+  speed: 1,
+  window: 0,
+  tilt: false,
+  easingIntensity: 0.5,
+  easingCurve: 'default',
+  inOut: false,
+  previewFps: 60,
+} as const;
+
+export const DEFAULT_COMPOSITION = {
+  padding: 0,
+  displacement: 'normal',
+  distribution: {
+    enabled: false,
+    axis: 'vertical',
+    fill: true,
+    gap: 0.08,
+    columns: 3,
+    symmetry: 1,
+    fade: 0,
+    x: 0,
+    y: 0,
+    z: 0,
+  },
+} as const;
+
 /** A brand-new, empty project. */
 export function newProject(): ProjectState {
   return {
@@ -125,6 +156,8 @@ export function newProject(): ProjectState {
     templateId: 'carousel-classic',
     params: {},
     style: structuredClone(BASE_STYLE),
+    animation: { ...DEFAULT_ANIMATION },
+    composition: structuredClone(DEFAULT_COMPOSITION),
     keepStyle: false,
     media: structuredClone(DEFAULT_MEDIA),
     frame: { ...DEFAULT_FRAME },

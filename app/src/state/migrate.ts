@@ -1,6 +1,6 @@
 import type { ProjectState } from './types';
 import { SCHEMA_VERSION } from './types';
-import { newProject, BASE_STYLE } from './defaults';
+import { newProject, BASE_STYLE, DEFAULT_ANIMATION, DEFAULT_COMPOSITION } from './defaults';
 
 /**
  * Bring a saved project up to the current schema.
@@ -37,7 +37,14 @@ export function migrate(draft: unknown): ProjectState {
 
   if (oldVersion > SCHEMA_VERSION) {
     // A newer file than we understand: use it anyway, keeping what we can.
-    return { ...fresh, ...d, v: SCHEMA_VERSION, style: mergeStyle(d.style) };
+    return {
+      ...fresh,
+      ...d,
+      v: SCHEMA_VERSION,
+      style: mergeStyle(d.style),
+      animation: { ...DEFAULT_ANIMATION, ...(d.animation ?? {}) },
+      composition: { ...DEFAULT_COMPOSITION, ...(d.composition ?? {}), distribution: { ...DEFAULT_COMPOSITION.distribution, ...(d.composition?.distribution ?? {}) } },
+    };
   }
 
   // For version 1 projects, reset fx to new defaults to avoid black screen
@@ -51,6 +58,8 @@ export function migrate(draft: unknown): ProjectState {
     ...d,
     v: SCHEMA_VERSION,
     style: mergeStyle(style),
+    animation: { ...DEFAULT_ANIMATION, ...(d.animation ?? {}) },
+    composition: { ...DEFAULT_COMPOSITION, ...(d.composition ?? {}), distribution: { ...DEFAULT_COMPOSITION.distribution, ...(d.composition?.distribution ?? {}) } },
     frame: { ...fresh.frame, ...(d.frame ?? {}) },
     export: { ...fresh.export, ...(d.export ?? {}) },
     media: { ...fresh.media, ...(d.media ?? {}), images: d.media?.images ?? [] },

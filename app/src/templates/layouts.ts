@@ -22,16 +22,16 @@ import {
 } from './kit';
 
 /** Classic horizontal carousel - continuous motion. */
-export function carouselLayout(i: number, _P: P, env: Env): CardPose {
+export function carouselLayout(i: number, P: P, env: Env): CardPose {
   const n = env.n;
   const spread = Math.min(n, 7);
   const offset = i - (spread - 1) / 2;
   const phase = (env.p + i / Math.max(1, n)) % 1;
-  const x = (offset + Math.sin(phase * Math.PI * 2) * 0.35) * (env.w + 0.12);
+  const x = (offset + Math.sin(phase * Math.PI * 2) * num(P.drift, 0.35)) * (env.w + 0.12) * num(P.spacing, 1);
   return {
     x,
-    y: Math.sin(phase * Math.PI * 2 + i) * 0.05,
-    z: -Math.abs(offset) * 0.12,
+    y: Math.sin(phase * Math.PI * 2 + i) * num(P.lift, 0.05),
+    z: -Math.abs(offset) * num(P.depth, 0.12),
     ry: offset * -0.18,
   };
 }
@@ -76,32 +76,33 @@ export function stackShuffleLayout(i: number, P: P, env: Env): CardPose {
 }
 
 /** Ring layout - cards orbit in a circle. */
-export function ringLayout(i: number, _P: P, env: Env): CardPose {
+export function ringLayout(i: number, P: P, env: Env): CardPose {
   const n = env.n;
-  const angle = (i / n) * TAU + env.p * TAU;
-  const radius = env.w * 0.8 + 0.5;
+  const angle = (i / n) * TAU + env.p * TAU * num(P.turns, 1);
+  const radius = (env.w * 0.8 + 0.5) * num(P.radius, 1);
   const x = Math.cos(angle) * radius;
   const z = Math.sin(angle) * radius;
   const ry = angle + Math.PI / 2;
   
-  const y = Math.sin(env.p * TAU * 2 + i) * 0.1;
+  const y = Math.sin(env.p * TAU * 2 + i) * num(P.wobble, 0.1);
   
   return { x, y, z, ry, s: 1, o: 1 };
 }
 
 /** Grid layout - cards in a responsive grid. */
-export function gridLayout(i: number, _P: P, env: Env): CardPose {
+export function gridLayout(i: number, P: P, env: Env): CardPose {
   const n = env.n;
-  const cols = Math.ceil(Math.sqrt(n));
+  const cols = Math.max(1, Math.min(n, Math.round(num(P.cols, Math.ceil(Math.sqrt(n))))));
   const rows = Math.ceil(n / cols);
   const col = i % cols;
   const row = Math.floor(i / cols);
   
   const spacing = 1.2;
-  const x = (col - (cols - 1) / 2) * spacing * (env.w + 0.1);
-  const y = (row - (rows - 1) / 2) * spacing * (env.h + 0.1) * -1;
+  const gap = num(P.gap, 0.1);
+  const x = (col - (cols - 1) / 2) * spacing * (env.w + gap);
+  const y = (row - (rows - 1) / 2) * spacing * (env.h + gap) * -1;
   
-  const breath = Math.sin(env.p * TAU + i * 0.5) * 0.05;
+  const breath = Math.sin(env.p * TAU + i * 0.5) * num(P.breath, 0.05);
   const ry = Math.sin(env.p * TAU * 0.5 + i) * 0.1;
   
   return {
@@ -115,17 +116,17 @@ export function gridLayout(i: number, _P: P, env: Env): CardPose {
 }
 
 /** Perspective layout - custom camera for dramatic 3D. */
-export function perspectiveLayout(i: number, _P: P, env: Env): CardPose {
+export function perspectiveLayout(i: number, P: P, env: Env): CardPose {
   const n = env.n;
   const spread = Math.min(n, 7);
   const offset = i - (spread - 1) / 2;
   const phase = (env.p + i / Math.max(1, n)) % 1;
   
-  const x = offset * (env.w + 0.2);
-  const y = Math.sin(phase * Math.PI * 2 + i) * 0.1;
-  const z = -Math.abs(offset) * 0.3 + Math.sin(phase * Math.PI * 2) * 0.2;
+  const x = offset * (env.w + 0.2) * num(P.spacing, 1);
+  const y = Math.sin(phase * Math.PI * 2 + i) * 0.1 * num(P.sway, 1);
+  const z = -Math.abs(offset) * num(P.depth, 0.3) + Math.sin(phase * Math.PI * 2) * 0.2 * num(P.sway, 1);
   const ry = offset * -0.25;
-  const rx = Math.sin(phase * Math.PI * 2) * 0.2;
+  const rx = Math.sin(phase * Math.PI * 2) * 0.2 * num(P.sway, 1);
   
   return { x, y, z, rx, ry, s: 1, o: 1 };
 }

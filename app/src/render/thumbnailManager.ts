@@ -1,0 +1,207 @@
+import { Renderer } from './Renderer';
+import { buildFrame } from '../engine/buildFrame';
+import { durationRef, numOr } from '../engine/timing';
+import { byId } from '../templates/registry';
+import { defaults } from '../templates/params';
+import { newProject, BASE_STYLE } from '../state/defaults';
+import type { ProjectState } from '../state/types';
+import type { Template } from '../templates/types';
+import { useProject } from '../state/store';
+
+const THUMB_W = 320;
+const THUMB_H = 256;
+
+interface RegisteredCard {
+  id: string;
+  canvas: HTMLCanvasElement;
+  ctx: CanvasRenderingContext2D;
+  onLoaded?: () => void;
+  rendered: boolean;
+}
+
+let offscreenCanvas: HTMLCanvasElement | null = null;
+let thumbRenderer: Renderer | null = null;
+
+function getThumbRenderer(): Renderer | null {
+  if (!thumbRenderer && typeof document !== 'undefined') {
+    try {
+      offscreenCanvas = document.createElement('canvas');
+      offscreenCanvas.width = THUMB_W;
+      offscreenCanvas.height = THUMB_H;
+      thumbRenderer = new Renderer(offscreenCanvas);
+    } catch (e) {
+      console.warn('Align: thumbnail WebGL renderer failed to initialize:', e);
+      return null;
+    }
+  }
+  return thumbRenderer;
+}
+
+export function thumbState(t: Template, media: ProjectState['media']): ProjectState {
+  const s = newProject();
+  s.templateId = t.id;
+  s.params = defaults(t);
+  s.style = structuredClone(BASE_STYLE);
+  if (t.style) {
+    for (const [group, values] of Object.entries(t.style)) {
+      if (values && typeof values === 'object' && group in s.style) {
+        Object.assign((s.style as any)[group], values);
+      }
+    }
+  }
+  s.style.labels.on = false;
+  if (s.style.title) s.style.title.on = false;
+  if (s.style.logo) s.style.logo.on = false;
+  s.media = media;
+  return s;
+}
+
+export function thumbTime(t: Template, s: ProjectState): number {
+  if (t.kind === 'flare') {
+    const P = s.params as Record<string, unknown>;
+    return numOr(P.hold, 0.4) + numOr(P.antic, 0.2) + numOr(P.sweep, 0.8) * 0.42;
+  }
+  return durationRef(t, s.params) * (t.step ? 0.32 : 0.12);
+}
+
+class ThumbnailQueue {
+  private cards = new Map<string, RegisteredCard>();
+  private queue: string[] = [];
+  private hoveredId: string | null = null;
+  private hoverStart = 0;
+  private isTicking = false;
+
+  constructor() {
+    if (typeof window !== 'undefined') {
+      useProject.subscribe((state, prev) => {
+        if (state.state.media !== prev.state.media) {
+          this.invalidateAll();
+        }
+      });
+    }
+  }
+
+  register(id: string, canvas: HTMLCanvasElement, onLoaded?: () => void): () => void {
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return () => {};
+
+    const card: RegisteredCard = {
+      id,
+      canvas,
+      ctx,
+      onLoaded,
+      rendered: false,
+    };
+    this.cards.set(id, card);
+    if (!this.queue.includes(id)) {
+      this.queue.push(id);
+    }
+    this.ensureTick();
+
+    return () => {
+      this.cards.delete(id);
+      const qIdx = this.queue.indexOf(id);
+      if (qIdx >= 0) this.queue.splice(qIdx, 1);
+      if (this.hoveredId === id) {
+        this.hoveredId = null;
+      }
+    };
+  }
+
+  hover(id: string): void {
+    if (this.hoveredId === id) return;
+    if (this.hoveredId) {
+      // Restore previous hovered card to still frame
+      this.renderStill(this.hoveredId);
+    }
+    this.hoveredId = id;
+    this.hoverStart = performance.now();
+    this.ensureTick();
+  }
+
+  unhover(id: string): void {
+    if (this.hoveredId === id) {
+      this.hoveredId = null;
+      this.renderStill(id);
+    }
+  }
+
+  private invalidateAll(): void {
+    this.cards.forEach(c => {
+      c.rendered = false;
+      if (!this.queue.includes(c.id)) {
+        this.queue.push(c.id);
+      }
+    });
+    this.ensureTick();
+  }
+
+  private renderStill(id: string): void {
+    const card = this.cards.get(id);
+    if (!card) return;
+    this.drawCard(card);
+  }
+
+  private drawCard(card: RegisteredCard, timeOffset?: number): boolean {
+    const r = getThumbRenderer();
+    const t = byId(card.id);
+    if (!r || !t) return false;
+
+    const media = useProject.getState().state.media;
+    const s = thumbState(t, media);
+    const baseT = thumbTime(t, s);
+    const T = timeOffset !== undefined ? baseT + timeOffset : baseT;
+
+    try {
+      const desc = buildFrame(s, T, THUMB_W, THUMB_H, { thumb: true, rate: 1 });
+      r.snapshot(desc, card.ctx);
+      if (!card.rendered) {
+        card.rendered = true;
+        card.onLoaded?.();
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  private ensureTick(): void {
+    if (this.isTicking) return;
+    this.isTicking = true;
+    this.tick();
+  }
+
+  private tick = (): void => {
+    const start = performance.now();
+
+    // 1. If currently hovering a card, animate it continuously
+    if (this.hoveredId) {
+      const hoveredCard = this.cards.get(this.hoveredId);
+      if (hoveredCard) {
+        const offset = (start - this.hoverStart) / 1000;
+        this.drawCard(hoveredCard, offset);
+      } else {
+        this.hoveredId = null;
+      }
+    }
+
+    // 2. Process background queue within an 8ms frame budget
+    while (this.queue.length > 0 && performance.now() - start < 8) {
+      const nextId = this.queue.shift();
+      if (!nextId) break;
+      const card = this.cards.get(nextId);
+      if (card && (!card.rendered || this.hoveredId !== nextId)) {
+        this.drawCard(card);
+      }
+    }
+
+    // 3. Keep ticking if hovering or queue remains
+    if (this.hoveredId || this.queue.length > 0) {
+      requestAnimationFrame(this.tick);
+    } else {
+      this.isTicking = false;
+    }
+  };
+}
+
+export const thumbnailManager = new ThumbnailQueue();

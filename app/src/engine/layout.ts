@@ -149,11 +149,17 @@ export function applyWave(P: P, px: number, py: number, p: number): { dz: number
 }
 
 /** Apply displacement (dispZ, dispY). */
-export function applyDisplacement(P: P, p: number, k: number): { dz: number; ay: number } {
+export function applyDisplacement(P: P, p: number, k: number, mode: 'normal' | 'organic' = 'normal'): { dz: number; ay: number } {
   let dz = 0;
   let ay = 0;
-  if (num(P.dispZ)) dz += num(P.dispZ) * Math.sin(TAU * (Math.round(num(P.dispSpeed)) * p + k * (num(P.dispOffset) || 0)));
-  if (num(P.dispY)) ay += num(P.dispY) * Math.sin(TAU * (Math.round(num(P.dispSpeed)) * p + k * (num(P.dispOffset) || 0) + 0.25));
+  const phase = TAU * (Math.round(num(P.dispSpeed)) * p + k * (num(P.dispOffset) || 0));
+  if (mode === 'organic') {
+    if (num(P.dispZ)) dz += num(P.dispZ) * (Math.sin(phase) * 0.68 + Math.sin(phase * 2 + k * 0.37) * 0.32);
+    if (num(P.dispY)) ay += num(P.dispY) * (Math.sin(phase + 0.25) * 0.68 + Math.sin(phase * 2 + k * 0.61 + 0.25) * 0.32);
+  } else {
+    if (num(P.dispZ)) dz += num(P.dispZ) * Math.sin(phase);
+    if (num(P.dispY)) ay += num(P.dispY) * Math.sin(phase + 0.25);
+  }
   return { dz, ay };
 }
 
@@ -164,6 +170,8 @@ export function applyDisplacement(P: P, p: number, k: number): { dz: number; ay:
 import type { ProjectState } from '../state/types';
 import { Renderer } from '../render/Renderer';
 import { hexToRgb } from './math';
+import { clipLength } from './timing';
+import { canvasContentBounds } from './composition';
 
 interface SyncLabelsApp {
   state: ProjectState;
@@ -176,6 +184,20 @@ let labelKeyMap = new WeakMap<Renderer, string>();
 
 function luminance(rgb: number[]): number {
   return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
+}
+
+const easeOut = (t: number) => t <= 0 ? 0 : t >= 1 ? 1 : 1 - Math.pow(1 - t, 3);
+
+function animAt(st: ProjectState, T: number) {
+  const A = st.style.anim;
+  if (!A?.on) return null;
+  const len = clipLength(st);
+  const t = ((T % len) + len) % len;
+  const sp = A.speed || 1;
+  const din = Math.min(0.9, len * 0.18) / sp;
+  const dout = Math.min(0.6, len * 0.12) / sp;
+  const gap = Math.min(0.18, len * 0.03) / sp;
+  return (k: number) => Math.min(easeOut((t - k * gap) / din), easeOut((len - t - (2 - k) * gap * 0.5) / dout));
 }
 
 export function syncLabels(app: SyncLabelsApp, W: number, H: number, T = 0): void {
@@ -193,17 +215,15 @@ export function syncLabels(app: SyncLabelsApp, W: number, H: number, T = 0): voi
     return;
   }
   
-  // Animation progress from composition time
+  const an = animAt(st, T);
   const kind = st.style.anim?.kind || 'rise';
-  const animAt = st.style.anim?.at || 0;
-  const animDur = st.style.anim?.dur || 1;
-  const progress = Math.min(1, Math.max(0, (T - animAt) / Math.max(0.001, animDur)));
-  const v = [progress, progress, progress];
+  const v = an ? [0, 1, 2].map(k => Math.round(an(k) * 400) / 400) : [1, 1, 1];
   
   const bgColor = st.style.bg.c[0];
   const bgMode = st.style.bg.mode;
   const bgTransparent = st.style.bg.transparent;
-  const key = JSON.stringify([L, Ti, Lg, !!logo, v, kind, W, H, bgColor, bgMode, bgTransparent]);
+  const content = canvasContentBounds(W, H, st.composition.padding);
+  const key = JSON.stringify([L, Ti, Lg, !!logo, v, kind, W, H, bgColor, bgMode, bgTransparent, content.scale]);
   
   const prevKey = labelKeyMap.get(app.renderer);
   if (key === prevKey) return;
@@ -214,7 +234,7 @@ export function syncLabels(app: SyncLabelsApp, W: number, H: number, T = 0): voi
   if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
   
   const x = c.getContext('2d')!;
-  const u = Math.min(W, H);
+  const u = Math.min(content.width, content.height);
   x.clearRect(0, 0, W, H);
   
   const enter = (a: number, cx: number, cy: number, dir = 1) => {
@@ -232,8 +252,8 @@ export function syncLabels(app: SyncLabelsApp, W: number, H: number, T = 0): voi
     const lh = lw * (logo.height || 1) / (logo.width || 1);
     const m = u * 0.045;
     const pos = Lg.pos || 'br';
-    const lx = pos === 'center' ? (W - lw) / 2 : pos.endsWith('l') ? m : W - m - lw;
-    const ly = pos === 'center' ? (H - lh) / 2 : pos.startsWith('t') ? m : H - m - lh;
+    const lx = pos === 'center' ? content.x + (content.width - lw) / 2 : pos.endsWith('l') ? content.x + m : content.x + content.width - m - lw;
+    const ly = pos === 'center' ? content.y + (content.height - lh) / 2 : pos.startsWith('t') ? content.y + m : content.y + content.height - m - lh;
     x.save();
     x.globalAlpha = Lg.opacity ?? 1;
     enter(v[0], lx + lw / 2, ly + lh / 2, pos.startsWith('t') ? -1 : 1);
@@ -250,11 +270,11 @@ export function syncLabels(app: SyncLabelsApp, W: number, H: number, T = 0): voi
     x.textAlign = 'center';
     x.textBaseline = 'middle';
     const tf = u * 0.075 * (Ti.size || 1);
-    const ty = H * (Ti.y ?? 0.5);
+    const ty = content.y + content.height * (Ti.y ?? 0.5);
     x.font = `${Ti.weight || 400} ${tf}px "${Ti.font || 'Inter'}"`;
     if ('letterSpacing' in x) (x as any).letterSpacing = (-tf * 0.02) + 'px';
-    enter(v[1], W / 2, ty);
-    x.fillText(typed(Ti.text, v[1]), W / 2, ty);
+    enter(v[1], content.x + content.width / 2, ty);
+    x.fillText(typed(Ti.text, v[1]), content.x + content.width / 2, ty);
     x.restore();
   }
   
@@ -265,9 +285,9 @@ export function syncLabels(app: SyncLabelsApp, W: number, H: number, T = 0): voi
     x.fillStyle = ink;
     x.textBaseline = 'middle';
     enter(v[2], W / 2, H / 2);
-    let lx = m;
-    const ty = m + fs * 0.6;
-    const by = H - m - fs * 0.6;
+    let lx = content.x + m;
+    const ty = content.y + m + fs * 0.6;
+    const by = content.y + content.height - m - fs * 0.6;
     
     if (L.mark) {
       const r = fs * 0.8;
@@ -295,13 +315,13 @@ export function syncLabels(app: SyncLabelsApp, W: number, H: number, T = 0): voi
     x.font = `400 ${fs}px "${mono}"`;
     if ('letterSpacing' in x) (x as any).letterSpacing = (fs * 0.06) + 'px';
     x.textAlign = 'right';
-    x.fillText(typed((L.tr || '').toUpperCase(), v[2]), W - m, ty);
+    x.fillText(typed((L.tr || '').toUpperCase(), v[2]), content.x + content.width - m, ty);
     
     x.textAlign = 'left';
     x.fillText(typed((L.bl || '').toUpperCase(), v[2]), m, by);
     
     x.textAlign = 'right';
-    x.fillText(typed((L.br || '').toUpperCase(), v[2]), W - m, by);
+    x.fillText(typed((L.br || '').toUpperCase(), v[2]), content.x + content.width - m, by);
     x.restore();
   }
   

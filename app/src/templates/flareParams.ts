@@ -2,6 +2,7 @@ import type { ControlDef } from '../state/controls';
 
 /** Flare Duo - the glass card hand-off transition. */
 export const flareParams: ControlDef[] = [
+  { type: 'header', label: 'Motion' },
   { type: 'range', path: 'params.count', label: 'Cards', min: 2, max: 30, step: 1, def: 8 },
   { type: 'range', path: 'params.width', label: 'Card width', min: 0.4, max: 1, step: 0.005, def: 0.9, format: 'multiplier' },
   { type: 'range', path: 'params.speed', label: 'Speed', min: 0.25, max: 2.5, step: 0.01, def: 1, format: 'multiplier' },

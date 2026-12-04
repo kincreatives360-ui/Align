@@ -191,20 +191,18 @@ export const BG_PALETTES: string[][] = [
 
 /** Preview background for a preset (used in the preset grid). */
 export function presetBg(key: string): string {
-  const preset = STYLE_PRESETS[key];
-  if (!preset) return '#f4f4f4';
-
-  const bg = preset.s.bg;
-  if (!bg) return '#f4f4f4';
-
-  const colors = bg.c || ['#f4f4f4', '#e6e8ee', '#dfe4ff', '#ffe3ee'];
-  const mode = bg.mode || 'solid';
-
-  if (mode === 'solid') return colors[0];
-  if (mode === 'linear' || mode === 'radial') return `linear-gradient(135deg, ${colors[0]}, ${colors[1]})`;
-  if (mode === 'mesh' || mode === 'aurora') return `linear-gradient(135deg, ${colors[0]}, ${colors[1]}, ${colors[2]})`;
-
-  return colors[0];
+  const previews: Record<string, string> = {
+    clean: 'linear-gradient(135deg,#f4f4f6,#dcdde3)',
+    liquid: 'linear-gradient(90deg,#7ef9ff,#ffffff 30%,#ffffff 70%,#ff9cf3)',
+    prism: 'conic-gradient(from 90deg,#ff5f6d,#ffc371,#43e97b,#38f9d7,#7b2ff7,#ff5f6d)',
+    lens: 'radial-gradient(circle at 50% 50%,#ffffff,#cfd8ff)',
+    noir: 'linear-gradient(135deg,#000,#3a3a40)',
+    holo: 'linear-gradient(120deg,#c8f7ff,#f9d1ff,#fff6c8,#c8ffe0)',
+    dreamy: 'linear-gradient(135deg,#ffd6e7,#cfe6ff,#ffe9c7)',
+    film: 'linear-gradient(135deg,#3d3328,#8a7356)',
+    neon: 'linear-gradient(135deg,#05050a,#ff2bd6,#3b5bff)',
+  };
+  return previews[key] ?? 'linear-gradient(135deg,#f4f4f6,#dcdde3)';
 }
 
 /** Ordered list of preset keys for UI display. */

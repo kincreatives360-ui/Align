@@ -4,6 +4,7 @@
  */
 import type { ProjectState } from '../state/types';
 import { byId } from '../templates/registry';
+import { animationLoopDuration } from './animation';
 
 /** A finite number, or `fallback`. `Number(undefined) ?? x` is NaN, never x, so we check explicitly. */
 export function numOr(v: unknown, fallback: number): number {
@@ -29,19 +30,20 @@ export function clipLength(state: ProjectState): number {
   const t = byId(state.templateId);
   if (!t) return 10;
   const d = durationRef(t, state.params);
-  return Math.max(0.5, d);
+  return animationLoopDuration(d, state.animation);
 }
 
 /** Get clip info: { loop, clip, rate, loops } — same shape as the reference. */
 export function clipInfo(state: ProjectState): { loop: number; clip: number; rate: number; loops: number } {
   const t = byId(state.templateId);
-  if (!t) return { loop: 10, clip: 10, rate: 1, loops: 1 };
-  const d = durationRef(t, state.params);
-  const loop = Math.max(1, Math.round(d));
-  const clip = Math.max(0.5, d);
-  const rate = loop / clip;
+  const loop = t ? animationLoopDuration(durationRef(t, state.params), state.animation) : 10;
+  const ex = state.export;
+  const clip = Math.max(0.5, ex?.duration || loop);
+  if (!ex?.seamless) {
+    return { loop, clip, rate: 1, loops: clip / loop };
+  }
   const loops = Math.max(1, Math.round(clip / loop));
-  return { loop, clip, rate, loops };
+  return { loop, clip, rate: (loops * loop) / clip, loops };
 }
 
 /** Wrap `t` into [0, clipLength). */

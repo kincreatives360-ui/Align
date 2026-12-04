@@ -2,6 +2,7 @@ import type { FaceRef, MediaItem, MediaState } from '../state/types';
 import { mulberry } from '../engine/math';
 import { getUrl } from './objectUrls';
 import { getVideo, setVideosPlaying as setVideoPlaying, seekVideo } from './video';
+import { DEFAULT_PHOTOS } from './defaultPhotos';
 
 /**
  * Where the renderer gets pixels from.
@@ -119,8 +120,8 @@ export function faceFor(item: MediaItem | undefined, k: number, aspect: number, 
  * permutation that depends only on the seed, so a given seed always looks the same.
  */
 export function mediaPicker(media: MediaState): (k: number) => MediaItem | undefined {
-  const n = media.images.length;
-  if (n === 0) return () => undefined;
+  const images = media.images.length ? media.images : DEFAULT_PHOTOS;
+  const n = images.length;
 
   const idx = Array.from({ length: n }, (_, i) => i);
   if (media.order === 'shuffle') {
@@ -130,5 +131,5 @@ export function mediaPicker(media: MediaState): (k: number) => MediaItem | undef
       [idx[i], idx[j]] = [idx[j], idx[i]];
     }
   }
-  return k => media.images[idx[((k % n) + n) % n]];
+  return k => images[idx[((k % n) + n) % n]];
 }

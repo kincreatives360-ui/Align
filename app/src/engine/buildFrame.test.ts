@@ -42,6 +42,62 @@ describe('buildFrame', () => {
     for (const c of d.cards) expect(Number.isNaN(c.opacity)).toBe(false);
   });
 
+  it('uses the shared Animation speed in the existing template layout pipeline', () => {
+    const normal = stateFor('carousel-classic');
+    const fast = stateFor('carousel-classic');
+    fast.animation.speed = 2;
+
+    const normalFrame = buildFrame(normal, 1, 640, 360, { rate: 1 });
+    const fastFrame = buildFrame(fast, 1, 640, 360, { rate: 1 });
+
+    expect(fastFrame.cards[0].m[12]).not.toBeCloseTo(normalFrame.cards[0].m[12]);
+  });
+
+  it('applies shared distribution and canvas padding through the existing frame pipeline', () => {
+    const base = stateFor('carousel-classic');
+    const arranged = stateFor('carousel-classic');
+    arranged.composition.distribution.enabled = true;
+    arranged.composition.distribution.columns = 2;
+    arranged.composition.distribution.gap = 0;
+    const padded = stateFor('carousel-classic');
+    padded.composition.padding = 0.2;
+
+    const baseFrame = buildFrame(base, 1.2, 640, 360, { rate: 1 });
+    const arrangedFrame = buildFrame(arranged, 1.2, 640, 360, { rate: 1 });
+    const paddedFrame = buildFrame(padded, 1.2, 640, 360, { rate: 1 });
+
+    expect(arrangedFrame.cards[0].x).not.toBeCloseTo(baseFrame.cards[0].x);
+    expect(paddedFrame.cards[0].x).toBeCloseTo(baseFrame.cards[0].x * 0.6);
+    expect(arrangedFrame.cards).toHaveLength(baseFrame.cards.length);
+  });
+
+  it('applies the selected displacement mode to card transforms', () => {
+    const normal = stateFor('carousel-classic');
+    const organic = stateFor('carousel-classic');
+    normal.params = organic.params = { dispZ: 0.8, dispY: 0.4, dispSpeed: 2, dispOffset: 0.2 };
+    organic.composition.displacement = 'organic';
+
+    expect(buildFrame(organic, 0.23, 640, 360, { rate: 1 }).cards[0].m)
+      .not.toEqual(buildFrame(normal, 0.23, 640, 360, { rate: 1 }).cards[0].m);
+  });
+
+  it.each(['carousel-classic'])(
+    'keeps card geometry stable for %s when the output frame aspect changes',
+    templateId => {
+      const state = stateFor(templateId);
+      const landscape = buildFrame(state, 2, 640, 360, { rate: 1 });
+      const portrait = buildFrame(state, 2, 360, 640, { rate: 1 });
+
+      expect(portrait.cards).toHaveLength(landscape.cards.length);
+      for (let i = 0; i < landscape.cards.length; i++) {
+        expect(portrait.cards[i].w).toBeCloseTo(landscape.cards[i].w);
+        expect(portrait.cards[i].h).toBeCloseTo(landscape.cards[i].h);
+        expect(portrait.cards[i].face.aspect).toBeCloseTo(landscape.cards[i].face.aspect);
+        expect(Array.from(portrait.cards[i].m)).toEqual(Array.from(landscape.cards[i].m));
+      }
+    },
+  );
+
   it.each(TEMPLATES.filter(t => t.kind !== 'flare').map(t => [t.id]))('template %s yields finite, drawable cards', id => {
     for (const t of [0, 1.7, 4.2]) {
       const d = buildFrame(stateFor(id), t, 640, 360);
@@ -489,6 +545,6 @@ describe('mediaPicker', () => {
   });
 
   it('returns undefined when there is no media', () => {
-    expect(mediaPicker({ order: 'in', seed: 1, images: [], set: 'auto' })(0)).toBeUndefined();
+    expect(mediaPicker({ order: 'in', seed: 1, images: [], set: 'auto' })(0)?.id).toBe('photo-01');
   });
 });

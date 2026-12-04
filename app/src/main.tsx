@@ -8,22 +8,19 @@ import { loadDraft } from './state/persistence';
 import { migrate } from './state/migrate';
 import { toast } from './state/toastStore';
 import { registerDefaultPhotos } from './media/defaultPhotos';
+import { restoreMedia } from './media/restore';
+import { registerFonts } from './brand/brand';
 
 /**
- * Bring back the draft the app has been autosaving. Nothing read it before, so a
- * refresh threw the whole session away.
- *
- * Uploaded media cannot come back: it lives behind object URLs that die with the tab.
- * Those entries are dropped rather than left as blank ghosts. Stock-library items
- * (which are just paths) are kept.
+ * Restore the draft autosaved in localStorage and re-hydrate media blobs
+ * from IndexedDB.
  */
-function restoreDraft(): void {
+async function restoreDraft(): Promise<void> {
   const raw = loadDraft();
   if (!raw) return;
 
   const state = migrate(raw);
-  const kept = state.media.images.filter(m => !!m.libraryPath);
-  const dropped = state.media.images.length - kept.length;
+  const { kept, missingCount } = await restoreMedia(state);
 
   useProject.setState({
     state: { ...state, media: { ...state.media, images: kept } },
@@ -31,16 +28,17 @@ function restoreDraft(): void {
     dirty: true,
   });
 
-  if (dropped > 0) {
-    setTimeout(() => toast('Restored your last session. Please re-add your images.', 'info', 4200), 400);
+  if (missingCount > 0) {
+    setTimeout(() => toast(`Restored session. ${missingCount} media file${missingCount > 1 ? 's are' : ' is'} missing.`, 'info', 4200), 400);
   }
 }
 
-restoreDraft();
+void restoreDraft();
 seedHistory();
 
 // Register default photos from the reference site
 registerDefaultPhotos();
+registerFonts();
 
 const container = document.getElementById('root');
 if (!container) throw new Error('Missing #root element');

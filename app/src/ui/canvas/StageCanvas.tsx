@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { Renderer } from '../../render/Renderer';
 import { buildFrame } from '../../engine/buildFrame';
+import { syncLabels } from '../../engine/layout';
 import { useProject } from '../../state/store';
 import { useClock } from '../../state/clockStore';
-import { setMediaChangeListener, setVideosPlaying } from '../../media/mediaSource';
+import { setMediaChangeListener, setVideosPlaying, elementFor } from '../../media/mediaSource';
 import { syncVideos } from '../../media/video';
+import { getCachedLogo, getLogoElement } from '../../brand/brand';
+import { isPreviewFrameDue } from '../../engine/animation';
 
 /** Cap the backing store at 2x so a 3x phone does not render 9 pixels per CSS pixel. */
 const MAX_DPR = 2;
@@ -48,9 +51,11 @@ export function StageCanvas() {
     if (!canvas) return;
 
     let renderer: Renderer | null = null;
+    let labelCanvas: HTMLCanvasElement | null = null;
     let contextLost = false;
     let force = true;
     let lastT = Number.NaN;
+    let lastDrawAt = Number.NEGATIVE_INFINITY;
     let reported = false;
     let raf = 0;
     let last = performance.now();
@@ -123,6 +128,8 @@ export function StageCanvas() {
 
       const store = useProject.getState();
       if (!(store.dirty || force || t !== lastT)) return;
+      const urgent = store.dirty || force;
+      if (clockState.playing && t !== lastT && !isPreviewFrameDue(lastDrawAt, now, store.state.animation.previewFps, urgent)) return;
 
       try {
         // buildFrame needs CSS pixels for layout; then we set device pixels on the descriptor
@@ -131,7 +138,27 @@ export function StageCanvas() {
         const desc = buildFrame(store.state, t, cssW, cssH);
         desc.W = pw;
         desc.H = ph;
+
+        const logos = new Map<string, HTMLImageElement>();
+        for (const item of store.state.media.images) {
+          const el = elementFor(item);
+          if (el && el instanceof HTMLImageElement) {
+            logos.set(item.id, el);
+          }
+        }
+        const logoId = store.state.style.logo?.id;
+        if (logoId && !logos.has(logoId)) {
+          const cached = getCachedLogo(logoId);
+          if (cached) {
+            logos.set(logoId, cached);
+          } else {
+            void getLogoElement(logoId).then(() => { force = true; });
+          }
+        }
+        syncLabels({ state: store.state, logos, labelCanvas, renderer }, pw, ph, t);
+
         renderer.render(desc);
+      lastDrawAt = now;
       } catch (err) {
         if (!reported) {
           reported = true;
@@ -149,7 +176,7 @@ export function StageCanvas() {
       canvas.removeEventListener('webglcontextlost', onLost);
       canvas.removeEventListener('webglcontextrestored', onRestored);
       unsubClock();
-      setMediaChangeListener(() => {});
+      setMediaChangeListener(() => { });
       renderer?.dispose();
       renderer = null;
     };

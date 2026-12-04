@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import type { PointerEvent as ReactPointerEvent, KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { Row } from './Row';
 import type { RangeControl } from '../../state/controls';
@@ -8,6 +9,7 @@ interface Props {
   value: number;
   onChange: (value: number) => void;
   onCommit: () => void;
+  actions?: ReactNode;
 }
 
 const digits = (step: number) => (step >= 1 ? 0 : step >= 0.1 ? 1 : 2);
@@ -62,7 +64,7 @@ function display(value: number, def: RangeControl): string {
  * for an exact number, and `onCommit` fires once per gesture so undo sees a
  * single step no matter how far you dragged.
  */
-export function Slider({ def, value, onChange, onCommit }: Props) {
+export function Slider({ def, value, onChange, onCommit, actions }: Props) {
   const rootRef = useRef<HTMLDivElement>(null);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
@@ -216,6 +218,7 @@ export function Slider({ def, value, onChange, onCommit }: Props) {
           />
         )}
       </div>
+      {actions}
     </Row>
   );
 }

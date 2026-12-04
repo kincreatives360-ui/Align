@@ -590,7 +590,7 @@ export class Renderer {
   }
 
   // Render to offscreen buffer and read back (thumbnails, image export)
-  snapshot(desc: FrameDescriptor): ImageData {
+  snapshot(desc: FrameDescriptor, ctx2d?: CanvasRenderingContext2D | null): ImageData {
     const gl = this.gl;
     const { W, H } = desc;
     const t = this.target('snap-' + W + 'x' + H, W, H);
@@ -611,6 +611,13 @@ export class Renderer {
         img.data[y * row + i + 2] = Math.min(255, px[src + i + 2] * k);
         img.data[y * row + i + 3] = a;
       }
+    }
+    if (ctx2d) {
+      if (ctx2d.canvas.width !== W || ctx2d.canvas.height !== H) {
+        ctx2d.canvas.width = W;
+        ctx2d.canvas.height = H;
+      }
+      ctx2d.putImageData(img, 0, 0);
     }
     return img;
   }

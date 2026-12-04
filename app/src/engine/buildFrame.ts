@@ -2,11 +2,13 @@ import type { ProjectState, FrameDescriptor, PostDesc } from '../state/types';
 import { byId } from '../templates/registry';
 import { defaults } from '../templates/params';
 import type { Env } from '../templates/types';
-import { clipInfo, wrapTime, durationRef, numOr } from './timing';
+import { clipInfo, durationRef, numOr } from './timing';
 import { faceFor, mediaPicker } from '../media/mediaSource';
 import { buildCamera, computeViewExtents } from './camera';
 import { deterministicRnd } from './random';
 import { mat4, TAU, D2R, wrap, clamp01, ease, hexToRgb } from './math';
+import { animationCardOrder, animationCardPhase, animationEase, animationPhaseAt } from './animation';
+import { composeDistributionPose, distributionCardCount } from './composition';
 import {
   groupMatrix,
   bendFor,
@@ -85,8 +87,10 @@ export function buildFrame(
   const n = template.fixedN ? template.n : Math.max(1, Math.round(numOr(P.count, template.n) || template.n));
 
   // Loop phase
-  let p = wrapTime(T2 / durationRef(template, P), 1);
-  if (String(P.dir) === '-1') p = wrap(1 - p, 1);
+  const animation = state.animation;
+  const direction = (animation.direction === 'reverse') !== (String(P.dir) === '-1') ? 'reverse' : 'forward';
+  let p = animationPhaseAt(T2, durationRef(template, P), { ...animation, direction }, n);
+  if (animation.movement === 'random') P.animOrder = 'random';
 
   // Easing > Stepped: continuous templates can hold on each step
   if (!template.step && P.motion === 'stepped') {
@@ -103,9 +107,10 @@ export function buildFrame(
 
   // Camera
   const aspect = width / height;
+  const layoutAspect = frameAspect(template.frame, aspect);
   const cameraState = { ...state, params: P };
   const baseCamera = buildCamera(cameraState, template, aspect, p);
-  const baseExtents = computeViewExtents(baseCamera, P, aspect, template);
+  const baseExtents = computeViewExtents(baseCamera, P, layoutAspect, template);
 
   // Deterministic RNG
   const seed = state.media.seed || 1;
@@ -118,27 +123,34 @@ export function buildFrame(
   const E: Env = {
     p,
     n,
-    asp: aspect,
+    asp: layoutAspect,
     w,
     h,
     D: 1 / Math.tan(baseCamera.fov / 2),
     vx: baseExtents.vx,
     vy: baseExtents.vy,
     rnd,
-    ez: ease[(P.ease as keyof typeof ease) || 'inOutQuint'] || ease.inOutQuint,
+    ez: (value: number) => animationEase(
+      value,
+      animation,
+      ease[(P.ease as keyof typeof ease) || 'inOutQuint'] || ease.inOutQuint,
+    ),
     hold: numOr(P.hold, 0.5),
     mb: n,
     m: n,
   };
 
   desc.camera = buildCamera(cameraState, template, aspect, p, E);
-  const { vx, vy } = computeViewExtents(desc.camera, P, aspect, template);
+  const { vx, vy } = computeViewExtents(desc.camera, P, layoutAspect, template);
   E.D = 1 / Math.tan(desc.camera.fov / 2);
   E.vx = vx;
   E.vy = vy;
 
   // Group matrix (pose/transform/pan)
-  const G = groupMatrix(P, p);
+  const group = groupMatrix(P, p);
+  const paddingScale = Math.max(0.3, 1 - Math.max(0, Math.min(0.35, state.composition.padding)) * 2);
+  const padMatrix = mat4.scaling(paddingScale, paddingScale, 1);
+  const G = group ? mat4.mul(padMatrix, group) : padMatrix;
 
   // Animation in order
   const anim = P.animIn ? animOrder(P, n, E) : null;
@@ -166,10 +178,25 @@ export function buildFrame(
     Object.assign(E, F);
     N = Number(F.count) || n;
   }
+  N = distributionCardCount(N, state.composition.distribution);
+  E.m = N;
 
   // Build each card
+  const randomOrder = animation.movement === 'random' ? animationCardOrder(n, 'random', state.media.seed || 1) : null;
   for (let i = 0; i < N; i++) {
-    const L = template.layout(i, P, E) || {};
+    const layoutIndex = randomOrder ? randomOrder[i % n] : i;
+    const cardEnv = animation.movement === 'cycle' || animation.movement === 'random'
+      ? { ...E, p: animationCardPhase(p, layoutIndex, n, animation, state.media.seed || 1) }
+      : E;
+    const templatePose = template.layout(layoutIndex, P, cardEnv) || {};
+    const L = composeDistributionPose(
+      templatePose,
+      i,
+      N,
+      state.composition.distribution,
+      w,
+      h,
+    );
     const ai = L.aspect || cardAspect;
     const hi = L.h || h;
     const wi = L.w || hi * ai;
@@ -193,7 +220,7 @@ export function buildFrame(
     const pz = M0[14];
 
     // Displacement
-    const disp = applyDisplacement(P, p, k);
+    const disp = applyDisplacement(P, p, k, state.composition.displacement);
 
     // Wave
     const waveResult = applyWave(P, px, py, p);
@@ -214,6 +241,10 @@ export function buildFrame(
 
     // Tilt
     const tilt = applyTilt(P, k, E, p);
+    if (animation.tilt) {
+      tilt.tx += Math.sin(TAU * (p + k / Math.max(1, n))) * 3;
+      tilt.ty += Math.cos(TAU * (p + k / Math.max(1, n))) * 5;
+    }
 
     // Shape
     const shape = applyShape(P, k, n, h);
@@ -329,6 +360,12 @@ export function buildFrame(
   desc.post = postDesc(style, p, Tc, opts.thumb ?? false);
 
   return desc;
+}
+
+/** Keep template composition in its design coordinate system as the output frame changes. */
+function frameAspect(frame: string, fallback: number): number {
+  const [width, height] = frame.split(':').map(Number);
+  return width > 0 && height > 0 ? width / height : fallback;
 }
 
 /** Card aspect from state or template. */

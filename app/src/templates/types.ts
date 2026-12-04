@@ -115,7 +115,7 @@ export interface Template {
   style?: DeepPartial<StyleTree>;
 
   /** This template's own controls. */
-  params?: ControlDef[];
+  params: ControlDef[];
 
   /** Fixed parameter values, applied last. */
   mods?: Record<string, ParamValue>;

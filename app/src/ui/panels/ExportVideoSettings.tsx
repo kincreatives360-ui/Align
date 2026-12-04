@@ -1,7 +1,9 @@
 import { useProject } from '../../state/store';
 import { Section } from '../controls/Section';
 import { Row } from '../controls/Row';
+import { Slider } from '../controls/Slider';
 import { SOCIAL_PRESETS, type SocialPresetKey } from '../../state/config';
+import { clipInfo } from '../../engine/timing';
 
 const RESOLUTIONS = [480, 720, 1080, 1440, 2160];
 const FPS = [24, 30, 60, 120];
@@ -28,17 +30,36 @@ const SOCIAL_OPTIONS: { value: SocialPresetKey | ''; label: string }[] = [
 ];
 
 export function ExportVideoSettings() {
-  const res = useProject(s => s.state.export.res);
-  const fps = useProject(s => s.state.export.fps);
-  const quality = useProject(s => s.state.export.quality);
-  const format = useProject(s => s.state.export.format);
-  const duration = useProject(s => s.state.export.duration);
-  const seamless = useProject(s => s.state.export.seamless);
-  const social = useProject(s => s.state.frame.social || '');
+  const state = useProject(s => s.state);
+  const res = state.export.res;
+  const fps = state.export.fps;
+  const quality = state.export.quality;
+  const format = state.export.format;
+  const duration = state.export.duration;
+  const seamless = state.export.seamless;
+  const social = state.frame.social || '';
+
+  const ci = clipInfo(state);
+  const loopNote = seamless && Math.abs(ci.rate - 1) > 0.005
+    ? `Motion runs at ${ci.rate.toFixed(2)}× so ${ci.loops} loop${ci.loops > 1 ? 's' : ''} fit exactly.`
+    : seamless
+    ? `${ci.loops} full loop${ci.loops > 1 ? 's' : ''}, ends where it starts.`
+    : `${ci.loops.toFixed(2)} loops; the end won't match the start.`;
 
   const set = (path: string, value: unknown) => {
     useProject.getState().set(path, value);
     useProject.getState().commit();
+  };
+
+  const durationControl = {
+    type: 'range' as const,
+    path: 'export.duration',
+    label: 'Duration',
+    min: 0.5,
+    max: 60,
+    step: 0.1,
+    def: Math.min(60, ci.loop),
+    unit: 's',
   };
 
   const applySocial = (key: SocialPresetKey | '') => {
@@ -118,19 +139,23 @@ export function ExportVideoSettings() {
         </div>
       </Row>
 
-      <Row label="Length">
-        <select
-          className="sel"
-          value={duration}
-          onChange={e => set('export.duration', Number(e.target.value))}
-        >
-          <option value={0}>One loop</option>
-          <option value={5}>5 seconds</option>
-          <option value={10}>10 seconds</option>
-          <option value={15}>15 seconds</option>
-          <option value={30}>30 seconds</option>
-        </select>
-      </Row>
+      <Slider
+        def={durationControl}
+        value={Math.max(0.5, Math.min(60, duration || ci.loop))}
+        onChange={value => useProject.getState().set('export.duration', value)}
+        onCommit={() => useProject.getState().commit()}
+        actions={(
+          <button
+            type="button"
+            className={`ib ghost sm${duration === 0 ? ' on' : ''}`}
+            title="One loop of the template"
+            aria-pressed={duration === 0}
+            onClick={() => set('export.duration', 0)}
+          >
+            Auto
+          </button>
+        )}
+      />
 
       <Row label="Seamless">
         <div style={{ flex: 1 }} />
@@ -143,7 +168,7 @@ export function ExportVideoSettings() {
           onClick={() => set('export.seamless', !seamless)}
         />
       </Row>
-      <p className="hint">Fit a whole number of loops into the length so it repeats cleanly.</p>
+      <p className="hint">{loopNote}</p>
     </Section>
   );
 }

@@ -80,12 +80,18 @@ export function adaptReferenceControls(controls: ReferenceControl[]): ControlDef
       };
     }
 
+    const bounded = control.percent || /opacity|alpha|fade|transparen/i.test(`${control.key} ${control.label}`);
+    const count = /^(count|cards?|columns?|cols?|rows?|steps?)$/i.test(control.key);
+    const span = Math.max(control.max - control.min, Math.abs(control.def) * 0.5, 1);
+    const min = bounded ? 0 : count ? Math.max(1, Math.min(control.min, control.def)) : control.min >= 0 ? 0 : Math.min(control.min, control.def - span * 2);
+    const max = bounded ? 1 : count ? Math.max(100, control.max * 4) : Math.max(control.max, control.def + span * 2, control.min >= 0 ? control.max * 3 : control.max);
+
     return {
       type: 'range',
       path: `params.${control.key}`,
       label: control.label,
-      min: control.min,
-      max: control.max,
+      min,
+      max,
       step: control.step,
       def: control.def,
       ...(control.unit === undefined ? {} : { unit: control.unit }),

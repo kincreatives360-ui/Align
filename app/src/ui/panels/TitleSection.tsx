@@ -3,27 +3,36 @@ import { Section } from '../controls/Section';
 import { ControlRenderer } from '../controls/ControlRenderer';
 import { setPath } from '../../state/path';
 import type { ValueControl } from '../../state/controls';
-
-const CONTROLS: ValueControl[] = [
-  { type: 'text', path: 'style.title.text', label: 'Text', def: '' },
-  { type: 'range', path: 'style.title.size', label: 'Size', min: .3, max: 3, step: .01, def: 1, format: 'none' },
-  { type: 'range', path: 'style.title.y', label: 'Position', min: .1, max: .9, step: .005, def: .5, format: 'percent' },
-  { type: 'segment', path: 'style.title.weight', label: 'Weight', def: '600',
-    options: [
-      { value: '400', label: 'Regular' },
-      { value: '600', label: 'Semibold' },
-      { value: '700', label: 'Bold' },
-    ] },
-  { type: 'color', path: 'style.title.color', label: 'Colour', def: '#ffffff' },
-  { type: 'select', path: 'style.title.font', label: 'Font', def: 'Inter',
-    options: [
-      { value: 'Inter', label: 'Inter' },
-      { value: 'Georgia', label: 'Georgia' },
-    ] },
-];
+import { brandFonts } from '../../brand/brand';
 
 export function TitleSection() {
   const on = useProject(s => s.state.style.title.on);
+  const fonts = brandFonts();
+
+  const controls: ValueControl[] = [
+    { type: 'text', path: 'style.title.text', label: 'Text', def: '' },
+    { type: 'range', path: 'style.title.size', label: 'Size', min: .3, max: 3, step: .01, def: 1, format: 'none' },
+    { type: 'range', path: 'style.title.y', label: 'Position', min: .1, max: .9, step: .005, def: .5, format: 'percent' },
+    {
+      type: 'segment',
+      path: 'style.title.weight',
+      label: 'Weight',
+      def: '600',
+      options: [
+        { value: '400', label: 'Regular' },
+        { value: '600', label: 'Semibold' },
+        { value: '700', label: 'Bold' },
+      ],
+    },
+    { type: 'color', path: 'style.title.color', label: 'Colour', def: '#ffffff' },
+    {
+      type: 'select',
+      path: 'style.title.font',
+      label: 'Font',
+      def: 'Inter',
+      options: fonts.map(f => ({ value: f, label: f })),
+    },
+  ];
 
   return (
     <Section
@@ -38,13 +47,13 @@ export function TitleSection() {
       onReset={() => {
         useProject.getState().mutate(s => {
           let next = s;
-          for (const c of CONTROLS) next = setPath(next, c.path, c.def);
+          for (const c of controls) next = setPath(next, c.path, c.def);
           return setPath(next, 'style.title.on', false);
         });
         useProject.getState().commit();
       }}
     >
-      {CONTROLS.map((c, i) => (
+      {controls.map((c, i) => (
         <ControlRenderer key={i} def={c} />
       ))}
     </Section>

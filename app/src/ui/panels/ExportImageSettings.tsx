@@ -1,6 +1,8 @@
 import { useProject } from '../../state/store';
 import { Section } from '../controls/Section';
 import { Row } from '../controls/Row';
+import { CopyIcon } from '../icons/CopyIcon';
+import { toast } from '../../state/toastStore';
 
 const FORMATS = [
   { value: 'png', label: 'PNG' },
@@ -67,6 +69,27 @@ export function ExportImageSettings() {
         />
       </Row>
       <p className="hint">JPEG cannot store transparency, so it is disabled there.</p>
+
+      <button
+        type="button"
+        className="ib"
+        style={{ width: '100%', marginTop: 8, justifyContent: 'center' }}
+        onClick={async () => {
+          try {
+            const canvas = document.getElementById('canvas') as HTMLCanvasElement;
+            if (!canvas) throw new Error('Canvas not found');
+            const blob = await new Promise<Blob>((resolve, reject) => {
+              canvas.toBlob(b => b ? resolve(b) : reject(new Error('Failed to copy')), 'image/png');
+            });
+            await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+            toast('Frame copied to clipboard');
+          } catch (e: any) {
+            toast(e?.message || 'Could not copy frame');
+          }
+        }}
+      >
+        <CopyIcon /> Copy frame to clipboard
+      </button>
     </Section>
   );
 }

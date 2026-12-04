@@ -33,7 +33,7 @@ export function VisualPanel() {
 
   return (
     <>
-      <div className="presets">
+      <div className="look-section">
         <div className="grp-h">One-click looks</div>
         <div className="presets">
           {PRESET_KEYS.map(key => {
@@ -42,11 +42,10 @@ export function VisualPanel() {
               <button
                 key={key}
                 className="preset"
-                style={{ background: presetBg(key) }}
                 onClick={() => applyPreset(key)}
                 title={preset.name}
               >
-                <div className="pv" />
+                <div className="pv" style={{ background: presetBg(key) }} />
                 <span>{preset.name}</span>
               </button>
             );

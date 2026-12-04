@@ -2,7 +2,7 @@ import { useProject } from '../../state/store';
 import { Section } from '../controls/Section';
 import { Row } from '../controls/Row';
 
-const FPS = [24, 30, 60];
+const FPS = [12, 24, 30, 60];
 
 export function ExportSequenceSettings() {
   const fps = useProject(s => s.state.export.seqFps);

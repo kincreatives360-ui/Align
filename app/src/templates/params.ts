@@ -24,6 +24,15 @@ export const COUNT_CONTROL: RangeControl = {
   def: 6,
 };
 
+/** Match the renderer's per-template card-count default and range. */
+export function countControl(template: Template): RangeControl {
+  return {
+    ...COUNT_CONTROL,
+    max: Math.max(COUNT_CONTROL.max, template.n),
+    def: template.n,
+  };
+}
+
 /**
  * Which sub-heading a template parameter belongs under, keyed by the part of
  * its name before the first `-`. Anything unlisted lands in "Fine-tune".
@@ -73,7 +82,7 @@ function automaticGroups(controls: ControlDef[]): ControlSection[] {
 export function defaults(template: Template): Record<string, ParamValue> {
   const out: Record<string, ParamValue> = {};
 
-  for (const control of [SPEED_CONTROL, COUNT_CONTROL, ...(template.params ?? [])]) {
+  for (const control of [SPEED_CONTROL, countControl(template), ...template.params]) {
     if (control.type === 'header') continue;
     out[lastSegment(control.path)] = control.def;
   }
@@ -86,14 +95,18 @@ export function defaults(template: Template): Record<string, ParamValue> {
  * the shared Motion pair first, then that template's own settings.
  */
 export function controlGroups(template: Template): ControlSection[] {
-  const shared: ControlDef[] = [SPEED_CONTROL];
-  if (!template.fixedN) shared.push(COUNT_CONTROL);
+  const own = template.params;
+  const ownPaths = new Set(
+    own.filter(control => control.type !== 'header').map(control => control.path),
+  );
+  const shared: ControlDef[] = [];
+  if (!ownPaths.has(SPEED_CONTROL.path)) shared.push(SPEED_CONTROL);
+  if (!template.fixedN && !ownPaths.has('params.count')) shared.push(countControl(template));
 
-  const sections: ControlSection[] = [
-    { id: 'p-motion', title: 'Motion', controls: shared },
-  ];
+  const sections: ControlSection[] = shared.length
+    ? [{ id: 'p-motion', title: 'Motion', controls: shared }]
+    : [];
 
-  const own = template.params ?? [];
   if (!own.some(control => control.type === 'header')) {
     sections.push(...automaticGroups(own));
     return sections;
@@ -120,7 +133,8 @@ export function controlGroups(template: Template): ControlSection[] {
   }
 
   if (current) sections.push(current);
-  sections.splice(1, 0, ...automaticGroups(leading));
+  const insertionPoint = sections.length && sections[0].id === 'p-motion' ? 1 : 0;
+  sections.splice(insertionPoint, 0, ...automaticGroups(leading));
 
   return sections;
 }

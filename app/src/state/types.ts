@@ -8,7 +8,7 @@
 import type { SocialPresetKey } from './config';
 
 /** Bumped whenever the persisted shape changes. See `migrate.ts`. */
-export const SCHEMA_VERSION = 2 as const;
+export const SCHEMA_VERSION = 3 as const;
 
 /** Values a template parameter or a control can hold. */
 export type ParamValue = number | string | boolean;
@@ -26,6 +26,41 @@ export type Aspect =
   | '2:3';
 
 export type ThemeSetting = 'light' | 'dark' | 'system';
+
+export interface AnimationState {
+  /** 0 follows the selected template's duration. */
+  duration: number;
+  alternate: boolean;
+  movement: 'auto' | 'continuous' | 'steps' | 'cycle' | 'random';
+  direction: 'forward' | 'reverse';
+  speed: number;
+  /** Amount of per-card phase spread, from 0 to 1. */
+  window: number;
+  tilt: boolean;
+  easingIntensity: number;
+  easingCurve: string;
+  inOut: boolean;
+  previewFps: 15 | 25 | 30 | 60 | 120;
+}
+
+export interface DistributionState {
+  enabled: boolean;
+  axis: 'vertical' | 'horizontal';
+  fill: boolean;
+  gap: number;
+  columns: number;
+  symmetry: number;
+  fade: number;
+  x: number;
+  y: number;
+  z: number;
+}
+
+export interface CompositionState {
+  padding: number;
+  displacement: 'normal' | 'organic';
+  distribution: DistributionState;
+}
 
 /** Your images and videos, in card order. The array order IS the layer order. */
 export interface MediaState {
@@ -220,6 +255,8 @@ export interface ProjectState {
   /** Values for the active template's parameters, keyed by param key. */
   params: Record<string, ParamValue>;
   style: StyleTree;
+  animation: AnimationState;
+  composition: CompositionState;
   /** "Keep my look" when switching templates. */
   keepStyle: boolean;
   media: MediaState;

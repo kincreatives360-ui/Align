@@ -36,6 +36,17 @@ export function MediaGrid() {
           />
         ))}
       </div>
+      <button
+        type="button"
+        className="ib ghost"
+        style={{ width: '100%', marginTop: 8 }}
+        onClick={() => {
+          set('media.images', []);
+          commit();
+        }}
+      >
+        Remove all
+      </button>
     </>
   );
 }

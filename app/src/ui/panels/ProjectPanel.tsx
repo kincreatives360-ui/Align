@@ -5,7 +5,9 @@ import { SaveIcon } from '../icons/SaveIcon';
 import { Section } from '../controls/Section';
 import { Toggle } from '../controls/Toggle';
 import { BASE_STYLE } from '../../state/defaults';
-import { getAllProjects, putProject, deleteProject } from '../../media/store';
+import { getAllProjects, putProject, deleteProject, getMedia } from '../../media/store';
+import { blobToDataURL } from '../../media/library';
+import { getUrl } from '../../media/objectUrls';
 import { useState, useEffect } from 'react';
 
 const FILE_ID = 'fileProj';
@@ -24,14 +26,51 @@ export function ProjectPanel() {
     loadProjects();
   }, []);
 
+  async function captureProjectThumb(): Promise<Blob | undefined> {
+    const canvas = document.getElementById('canvas') as HTMLCanvasElement;
+    if (!canvas) return undefined;
+    const thumbCanvas = document.createElement('canvas');
+    thumbCanvas.width = 160;
+    thumbCanvas.height = 120;
+    const ctx = thumbCanvas.getContext('2d');
+    if (!ctx) return undefined;
+    ctx.drawImage(canvas, 0, 0, 160, 120);
+    return new Promise<Blob | undefined>(resolve => {
+      thumbCanvas.toBlob(b => resolve(b || undefined), 'image/jpeg', 0.8);
+    });
+  }
+
   async function loadProjects() {
     try {
       const list = await getAllProjects();
-      setProjects(list.filter(p => p.id !== 'current').sort((a, b) => b.updatedAt - a.updatedAt));
+      const formatted = list
+        .filter(p => p.id !== 'current')
+        .sort((a, b) => b.updatedAt - a.updatedAt)
+        .map(p => ({
+          ...p,
+          thumbUrl: p.thumbnail ? URL.createObjectURL(p.thumbnail) : undefined,
+        }));
+      setProjects(formatted);
     } catch {
       /* ignore */
     }
   }
+
+  const saveToBrowser = async () => {
+    const state = useProject.getState().state;
+    const id = `proj-${Date.now().toString(36)}`;
+    const thumb = await captureProjectThumb();
+    await putProject({
+      id,
+      name: state.name || 'Untitled project',
+      data: JSON.stringify(state),
+      thumbnail: thumb,
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+    });
+    await loadProjects();
+    toast('Saved to browser projects');
+  };
 
   const save = async () => {
     const state = useProject.getState().state;
@@ -107,28 +146,40 @@ export function ProjectPanel() {
 
   const exportProjectWithMedia = async () => {
     const state = useProject.getState().state;
-    // Inline media as base64 for portability
-    const mediaItems = state.media.images;
-    const inlined: any[] = [];
-    for (const item of mediaItems) {
-      if (item.libraryPath) {
-        // Stock library item - keep path
-        inlined.push(item);
-      } else {
-        // Local file - would need to fetch from IndexedDB
-        // For now, just include the item metadata
-        inlined.push(item);
-      }
+    const vids = state.media.images.filter(m => m.kind === 'video' && !m.libraryPath).length;
+    if (vids > 0) {
+      const ok = confirm(`Videos aren't included in project files (they would make the file huge). Your ${vids > 1 ? vids + ' videos' : 'video'} will be left out. Save without videos?`);
+      if (!ok) return;
     }
-    const exportState = { ...state, media: { ...state.media, images: inlined } };
-    const blob = new Blob([JSON.stringify(exportState, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${(state.name || 'project').replace(/[^\w-]+/g, '-')}-full.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-    toast('Project with media saved');
+    try {
+      const inlined = await Promise.all(state.media.images.map(async m => {
+        if (m.libraryPath) return m;
+        if (m.kind === 'video') return { id: m.id, kind: 'video', name: m.name, duration: m.duration, width: m.width, height: m.height };
+        const stored = await getMedia(m.id).catch(() => null);
+        let blob = stored?.blob;
+        if (!blob) {
+          const url = getUrl(m.id);
+          if (url) blob = await fetch(url).then(r => r.blob()).catch(() => undefined);
+        }
+        if (blob) {
+          const src = await blobToDataURL(blob);
+          return { ...m, src };
+        }
+        return m;
+      }));
+
+      const exportState = { ...state, media: { ...state.media, images: inlined } };
+      const blob = new Blob([JSON.stringify(exportState, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${(state.name || 'project').replace(/[^\w-]+/g, '-')}.aligncanvas.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      toast('Project file saved with media');
+    } catch {
+      toast('Could not save project file');
+    }
   };
 
   return (
@@ -147,17 +198,20 @@ export function ProjectPanel() {
           </div>
         </div>
 
-        <button type="button" className="btn-primary" style={{ width: '100%', justifyContent: 'center' }} onClick={save}>
-          <SaveIcon /> Save to file
+        <button type="button" className="btn-primary" style={{ width: '100%', justifyContent: 'center' }} onClick={saveToBrowser}>
+          <SaveIcon /> Save project
+        </button>
+        <button type="button" className="ib" style={{ width: '100%' }} onClick={save}>
+          Save project file
         </button>
         <button type="button" className="ib" style={{ width: '100%' }} onClick={saveAs}>
-          Save as…
+          Save as copy…
         </button>
         <button type="button" className="ib" style={{ width: '100%' }} onClick={exportProjectWithMedia}>
-          Export with media…
+          Export file with media…
         </button>
         <button type="button" className="ib" style={{ width: '100%' }} onClick={open}>
-          Open project…
+          Open project file…
         </button>
         <button type="button" className="ib ghost" style={{ width: '100%' }} onClick={startNew}>
           New project
@@ -177,7 +231,14 @@ export function ProjectPanel() {
         {showList && projects.length > 0 && (
           <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 6 }}>
             {projects.map(p => (
-              <div key={p.id} style={{ display: 'flex', gap: 6, alignItems: 'center', padding: 6, border: '1px solid var(--border)', borderRadius: 4 }}>
+              <div key={p.id} style={{ display: 'flex', gap: 8, alignItems: 'center', padding: 6, border: '1px solid var(--border)', borderRadius: 4 }}>
+                {p.thumbUrl && (
+                  <img
+                    src={p.thumbUrl}
+                    alt=""
+                    style={{ width: 44, height: 33, objectFit: 'cover', borderRadius: 2, background: '#1c1c20' }}
+                  />
+                )}
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontWeight: 500, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{p.name}</div>
                   <div className="hint" style={{ fontSize: 10 }}>

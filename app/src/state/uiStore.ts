@@ -12,7 +12,7 @@ interface UiStore {
   /** Sub-tab inside the Motion rail section. */
   leftTab: 'templates' | 'controls';
   /** Which right-hand inspector tab is showing. */
-  rightTab: 'visual' | 'export';
+  rightTab: 'visual' | 'composition' | 'animation' | 'export';
   /** Thirds grid over the canvas. Preview only, never exported. */
   guides: boolean;
   /** Template browser search box. */
