@@ -506,7 +506,6 @@ export class Renderer {
         this.u(S, 'uBendY', c.bendY || 0);
         this.u(S, 'uOff', 0);
         this.u(S, 'uRadius', c.radius);
-        this.u(S, 'uSquircle', c.squircle);
         this.u(S, 'uSoft', soft);
         this.u(S, 'uAlpha', sh.alpha * c.opacity);
         this.u(S, 'uColor', sh.color);
@@ -552,7 +551,6 @@ export class Renderer {
       this.u(C, 'uBendY', c.bendY || 0);
       this.u(C, 'uOff', off);
       this.u(C, 'uRadius', c.radius);
-      this.u(C, 'uSquircle', c.squircle);
       this.u(C, 'uOpacity', c.opacity);
       this.u(C, 'uBlur', c.blur);
       this.u(C, 'uShade', c.shade);

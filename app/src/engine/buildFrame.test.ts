@@ -34,60 +34,13 @@ function layoutEnv(n: number): Env {
 }
 
 describe('buildFrame', () => {
-  it('draws visible cards for a brand-new project (default params are {})', () => {
+  it('starts a brand-new project on the reference Flare Duo template', () => {
     const d = buildFrame(newProject(), 0, 800, 450);
-    expect(d.cards.length).toBeGreaterThan(0);
-    // The old `Number(P.fade) ?? 1` made every opacity NaN, so nothing was ever drawn.
-    expect(d.cards.some(c => c.opacity > 0.002)).toBe(true);
-    for (const c of d.cards) expect(Number.isNaN(c.opacity)).toBe(false);
+    expect(d.flare?.a?.key).toBe('ph:0');
+    expect(d.flare?.b?.key).toBe('ph:0');
   });
 
-  it('keeps profile-only MOVO spinner size out of the card height scale', () => {
-    const frame = buildFrame(stateFor('movo.spinner.spinner-01'), 0, 360, 450);
-    expect(frame.cards[0].h).toBeCloseTo(0.8);
-    expect(frame.cards.some(card => card.opacity > 0.002)).toBe(true);
-  });
-
-  it('uses the shared Animation speed in the existing template layout pipeline', () => {
-    const normal = stateFor('carousel-classic');
-    const fast = stateFor('carousel-classic');
-    fast.animation.speed = 2;
-
-    const normalFrame = buildFrame(normal, 1, 640, 360, { rate: 1 });
-    const fastFrame = buildFrame(fast, 1, 640, 360, { rate: 1 });
-
-    expect(fastFrame.cards[0].m[12]).not.toBeCloseTo(normalFrame.cards[0].m[12]);
-  });
-
-  it('applies shared distribution and canvas padding through the existing frame pipeline', () => {
-    const base = stateFor('carousel-classic');
-    const arranged = stateFor('carousel-classic');
-    arranged.composition.distribution.enabled = true;
-    arranged.composition.distribution.columns = 2;
-    arranged.composition.distribution.gap = 0;
-    const padded = stateFor('carousel-classic');
-    padded.composition.padding = 0.2;
-
-    const baseFrame = buildFrame(base, 1.2, 640, 360, { rate: 1 });
-    const arrangedFrame = buildFrame(arranged, 1.2, 640, 360, { rate: 1 });
-    const paddedFrame = buildFrame(padded, 1.2, 640, 360, { rate: 1 });
-
-    expect(arrangedFrame.cards[0].x).not.toBeCloseTo(baseFrame.cards[0].x);
-    expect(paddedFrame.cards[0].x).toBeCloseTo(baseFrame.cards[0].x * 0.6);
-    expect(arrangedFrame.cards).toHaveLength(baseFrame.cards.length);
-  });
-
-  it('applies the selected displacement mode to card transforms', () => {
-    const normal = stateFor('carousel-classic');
-    const organic = stateFor('carousel-classic');
-    normal.params = organic.params = { dispZ: 0.8, dispY: 0.4, dispSpeed: 2, dispOffset: 0.2 };
-    organic.composition.displacement = 'organic';
-
-    expect(buildFrame(organic, 0.23, 640, 360, { rate: 1 }).cards[0].m)
-      .not.toEqual(buildFrame(normal, 0.23, 640, 360, { rate: 1 }).cards[0].m);
-  });
-
-  it.each(['carousel-classic'])(
+  it.each(['glass-carousel'])(
     'keeps card geometry stable for %s when the output frame aspect changes',
     templateId => {
       const state = stateFor(templateId);
@@ -103,6 +56,28 @@ describe('buildFrame', () => {
       }
     },
   );
+
+  it('keeps the Flare Duo media rectangle at its template aspect across output frames', () => {
+    const state = stateFor('flare-duo');
+    const landscape = buildFrame(state, 0.5, 640, 360);
+    const portrait = buildFrame(state, 0.5, 360, 640);
+
+    expect(landscape.flare!.rect.cw / landscape.flare!.rect.ch).toBeCloseTo(1.8);
+    expect(portrait.flare!.rect.cw / portrait.flare!.rect.ch).toBeCloseTo(1.8);
+  });
+
+  it('keeps every standard template layout independent of output frame aspect', () => {
+    for (const template of TEMPLATES.filter(template => template.kind !== 'flare')) {
+      const state = stateFor(template.id);
+      const landscape = buildFrame(state, 0.5, 640, 360);
+      const portrait = buildFrame(state, 0.5, 360, 640);
+
+      expect(portrait.cards.map(card => [card.w, card.h, ...Array.from(card.m)]), template.id)
+        .toEqual(landscape.cards.map(card => [card.w, card.h, ...Array.from(card.m)]));
+      expect(portrait.cards.map(card => card.face.aspect), template.id)
+        .toEqual(landscape.cards.map(card => card.face.aspect));
+    }
+  });
 
   it.each(TEMPLATES.filter(t => t.kind !== 'flare').map(t => [t.id]))('template %s yields finite, drawable cards', id => {
     for (const t of [0, 1.7, 4.2]) {
@@ -462,14 +437,15 @@ describe('buildFrame', () => {
   });
 
   it('is deterministic for the same time', () => {
-    const a = buildFrame(newProject(), 2.5, 800, 450);
-    const b = buildFrame(newProject(), 2.5, 800, 450);
+    const a = buildFrame(stateFor('shelf'), 2.5, 800, 450);
+    const b = buildFrame(stateFor('shelf'), 2.5, 800, 450);
     expect(Array.from(a.cards[0].m)).toEqual(Array.from(b.cards[0].m));
   });
 
-  it('gives cards a placeholder face when no media is loaded', () => {
+  it('gives the default transition placeholder faces when no media is loaded', () => {
     const d = buildFrame(newProject(), 0, 800, 450);
-    expect(d.cards.every(c => c.face.key.startsWith('ph:'))).toBe(true);
+    expect(d.flare?.a?.key).toBe('ph:0');
+    expect(d.flare?.b?.key).toBe('ph:0');
   });
 
   it('builds valid Flare Duo transition faces and timing defaults', () => {
@@ -479,16 +455,6 @@ describe('buildFrame', () => {
     expect(d.flare?.b?.key).toBe('ph:1');
     expect(Number.isFinite(d.flare?.u.uW)).toBe(true);
     expect(d.flare?.u.uLv).toHaveLength(3);
-  });
-
-  it('uses the template camera as the base for global camera controls', () => {
-    const state = stateFor('perspective-classic');
-    state.style.camera.zoom = 2;
-
-    const d = buildFrame(state, 0, 640, 360);
-
-    expect(d.camera.eye).toEqual([0, 3, 6]);
-    expect(d.camera.target).toEqual([0, 0, 0]);
   });
 
   it.each(['cylinder', 'orbit', 'ring', 'double-ring', 'ribbon-loop'])('uses the archived custom camera for %s through buildFrame', id => {
@@ -536,13 +502,13 @@ describe('mediaPicker', () => {
   const images = ['a', 'b', 'c', 'd'].map(item);
 
   it('cycles in order', () => {
-    const pick = mediaPicker({ order: 'in', seed: 1, images, set: 'auto' });
+    const pick = mediaPicker({ order: 'in', seed: 1, images });
     expect([0, 1, 2, 3, 4, 5].map(k => pick(k)?.id)).toEqual(['a', 'b', 'c', 'd', 'a', 'b']);
   });
 
   it('shuffles the same way for the same seed, differently for another', () => {
     const ids = (seed: number) => {
-      const pick = mediaPicker({ order: 'shuffle', seed, images, set: 'auto' });
+      const pick = mediaPicker({ order: 'shuffle', seed, images });
       return [0, 1, 2, 3].map(k => pick(k)?.id).join('');
     };
     expect(ids(7)).toBe(ids(7));
@@ -551,8 +517,6 @@ describe('mediaPicker', () => {
   });
 
   it('returns undefined when there is no media', () => {
-    expect(mediaPicker({ order: 'in', seed: 1, images: [], set: 'auto' })(0)?.id).toBe('photo-01');
+    expect(mediaPicker({ order: 'in', seed: 1, images: [] })(0)?.id).toBe('photo-01');
   });
 });
-
-

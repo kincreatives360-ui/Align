@@ -197,14 +197,6 @@ const sourceCategories = {
   ],
 } as const;
 
-const APP_ONLY_TEMPLATE_IDS = [
-  'carousel-classic',
-  'grid-classic',
-  'perspective-classic',
-  'ring-classic',
-  'stack-classic',
-] as const;
-
 function galleryEnv(n: number, vx = 5.5, vy = 1): Env {
   return { p: 0.3, n, asp: 1, w: 0.8, h: 0.8, vx, vy, D: 2, mb: n, m: n, rnd: () => 0.5, ez: value => value, hold: 0.5 };
 }
@@ -214,6 +206,22 @@ function galleryTemplate(id: string): Template {
 }
 
 describe('template categories', () => {
+  it('matches the reference template counts by category', () => {
+    expect(CATEGORIES.map(category => [category.id, TEMPLATES.filter(template => template.cat === category.id).length])).toEqual([
+      ['signature', 10],
+      ['transitions', 10],
+      ['carousel', 16],
+      ['ring', 17],
+      ['stack', 20],
+      ['3d', 11],
+      ['glass', 4],
+      ['gallery', 13],
+      ['kinetic', 14],
+      ['sculpture', 11],
+      ['choreo', 40],
+    ]);
+  });
+
   it.each(Object.entries(sourceCategories))('registers every %s source template exactly once with its source name and layout', (category, expected) => {
     const sourceIds = new Set<string>(expected.map(([id]) => id));
     const templates = TEMPLATES.filter(template => template.cat === category && sourceIds.has(template.id));
@@ -275,7 +283,7 @@ describe('template categories', () => {
     expect(apertureFill.count).toBe(aperture.n + 12);
     expect(aperture.layout(apertureFill.count - 1, apertureParams, galleryEnv(aperture.n)).img).toBe(aperture.n + 11);
     const images: MediaItem[] = ['a', 'b', 'c'].map(id => ({ id, kind: 'image', name: id, width: 10, height: 10 }));
-    const pick = mediaPicker({ order: 'in', seed: 1, images, set: 'auto' });
+    const pick = mediaPicker({ order: 'in', seed: 1, images });
     expect(Array.from({ length: reelFill.count }, (_, i) => pick(reels.layout(i, reelParams, galleryEnv(reels.n)).img ?? i % reels.n)?.id))
       .toEqual(Array.from({ length: reelFill.count }, (_, i) => images[i % images.length].id));
 
@@ -533,31 +541,24 @@ describe('template categories', () => {
     expect(byId('trivision').fill!(values('trivision'), galleryEnv(21))).toMatchObject({ count: 21 });
   });
 
-  it('matches all 166 archived IDs, keeps app-only entries, and exposes every category', () => {
+  it('matches all 166 archived IDs and exposes every category', () => {
     const archivedIds = Object.values(sourceCategories).flatMap(category => category.map(([id]) => id));
     const catalogIds = TEMPLATES.map(template => template.id);
-    const appOnlyIds = new Set<string>(APP_ONLY_TEMPLATE_IDS);
 
     expect(archivedIds).toHaveLength(166);
     expect(new Set(archivedIds).size).toBe(166);
-    const movoIds = TEMPLATES.filter(template => template.movo).map(template => template.id);
-    expect(movoIds).toHaveLength(147);
-    expect(catalogIds).toHaveLength(318);
-    expect(new Set(catalogIds).size).toBe(318);
-    expect(catalogIds.filter(id => !appOnlyIds.has(id)).sort()).toEqual([...archivedIds, ...movoIds].sort());
-    expect(CATEGORIES).toHaveLength(22);
+    expect(catalogIds).toHaveLength(166);
+    expect(new Set(catalogIds).size).toBe(166);
+    expect(catalogIds.sort()).toEqual([...archivedIds].sort());
+    expect(CATEGORIES).toHaveLength(11);
     expect(new Set(TEMPLATES.map(template => template.cat))).toEqual(new Set(CATEGORIES.map(category => category.id)));
-
-    for (const id of APP_ONLY_TEMPLATE_IDS) {
-      expect(TEMPLATES.filter(template => template.id === id)).toHaveLength(1);
-    }
 
     for (const template of TEMPLATES) {
       expect(applyTemplate(newProject(), template).templateId).toBe(template.id);
     }
   });
 
-  it('uses the canonical catalog categories and keeps app-only templates in the registry', () => {
+  it('uses the canonical catalog categories', () => {
     expect(CATEGORIES).toEqual([
       { id: 'signature', label: 'Signature' },
       { id: 'transitions', label: 'Transitions' },
@@ -570,17 +571,6 @@ describe('template categories', () => {
       { id: 'kinetic', label: 'Kinetic' },
       { id: 'sculpture', label: 'Sculpture' },
       { id: 'choreo', label: 'Choreography' },
-      { id: 'movo-frames', label: 'Movo Frames' },
-      { id: 'movo-orbit', label: 'Movo Orbit' },
-      { id: 'movo-paper', label: 'Movo Paper' },
-      { id: 'movo-showcase', label: 'Movo Showcase' },
-      { id: 'movo-sliders', label: 'Movo Sliders' },
-      { id: 'movo-sphere', label: 'Movo Sphere' },
-      { id: 'movo-spinner', label: 'Movo Spinner' },
-      { id: 'movo-stack', label: 'Movo Stack' },
-      { id: 'movo-stickers', label: 'Movo Stickers' },
-      { id: 'movo-twist', label: 'Movo Twist' },
-      { id: 'movo-wheel', label: 'Movo Wheel' },
     ]);
 
     const categoryIds = new Set(CATEGORIES.map(category => category.id));
@@ -588,8 +578,5 @@ describe('template categories', () => {
     expect(TEMPLATES.every(template => categoryIds.has(template.cat))).toBe(true);
     expect(new Set(TEMPLATES.map(template => template.id)).size).toBe(TEMPLATES.length);
 
-    for (const id of APP_ONLY_TEMPLATE_IDS) {
-      expect(TEMPLATES.some(template => template.id === id)).toBe(true);
-    }
   });
 });

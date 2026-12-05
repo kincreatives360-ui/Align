@@ -9,7 +9,6 @@ import { SCHEMA_VERSION } from './types';
 export const BASE_STYLE: StyleTree = {
   card: {
     radius: .06,
-    shape: 'normal',
     border: 0,
     aspect: 'auto',
     back: 'mirror',
@@ -114,7 +113,6 @@ export const DEFAULT_EXPORT: ExportSettings = {
 export const DEFAULT_MEDIA: MediaState = {
   order: 'in',
   seed: 1,
-  set: 'auto',
   images: [],
 };
 
@@ -154,7 +152,7 @@ export function newProject(): ProjectState {
   return {
     v: SCHEMA_VERSION,
     name: 'Untitled project',
-    templateId: 'carousel-classic',
+    templateId: 'flare-duo',
     params: {},
     style: structuredClone(BASE_STYLE),
     animation: { ...DEFAULT_ANIMATION },

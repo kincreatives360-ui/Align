@@ -42,7 +42,7 @@ vi.mock('../engine/export', () => ({
     return { blob: new Blob(), filename: 'test.mp4', mimeType: 'video/mp4' };
   }),
   exportGif: vi.fn(),
-  exportImage: vi.fn(),
+  exportImage: vi.fn(async () => ({ blob: new Blob(), filename: 'test.png', mimeType: 'image/png' })),
   exportSequence: vi.fn(),
   download: vi.fn(async () => 'saved'),
 }));
@@ -72,5 +72,18 @@ describe('runExport', () => {
     expect(fakeRenderer.canvas?.height).toBe(576);
     expect(preview.width).toBe(640);
     expect(preview.height).toBe(360);
+  });
+
+  it('uses the selected long edge for still exports', async () => {
+    const state = newProject();
+    state.export.kind = 'image';
+    state.export.scale = 1440;
+    state.frame.aspect = '4:5';
+    state.frame.aspect = '4:5';
+
+    await runExport(state);
+
+    expect(fakeRenderer.canvas?.width).toBe(1152);
+    expect(fakeRenderer.canvas?.height).toBe(1440);
   });
 });

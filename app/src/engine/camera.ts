@@ -37,27 +37,21 @@ export function buildCamera(
     };
     frame: { aspect: string };
   },
-  template: Pick<Template, 'fov' | 'frame' | 'cardH' | 'camera' | 'movo'>,
+  template: Pick<Template, 'fov' | 'frame' | 'cardH' | 'camera'>,
   _aspect: number,
   clipPhase: number,
   env?: Env
 ): CameraDesc {
   const cam = state.style.camera;
   const baseFov = template.fov || 30;
-  const profilePerspective = template.movo ? num(state.params.perspective) : 0;
-  const profileFov = profilePerspective > 0 && env?.viewportHeight
-    ? 2 * Math.atan(env.viewportHeight / (2 * profilePerspective)) * 180 / Math.PI
-    : 0;
-  const fov = Math.min(110, profileFov || (baseFov * (cam.fov || 30)) / 30) * Math.PI / 180;
+  const fov = Math.min(110, (baseFov * (cam.fov || 30)) / 30) * Math.PI / 180;
   const D = 1 / Math.tan(fov / 2);
 
   // Template's camera or the default camera.
   const templateCamera = env && template.camera
     ? template.camera(state.params, env)
     : undefined;
-  const offsetX = template.movo ? num(state.params.offsetX) / 100 : 0;
-  const offsetY = template.movo ? num(state.params.offsetY) / 100 : 0;
-  const target: Vec3 = templateCamera?.target ?? [offsetX, offsetY, 0];
+  const target: Vec3 = templateCamera?.target ?? [0, 0, 0];
   let eye: Vec3 = templateCamera?.eye ?? [target[0], target[1], target[2] + D];
 
   // Global camera adjustments: zoom, orbit, tilt, drift
@@ -65,9 +59,7 @@ export function buildCamera(
   const orbit = (cam.orbit || 0) + Math.sin(clipPhase * 2 * Math.PI) * (cam.drift || 0);
   const tilt = (cam.tilt || 0) + Math.cos(clipPhase * 2 * Math.PI) * (cam.drift || 0) * 0.4;
 
-  const profileZoom = template.movo ? num(state.params.zoom, 100) / 100 : 0;
-  const cameraZoom = profileZoom > 0 ? 1 / profileZoom : (cam.zoom || 1);
-  let [x, y, z] = rel.map(v => v * cameraZoom);
+  let [x, y, z] = rel.map(v => v * (cam.zoom || 1));
   const cy = Math.cos(tilt * D2R);
   const sy = Math.sin(tilt * D2R);
   [y, z] = [y * cy + z * sy, -y * sy + z * cy];

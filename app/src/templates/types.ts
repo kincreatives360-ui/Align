@@ -1,4 +1,4 @@
-import type { Aspect, AnimationState, ParamValue, StyleTree } from '../state/types';
+import type { Aspect, ParamValue, StyleTree } from '../state/types';
 import type { ControlDef } from '../state/controls';
 
 export type CategoryId =
@@ -12,18 +12,7 @@ export type CategoryId =
   | 'gallery'
   | 'kinetic'
   | 'sculpture'
-  | 'choreo'
-  | 'movo-frames'
-  | 'movo-orbit'
-  | 'movo-paper'
-  | 'movo-showcase'
-  | 'movo-sliders'
-  | 'movo-sphere'
-  | 'movo-spinner'
-  | 'movo-stack'
-  | 'movo-stickers'
-  | 'movo-twist'
-  | 'movo-wheel';
+  | 'choreo';
 
 export interface CategoryInfo {
   id: CategoryId;
@@ -51,9 +40,6 @@ export interface Env {
   hold: number;
   /** Distance to view plane. */
   D: number;
-  /** Physical viewport size passed to layout/camera profiles. */
-  viewportWidth?: number;
-  viewportHeight?: number;
   /** Number of media blocks (for fill). */
   mb: number;
   /** Total cards after fill. */
@@ -102,9 +88,6 @@ export interface Template {
   cat: CategoryId;
   desc?: string;
   isNew?: boolean;
-
-  /** Reference family and evidence state for clean-room MOVO ports. */
-  movo?: { family: string; variant: string; evidence: 'sampled' | 'profiled' | 'pending'; animation?: Partial<AnimationState> };
 
   /** Default card count. */
   n: number;

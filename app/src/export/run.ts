@@ -78,11 +78,10 @@ export async function runExport(state: ProjectState): Promise<void> {
       '9:16': [9, 16], '5:4': [5, 4], '3:4': [3, 4], '2:3': [2, 3],
     };
     const [a, b] = aspects[frame.aspect] || [16, 9];
-    // ex.scale is a multiplier for image exports (base is max(a,b) * 100px)
+    // ex.scale is the still export's long edge in pixels.
     // for video/sequence/gif, ex.res is the long-edge pixel dimension
-    const basePx = Math.max(a, b) * 100;
-    const W = kind === 'image' ? Math.round(ex.scale * basePx * a / Math.max(a, b)) : ex.res;
-    const H = kind === 'image' ? Math.round(ex.scale * basePx * b / Math.max(a, b)) : Math.round(ex.res * b / a);
+    const W = kind === 'image' ? Math.round(ex.scale * a / Math.max(a, b)) : ex.res;
+    const H = kind === 'image' ? Math.round(ex.scale * b / Math.max(a, b)) : Math.round(ex.res * b / a);
     
     const exportCanvas = document.createElement('canvas');
     exportCanvas.width = W;

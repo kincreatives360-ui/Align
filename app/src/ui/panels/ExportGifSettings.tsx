@@ -1,5 +1,4 @@
 import { useProject } from '../../state/store';
-import { Section } from '../controls/Section';
 import { Row } from '../controls/Row';
 
 export function ExportGifSettings() {
@@ -13,7 +12,7 @@ export function ExportGifSettings() {
   };
 
   return (
-    <Section id="x-gif" title="GIF" flat>
+    <>
       <Row label="Width">
         <select className="sel" value={width} onChange={e => set('export.gifWidth', Number(e.target.value))}>
           <option value={320}>320 px</option>
@@ -41,6 +40,6 @@ export function ExportGifSettings() {
         </select>
       </Row>
       <p className="hint">Fewer colours makes a smaller file.</p>
-    </Section>
+    </>
   );
 }

@@ -1,7 +1,6 @@
 import { MediaDropzone } from './MediaDropzone';
 import { OrderControls } from './OrderControls';
 import { MediaGrid } from './MediaGrid';
-import { ProceduralMediaPicker } from './ProceduralMediaPicker';
 import { LibraryPanel } from './LibraryPanel';
 import { BuiltinPhotosPreview } from './BuiltinPhotosPreview';
 
@@ -13,7 +12,6 @@ export function MediaPanel() {
     <>
       <MediaDropzone />
       <OrderControls />
-      <ProceduralMediaPicker />
       <MediaGrid />
       <LibraryPanel />
       <BuiltinPhotosPreview />

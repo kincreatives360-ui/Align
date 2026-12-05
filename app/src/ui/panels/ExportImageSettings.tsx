@@ -3,6 +3,7 @@ import { Section } from '../controls/Section';
 import { Row } from '../controls/Row';
 import { CopyIcon } from '../icons/CopyIcon';
 import { toast } from '../../state/toastStore';
+import { ExportRunButton } from './ExportRunButton';
 
 const FORMATS = [
   { value: 'png', label: 'PNG' },
@@ -23,6 +24,10 @@ export function ExportImageSettings() {
   const img = useProject(s => s.state.export.img);
   const scale = useProject(s => s.state.export.scale);
   const transparent = useProject(s => s.state.export.transparent);
+  const aspect = useProject(s => s.state.frame.aspect);
+  const [aspectW, aspectH] = aspect.split(':').map(Number);
+  const width = Math.round(scale * aspectW / Math.max(aspectW, aspectH));
+  const height = Math.round(scale * aspectH / Math.max(aspectW, aspectH));
 
   const set = (path: string, value: unknown) => {
     useProject.getState().set(path, value);
@@ -30,7 +35,7 @@ export function ExportImageSettings() {
   };
 
   return (
-    <Section id="x-image" title="Still image" flat>
+    <Section id="x-image" title="Frame" subtitle="The current frame as a still" flat>
       <Row label="Format">
         <div className="sg">
           {FORMATS.map(f => (
@@ -47,14 +52,19 @@ export function ExportImageSettings() {
       </Row>
 
       <Row label="Size">
-        <select className="sel" value={scale} onChange={e => set('export.scale', Number(e.target.value))}>
+        <div className="sg">
           {SIZES.map(s => (
-            <option key={s.value} value={s.value}>
-              {s.label}
-            </option>
+            <button
+              key={s.value}
+              type="button"
+              className={scale === s.value ? 'on' : ''}
+              aria-pressed={scale === s.value}
+              onClick={() => set('export.scale', s.value)}
+            >{s.label}</button>
           ))}
-        </select>
+        </div>
       </Row>
+      <p className="hint">{width}×{height} px</p>
 
       <Row label="Transparency">
         <div style={{ flex: 1 }} />
@@ -69,6 +79,8 @@ export function ExportImageSettings() {
         />
       </Row>
       <p className="hint">JPEG cannot store transparency, so it is disabled there.</p>
+
+      <ExportRunButton kind="image" label="Export frame" />
 
       <button
         type="button"

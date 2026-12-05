@@ -84,7 +84,6 @@ export function defaults(template: Template): Record<string, ParamValue> {
 
   for (const control of [SPEED_CONTROL, countControl(template), ...template.params]) {
     if (control.type === 'header') continue;
-    if (!control.path.startsWith('params.')) continue;
     out[lastSegment(control.path)] = control.def;
   }
 
@@ -101,7 +100,7 @@ export function controlGroups(template: Template): ControlSection[] {
     own.filter(control => control.type !== 'header').map(control => control.path),
   );
   const shared: ControlDef[] = [];
-  if (!template.movo && !ownPaths.has(SPEED_CONTROL.path)) shared.push(SPEED_CONTROL);
+  if (!ownPaths.has(SPEED_CONTROL.path)) shared.push(SPEED_CONTROL);
   if (!template.fixedN && !ownPaths.has('params.count')) shared.push(countControl(template));
 
   const sections: ControlSection[] = shared.length

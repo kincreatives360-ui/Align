@@ -1,6 +1,7 @@
 import { useProject } from '../../state/store';
 import { Section } from '../controls/Section';
 import { Row } from '../controls/Row';
+import { ExportRunButton } from './ExportRunButton';
 
 const FPS = [12, 24, 30, 60];
 
@@ -28,6 +29,7 @@ export function ExportSequenceSettings() {
       <p className="hint">
         Downloads as a ZIP of numbered PNGs — for editing in another programme.
       </p>
+      <ExportRunButton kind="sequence" label="Export sequence" />
     </Section>
   );
 }

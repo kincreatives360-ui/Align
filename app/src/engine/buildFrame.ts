@@ -127,8 +127,6 @@ export function buildFrame(
     w,
     h,
     D: 1 / Math.tan(baseCamera.fov / 2),
-    viewportWidth: width,
-    viewportHeight: height,
     vx: baseExtents.vx,
     vy: baseExtents.vy,
     rnd,
@@ -214,10 +212,7 @@ export function buildFrame(
     );
 
     let sc0 = L.s ?? 1;
-    // MOVO's `fade` is a family-specific effect amount (0 means no fade), while
-    // the legacy templates use it as a direct opacity multiplier. Their layout
-    // functions already return the card opacity for the current phase.
-    let o0 = (L.o ?? 1) * (template.movo ? 1 : numOr(P.fade, 1));
+    let o0 = (L.o ?? 1) * numOr(P.fade, 1);
     let blur0 = L.blur || 0;
 
     const px = M0[12];
@@ -333,7 +328,6 @@ export function buildFrame(
           : quantRes((Math.max(wi, hi) * height) / 2 * (template.resBoost || 1.3) * (opts.resBoost || 1)),
       ),
       radius: sc.radius * Math.min(wi, hi),
-      squircle: sc.shape === 'squircle' ? 1 : 0,
       opacity: o0 * sc.opacity,
       blur: clamp01(blur0 + dBlur),
       shade: sh.on ? sh.amount : 0,

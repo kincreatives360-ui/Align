@@ -4,6 +4,8 @@ import { Row } from '../controls/Row';
 import { Slider } from '../controls/Slider';
 import { SOCIAL_PRESETS, type SocialPresetKey } from '../../state/config';
 import { clipInfo } from '../../engine/timing';
+import { ExportGifSettings } from './ExportGifSettings';
+import { ExportRunButton } from './ExportRunButton';
 
 const RESOLUTIONS = [480, 720, 1080, 1440, 2160];
 const FPS = [24, 30, 60, 120];
@@ -16,18 +18,14 @@ const QUALITIES = [
 const FORMATS = [
   { value: 'mp4', label: 'MP4' },
   { value: 'webm', label: 'WebM' },
+  { value: 'gif', label: 'GIF' },
 ];
 
-const SOCIAL_OPTIONS: { value: SocialPresetKey | ''; label: string }[] = [
-  { value: '', label: 'Custom' },
-  { value: 'reels', label: SOCIAL_PRESETS.reels.name },
-  { value: 'story', label: SOCIAL_PRESETS.story.name },
-  { value: 'feed', label: SOCIAL_PRESETS.feed.name },
-  { value: 'square', label: SOCIAL_PRESETS.square.name },
-  { value: 'linkedin', label: SOCIAL_PRESETS.linkedin.name },
-  { value: 'youtube', label: SOCIAL_PRESETS.youtube.name },
-  { value: 'dribbble', label: SOCIAL_PRESETS.dribbble.name },
-];
+const SOCIAL_OPTIONS = Object.entries(SOCIAL_PRESETS).map(([value, preset]) => ({
+  value: value as SocialPresetKey,
+  label: preset.name,
+  aspect: preset.aspect,
+}));
 
 export function ExportVideoSettings() {
   const state = useProject(s => s.state);
@@ -35,6 +33,7 @@ export function ExportVideoSettings() {
   const fps = state.export.fps;
   const quality = state.export.quality;
   const format = state.export.format;
+  const kind = state.export.kind;
   const duration = state.export.duration;
   const seamless = state.export.seamless;
   const social = state.frame.social || '';
@@ -62,11 +61,11 @@ export function ExportVideoSettings() {
     unit: 's',
   };
 
-  const applySocial = (key: SocialPresetKey | '') => {
-    if (!key) return;
+  const applySocial = (key: SocialPresetKey) => {
     const p = SOCIAL_PRESETS[key];
     set('export.res', p.res);
     set('export.fps', p.fps);
+    set('export.kind', 'video');
     set('export.format', 'mp4');
     set('export.seamless', true);
     set('frame.aspect', p.aspect);
@@ -75,19 +74,31 @@ export function ExportVideoSettings() {
     set('frame.social', key);
   };
 
-  return (
+  const [aspectW, aspectH] = state.frame.aspect.split(':').map(Number);
+  const edge = kind === 'gif' ? state.export.gifWidth : res;
+  const outputWidth = Math.round(edge * aspectW / Math.max(aspectW, aspectH));
+  const outputHeight = Math.round(edge * aspectH / Math.max(aspectW, aspectH));
+
+  return <>
+    <Section id="x-social" title="Social presets" subtitle="The right size for each platform" flat>
+      <div className="social-preset-grid" role="group" aria-label="Social presets">
+        {SOCIAL_OPTIONS.map(option => (
+          <button
+            key={option.value}
+            type="button"
+            className={`social-preset${social === option.value ? ' on' : ''}`}
+            aria-label={`${option.label} ${option.aspect}`}
+            aria-pressed={social === option.value}
+            onClick={() => applySocial(option.value)}
+          >
+            <span>{option.label}</span>
+            <span>{option.aspect}</span>
+          </button>
+        ))}
+      </div>
+    </Section>
+
     <Section id="x-video" title="Video" flat>
-      <Row label="Social preset">
-        <select className="sel" value={social} onChange={e => {
-          const key = e.target.value as SocialPresetKey | '';
-          set('frame.social', key);
-          if (key) applySocial(key);
-        }}>
-          {SOCIAL_OPTIONS.map(o => (
-            <option key={o.value} value={o.value}>{o.label}</option>
-          ))}
-        </select>
-      </Row>
 
       <Row label="Format">
         <div className="sg">
@@ -95,8 +106,11 @@ export function ExportVideoSettings() {
             <button
               key={f.value}
               type="button"
-              className={format === f.value ? 'on' : ''}
-              onClick={() => set('export.format', f.value)}
+              className={(f.value === 'gif' ? kind === 'gif' : kind !== 'gif' && format === f.value) ? 'on' : ''}
+              onClick={() => {
+                set('export.kind', f.value === 'gif' ? 'gif' : 'video');
+                if (f.value !== 'gif') set('export.format', f.value);
+              }}
             >
               {f.label}
             </button>
@@ -104,24 +118,25 @@ export function ExportVideoSettings() {
         </div>
       </Row>
 
+      {kind === 'gif' ? <ExportGifSettings /> : <>
       <Row label="Resolution">
-        <select className="sel" value={res} onChange={e => set('export.res', Number(e.target.value))}>
+        <div className="sg">
           {RESOLUTIONS.map(r => (
-            <option key={r} value={r}>
-              {r >= 2160 ? `4K · ${r}p` : `${r}p`}
-            </option>
+            <button key={r} type="button" className={res === r ? 'on' : ''} aria-pressed={res === r} onClick={() => set('export.res', r)}>
+              {r >= 2160 ? '4K' : r}
+            </button>
           ))}
-        </select>
+        </div>
       </Row>
 
       <Row label="Frame rate">
-        <select className="sel" value={fps} onChange={e => set('export.fps', Number(e.target.value))}>
+        <div className="sg">
           {FPS.map(f => (
-            <option key={f} value={f}>
-              {f} fps
-            </option>
+            <button key={f} type="button" className={fps === f ? 'on' : ''} aria-pressed={fps === f} onClick={() => set('export.fps', f)}>
+              {f}
+            </button>
           ))}
-        </select>
+        </div>
       </Row>
 
       <Row label="Quality">
@@ -138,6 +153,8 @@ export function ExportVideoSettings() {
           ))}
         </div>
       </Row>
+
+      </>}
 
       <Slider
         def={durationControl}
@@ -156,8 +173,7 @@ export function ExportVideoSettings() {
           </button>
         )}
       />
-
-      <Row label="Seamless">
+      <Row label="Seamless loop">
         <div style={{ flex: 1 }} />
         <button
           type="button"
@@ -169,6 +185,13 @@ export function ExportVideoSettings() {
         />
       </Row>
       <p className="hint">{loopNote}</p>
+
+      <div className="summary">
+        {kind === 'gif'
+          ? `GIF · ${outputWidth}×${outputHeight} · ${state.export.gifFps} fps · ${duration || ci.clip.toFixed(1)}s`
+          : `${format.toUpperCase()} · ${outputWidth}×${outputHeight} · ${fps} fps · ${duration || ci.clip.toFixed(1)}s`}
+      </div>
+      <ExportRunButton kind={kind === 'gif' ? 'gif' : 'video'} label={kind === 'gif' ? 'Export GIF' : 'Export video'} />
     </Section>
-  );
+  </>;
 }

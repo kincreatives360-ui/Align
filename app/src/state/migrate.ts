@@ -1,6 +1,7 @@
 import type { ProjectState } from './types';
 import { SCHEMA_VERSION } from './types';
 import { newProject, BASE_STYLE, DEFAULT_ANIMATION, DEFAULT_COMPOSITION } from './defaults';
+import { TEMPLATES } from '../templates/registry';
 
 /**
  * Bring a saved project up to the current schema.
@@ -34,6 +35,9 @@ export function migrate(draft: unknown): ProjectState {
 
   const d = draft as Draft;
   const oldVersion = d.v ?? 0;
+  const storedTemplate = typeof d.templateId === 'string' ? d.templateId : '';
+  const templateId = TEMPLATES.some(template => template.id === storedTemplate) ? storedTemplate : fresh.templateId;
+  const params = templateId === storedTemplate ? d.params ?? {} : fresh.params;
 
   if (oldVersion > SCHEMA_VERSION) {
     // A newer file than we understand: use it anyway, keeping what we can.
@@ -41,6 +45,8 @@ export function migrate(draft: unknown): ProjectState {
       ...fresh,
       ...d,
       v: SCHEMA_VERSION,
+      templateId,
+      params,
       style: mergeStyle(d.style),
       animation: { ...DEFAULT_ANIMATION, ...(d.animation ?? {}) },
       composition: { ...DEFAULT_COMPOSITION, ...(d.composition ?? {}), distribution: { ...DEFAULT_COMPOSITION.distribution, ...(d.composition?.distribution ?? {}) } },
@@ -57,12 +63,13 @@ export function migrate(draft: unknown): ProjectState {
     ...fresh,
     ...d,
     v: SCHEMA_VERSION,
+    templateId,
     style: mergeStyle(style),
     animation: { ...DEFAULT_ANIMATION, ...(d.animation ?? {}) },
     composition: { ...DEFAULT_COMPOSITION, ...(d.composition ?? {}), distribution: { ...DEFAULT_COMPOSITION.distribution, ...(d.composition?.distribution ?? {}) } },
     frame: { ...fresh.frame, ...(d.frame ?? {}) },
     export: { ...fresh.export, ...(d.export ?? {}) },
     media: { ...fresh.media, ...(d.media ?? {}), images: d.media?.images ?? [] },
-    params: d.params ?? {},
+    params,
   };
 }

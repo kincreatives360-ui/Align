@@ -68,8 +68,6 @@ export interface MediaState {
   order: 'in' | 'shuffle';
   /** Drives the shuffle and all per-card randomness. */
   seed: number;
-  /** Which procedural media set to use ('auto' = use uploaded images). */
-  set: 'auto' | 'logos' | 'wordmarks' | 'gradients' | 'scenery' | 'ui' | 'posters' | 'cards' | 'shapes' | 'photos';
   /** Index in this array = card number. */
   images: MediaItem[];
 }
@@ -150,7 +148,6 @@ export type LogoPos = 'tl' | 'tr' | 'center' | 'bl' | 'br';
 export interface StyleTree {
   card: {
     radius: number;
-    shape?: 'normal' | 'squircle';
     border: number;
     aspect: CardAspect;
     back: 'mirror' | 'solid';
@@ -321,7 +318,6 @@ export interface CardDesc {
   w: number; h: number; // pixel dimensions
   face: FaceRef;        // reference to media (converted to FaceEntry by renderer)
   radius: number;       // corner rounding
-  squircle: number;     // 0=rounded box, 1=superellipse card silhouette
   opacity: number;      // 0..1
   blur: number;         // depth-of-field blur
   shade: number;        // edge shading amount 0..1

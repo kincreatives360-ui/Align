@@ -64,7 +64,7 @@ precision highp float;
 in vec2 vUV, vLocal; in vec3 vN, vW;
 uniform sampler2D uT0, uT1, uT2, uT3;
 uniform vec2 uSize;
-uniform float uRadius, uSquircle, uOpacity, uBlur, uShade, uBorder, uGlare, uGlareP, uBackMix, uBright;
+uniform float uRadius, uOpacity, uBlur, uShade, uBorder, uGlare, uGlareP, uBackMix, uBright;
 uniform float uGlassW, uGlassR, uGlassD;
 uniform vec3 uCam, uBackCol, uTint; uniform float uTintA, uCrumple;
 out vec4 o;
@@ -77,13 +77,7 @@ vec3 lay(float lv, vec2 uv){
 }
 // lay() with the sharp layer's mip picked from the card's own gradients, so jittered glass taps don't blur it
 vec3 layG(float lv, vec2 uv, vec2 gx, vec2 gy){ vec3 c0 = textureGrad(uT0, uv, gx, gy).rgb; return lv <= 0. ? c0 : lv <= 1. ? mix(c0, texture(uT1, uv).rgb, lv) : lay(lv, uv); }
-float sd(vec2 q){
-  vec2 b = uSize * .5;
-  float rounded = sdRoundBox(q, b, uRadius);
-  vec2 n = abs(q) / max(b, vec2(1e-5));
-  float squircle = (pow(pow(n.x, 4.) + pow(n.y, 4.), .25) - 1.) * min(b.x, b.y);
-  return mix(rounded, squircle, uSquircle);
-}
+float sd(vec2 q){ return sdRoundBox(q, uSize * .5, uRadius); }
 void main(){
   float d = sd(vLocal);
   float aa = max(fwidth(d), 1e-5);

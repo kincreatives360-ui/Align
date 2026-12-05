@@ -178,7 +178,7 @@ export function buildFlare(
   const n = template.fixedN ? template.n : Math.max(1, Math.round(numOr(P.count, template.n) || template.n));
   const fs = flareState(P, n, T2);
 
-  const rect = flareRect(P, width, height, width / height);
+  const rect = flareRect(P, width, height, template.aspect || width / height);
   const blurFracs = [0.25, 0.5, 0.75];
   const u = flareUniforms(P, fs.m, width, height, rect, style, blurFracs);
 
