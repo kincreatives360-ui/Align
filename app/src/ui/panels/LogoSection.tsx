@@ -18,8 +18,8 @@ const POSITIONS = [
 
 const CONTROLS: ValueControl[] = [
   { type: 'select', path: 'style.logo.pos', label: 'Position', def: 'br', options: POSITIONS },
-  { type: 'range', path: 'style.logo.size', label: 'Size', min: .04, max: .6, step: .005, def: .14, format: 'percent' },
-  { type: 'range', path: 'style.logo.opacity', label: 'Opacity', min: .1, max: 1, step: .01, def: 1, format: 'percent' },
+  { type: 'range', path: 'style.logo.size', label: 'Size', min: .01, max: 1.5, step: .005, def: .14, format: 'percent' },
+  { type: 'range', path: 'style.logo.opacity', label: 'Opacity', min: 0, max: 1, step: .01, def: 1, format: 'percent' },
 ];
 
 export function LogoSection() {

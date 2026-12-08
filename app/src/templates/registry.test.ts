@@ -90,6 +90,7 @@ const sourceCategories = {
     ['pleats', 'Pleated Wall'],
     ['crossfire', 'Crossfire'],
     ['silk', 'Silk Ribbon'],
+    ['cloth-carousel', 'Cloth Carousel'],
   ],
   '3d': [
     ['cubic', 'Cubic'],
@@ -210,7 +211,7 @@ describe('template categories', () => {
     expect(CATEGORIES.map(category => [category.id, TEMPLATES.filter(template => template.cat === category.id).length])).toEqual([
       ['signature', 10],
       ['transitions', 10],
-      ['carousel', 16],
+      ['carousel', 17],
       ['ring', 17],
       ['stack', 20],
       ['3d', 11],
@@ -541,14 +542,14 @@ describe('template categories', () => {
     expect(byId('trivision').fill!(values('trivision'), galleryEnv(21))).toMatchObject({ count: 21 });
   });
 
-  it('matches all 166 archived IDs and exposes every category', () => {
+  it('matches all 167 archived IDs and exposes every category', () => {
     const archivedIds = Object.values(sourceCategories).flatMap(category => category.map(([id]) => id));
     const catalogIds = TEMPLATES.map(template => template.id);
 
-    expect(archivedIds).toHaveLength(166);
-    expect(new Set(archivedIds).size).toBe(166);
-    expect(catalogIds).toHaveLength(166);
-    expect(new Set(catalogIds).size).toBe(166);
+    expect(archivedIds).toHaveLength(167);
+    expect(new Set(archivedIds).size).toBe(167);
+    expect(catalogIds).toHaveLength(167);
+    expect(new Set(catalogIds).size).toBe(167);
     expect(catalogIds.sort()).toEqual([...archivedIds].sort());
     expect(CATEGORIES).toHaveLength(11);
     expect(new Set(TEMPLATES.map(template => template.cat))).toEqual(new Set(CATEGORIES.map(category => category.id)));

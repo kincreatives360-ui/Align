@@ -31,6 +31,13 @@ export function ControlsPanel() {
     useProject.getState().commit();
   };
 
+  const hasModified = Object.keys(state.params).length > 0;
+
+  const resetAll = () => {
+    useProject.getState().mutate(s => ({ ...s, params: {} }));
+    useProject.getState().commit();
+  };
+
   return (
     <>
       <p className="hint" style={{ padding: '0 2px' }}>
@@ -56,6 +63,16 @@ export function ControlsPanel() {
         </Section>
       ))}
 
+      {hasModified && (
+        <button
+          type="button"
+          className="ib"
+          style={{ width: '100%', justifyContent: 'center', marginTop: 4 }}
+          onClick={resetAll}
+        >
+          Reset all template controls
+        </button>
+      )}
     </>
   );
 }

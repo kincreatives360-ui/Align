@@ -76,7 +76,7 @@ export function buildFrame(
   // T is clip time; motion runs at seamless-loop rate on top of template speed
   const Tc = clipTime;
   const T = clipTime * rate;
-  const T2 = T * (numOr(P.speed, 1) || 1);
+  const T2 = T * numOr(P.speed, 1);
 
   // Handle flare templates with the proper glass hand-off effect
   if (template.kind === 'flare') {
@@ -344,6 +344,11 @@ export function buildFrame(
       glassD: cg.dispersion,
       crumple: L.crumple || 0,
       crSeed: L.crSeed ?? (k * 0.6180339 % 1),
+      cloth: template.kind === 'cloth' ? numOr(P.cloth, 0.7) : 0,
+      flutter: template.kind === 'cloth' ? numOr(P.flutter, 0.35) + numOr(P.breeze, 0.3) : 0,
+      fabricPhase: p * Math.PI * 2 + k * 0.41,
+      weave: template.kind === 'cloth' ? numOr(P.weave, 0.65) : 0,
+      fabricSheen: template.kind === 'cloth' ? numOr(P.sheen, 0.55) : 0,
     });
   }
 

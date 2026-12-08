@@ -40,6 +40,7 @@ export function TemplateCard({ template }: Props) {
     <button
       type="button"
       className={`tpl${active ? ' on' : ''}`}
+      title={template.desc || template.name}
       aria-pressed={active}
       onClick={apply}
       onMouseEnter={onMouseEnter}

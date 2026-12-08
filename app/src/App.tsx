@@ -7,7 +7,6 @@ import { FileInputs } from './ui/shell/FileInputs';
 import { Toast } from './ui/shell/Toast';
 import { DropOverlay } from './ui/shell/DropOverlay';
 import { ModalHost } from './ui/shell/ModalHost';
-import { ShortcutsModal } from './ui/shell/ShortcutsModal';
 import { Tour } from './ui/shell/Tour';
 import { useProjectState } from './ui/hooks/useProject';
 import { useTheme } from './ui/hooks/useTheme';
@@ -39,7 +38,6 @@ export default function App() {
       <Toast />
       <DropOverlay />
       <ModalHost />
-      <ShortcutsModal />
       <Tour />
     </div>
   );

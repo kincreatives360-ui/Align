@@ -41,6 +41,7 @@ in vec2 aUV;
 uniform mat4 uModel, uVP;
 uniform vec2 uSize, uExpand;
 uniform float uOff, uCrumple, uCrSeed;
+uniform vec4 uClothData;
 out vec2 vUV, vLocal;
 out vec3 vN, vW;
 ${BEND}
@@ -50,6 +51,15 @@ void main(){
   vec2 lp = (aUV - .5) * s;
   float tx, ty;
   vec3 p = bendP(lp, uOff, tx, ty), n = bendRot(vec3(0., 0., 1.), tx, ty);
+  if (uClothData.x > 0.){
+    float u = lp.x / max(uSize.x * .5, .001), v = aUV.y;
+    float edge = max(0., 1. - u * u);
+    float sag = uClothData.x * edge * v * v * .1;
+    float ripple = sin(v * 8. + u * 3. + uClothData.z) * (uClothData.y + abs(uClothData.w) * .2) * edge * v * .035;
+    p.z += sin(u * 6.28318) * abs(uClothData.w) * v * .02;
+    p.z -= sag + ripple;
+    p.x += sin(v * 6. + uClothData.z + u * 2.) * uClothData.y * edge * v * .018;
+  }
   if (uCrumple > 0.) p = crumple(lp, p);
   vec4 w = uModel * vec4(p, 1.);
   vW = w.xyz; vN = mat3(uModel) * n;
@@ -66,6 +76,7 @@ uniform sampler2D uT0, uT1, uT2, uT3;
 uniform vec2 uSize;
 uniform float uRadius, uOpacity, uBlur, uShade, uBorder, uGlare, uGlareP, uBackMix, uBright;
 uniform float uGlassW, uGlassR, uGlassD;
+uniform float uWeave, uFabricSheen;
 uniform vec3 uCam, uBackCol, uTint; uniform float uTintA, uCrumple;
 out vec4 o;
 ${COMMON}
@@ -108,6 +119,13 @@ void main(){
     // Fresnel-ish rim: a soft sheen rising toward the edge, brightest on the side facing the light
     col += pow(t, 4.) * (.06 + .2 * smoothstep(-.4, 1., dot(n, vec2(-.53, .85)))) * min(uGlassR, 1.) + t * t * t * .25 * uBorder;
   } else col = lay(lv, uv);
+  if (uWeave > 0.){
+    float fx = vUV.x * 180., fy = vUV.y * 180.;
+    float thread = sin(fx * 6.28318 + sin(fy * 1.5708)) * sin(fy * 6.28318 + sin(fx * 1.5708));
+    col *= 1. - uWeave * (.035 + .035 * thread);
+    float sheen = pow(max(0., 1. - abs(thread)), 5.) * uFabricSheen * uWeave;
+    col += sheen * vec3(.22, .21, .18);
+  }
   if (!gl_FrontFacing) col = mix(uBackCol, col * .5, uBackMix);
   col = mix(col, uTint, uTintA);
   vec3 N = normalize(vN); if (!gl_FrontFacing) N = -N;

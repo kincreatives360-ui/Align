@@ -1,53 +1,42 @@
-import { useUi } from '../../state/uiStore';
-import { CloseIcon } from '../icons/CloseIcon';
+import { Fragment } from 'react';
+import { useModal } from '../../state/modalStore';
 
-const SHORTCUTS: { keys: string[]; action: string }[] = [
-  { keys: ['Space'], action: 'Play / Pause' },
-  { keys: ['←', '→'], action: 'Step frame' },
-  { keys: ['Shift + ←', 'Shift + →'], action: 'Step 10 frames' },
-  { keys: ['Home'], action: 'Restart' },
-  { keys: ['G'], action: 'Toggle guides' },
-  { keys: ['F'], action: 'Fullscreen' },
-  { keys: ['T'], action: 'Cycle theme' },
-  { keys: ['R'], action: 'Surprise me' },
-  { keys: ['?'], action: 'Show shortcuts' },
-  { keys: ['Esc'], action: 'Close modal' },
-  { keys: ['Ctrl + Z'], action: 'Undo' },
-  { keys: ['Ctrl + Shift + Z'], action: 'Redo' },
-  { keys: ['Ctrl + E'], action: 'Export panel' },
+const SHORTCUTS: [string, string][] = [
+  ['Space', 'Play / pause'],
+  ['← →', 'Step one frame (Shift: 10)'],
+  ['Home', 'Back to start'],
+  ['F', 'Fullscreen preview'],
+  ['G', 'Composition guides'],
+  ['R', 'Surprise me — random look'],
+  ['T', 'Light / dark theme'],
+  ['E', 'Open export'],
+  ['⌘Z / ⇧⌘Z', 'Undo / redo'],
+  ['Paste / drop', 'Add images or videos'],
 ];
 
 export function ShortcutsModal() {
-  const { modal, closeModal } = useUi();
-
-  if (modal !== 'shortcuts') return null;
+  const close = () => useModal.getState().close();
+  const startTour = () => useModal.getState().open('tour');
 
   return (
-    <div className="modal-backdrop" onClick={closeModal}>
-      <div className="modal" onClick={e => e.stopPropagation()} style={{ maxWidth: 420 }}>
-        <div className="modal-head">
-          <h3>Keyboard Shortcuts</h3>
-          <button className="ib ghost" onClick={closeModal} aria-label="Close">
-            <CloseIcon />
-          </button>
-        </div>
-        <div className="modal-body">
-          <table className="shortcuts-table">
-            <tbody>
-              {SHORTCUTS.map((s, i) => (
-                <tr key={i}>
-                  <td className="keys">
-                    {s.keys.map((k, j) => (
-                      <kbd key={j}>{k}</kbd>
-                    ))}
-                  </td>
-                  <td>{s.action}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+    <>
+      <h3>Keyboard shortcuts</h3>
+      <div className="kbd">
+        {SHORTCUTS.map(([keys, action]) => (
+          <Fragment key={keys}>
+            <kbd>{keys}</kbd>
+            <span>{action}</span>
+          </Fragment>
+        ))}
       </div>
-    </div>
+      <div className="row" style={{ justifyContent: 'flex-end' }}>
+        <button type="button" className="ib" onClick={startTour}>
+          Take the tour
+        </button>
+        <button type="button" className="btn-primary" onClick={close}>
+          Done
+        </button>
+      </div>
+    </>
   );
 }

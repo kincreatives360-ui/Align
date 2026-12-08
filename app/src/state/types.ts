@@ -142,7 +142,10 @@ export type BgMode =
   | 'spotlight'
   | 'plasma';
 export type CardAspect = 'auto' | '1:1' | '4:5' | '3:4' | '2:3' | '9:16' | '16:9' | '8:5';
-export type TitleAnim = 'fade' | 'rise' | 'pop' | 'type' | 'slide';
+export type TitleAnim = 'fade' | 'rise' | 'pop' | 'type' | 'slide'
+  | 'cursor-scramble' | 'proofread' | 'telegram' | 'loupe' | 'overtype' | 'autocomplete'
+  | 'multi-cursor' | 'swipe' | 't9' | 'find-all' | 'collaborators' | 'live-captions'
+  | 'voice-note' | 'speed-reader' | 'screen-reader' | 'filament' | 'photocopy' | 'photon' | 'caustics';
 export type LogoPos = 'tl' | 'tr' | 'center' | 'bl' | 'br';
 
 export interface StyleTree {
@@ -334,6 +337,11 @@ export interface CardDesc {
   glassD: number;       // dispersion 0..1.5
   crumple: number;      // crumple amount 0..1
   crSeed: number;       // crumple seed
+  cloth: number;        // fabric drape amount
+  flutter: number;      // fabric movement
+  fabricPhase: number;  // deterministic fabric phase
+  weave: number;         // fabric texture strength
+  fabricSheen: number;  // woven highlight amount
   bend: number;         // bend amount
   bendY: number;        // bendY amount
   zBias: number;        // depth bias

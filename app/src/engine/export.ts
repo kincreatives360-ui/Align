@@ -11,7 +11,7 @@ const CDN = {
 const libs: Record<string, Promise<any>> = {};
 
 async function lib(k: string): Promise<any> {
-  if (!libs[k]) libs[k] = import(CDN[k as keyof typeof CDN]);
+  if (!libs[k]) libs[k] = import(/* @vite-ignore */ CDN[k as keyof typeof CDN]);
   return libs[k];
 }
 

@@ -9,10 +9,11 @@ import { ConfirmModal } from './ConfirmModal';
 export function ModalHost() {
   const which = useModal(s => s.modal);
   const close = () => useModal.getState().close();
+  const isBoxModal = which === 'shortcuts' || which === 'confirm';
 
   return (
     <div
-      className={`modal${which ? ' on' : ''}`}
+      className={`modal${isBoxModal ? ' on' : ''}`}
       id="modal"
       role="presentation"
       onMouseDown={e => {

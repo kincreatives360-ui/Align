@@ -80,11 +80,20 @@ export function adaptReferenceControls(controls: ReferenceControl[]): ControlDef
       };
     }
 
-    const bounded = control.percent || /opacity|alpha|fade|transparen/i.test(`${control.key} ${control.label}`);
-    const count = /^(count|cards?|columns?|cols?|rows?|steps?)$/i.test(control.key);
+    const strictOpacity = /\b(opacity|alpha|transparen\w*)\b/i.test(`${control.key} ${control.label}`);
+    const count = /^(count|cards?|columns?|cols?|rows?|steps?|moves|shuffle|slats|pq|winds)$/i.test(control.key);
     const span = Math.max(control.max - control.min, Math.abs(control.def) * 0.5, 1);
-    const min = bounded ? 0 : count ? Math.max(1, Math.min(control.min, control.def)) : control.min >= 0 ? 0 : Math.min(control.min, control.def - span * 2);
-    const max = bounded ? 1 : count ? Math.max(100, control.max * 4) : Math.max(control.max, control.def + span * 2, control.min >= 0 ? control.max * 3 : control.max);
+    const snap = (v: number) => Number((Math.round(v / control.step) * control.step).toFixed(6));
+    const min = strictOpacity
+      ? 0
+      : count
+        ? Math.max(1, Math.min(control.min, control.def, Math.floor(control.min / 2) || 1))
+        : snap(Math.min(control.min - span * 2, control.def - span * 3, control.min < 0 ? control.min * 4 : -span * 2));
+    const max = strictOpacity
+      ? 1
+      : count
+        ? Math.max(100, control.max * 4)
+        : snap(Math.max(control.max + span * 2, control.def + span * 3, control.max * 3));
 
     return {
       type: 'range',

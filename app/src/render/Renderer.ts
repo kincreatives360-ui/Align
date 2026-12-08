@@ -567,6 +567,9 @@ export class Renderer {
       this.u(C, 'uGlassD', c.glassD);
       this.u(C, 'uCrumple', c.crumple || 0);
       this.u(C, 'uCrSeed', c.crSeed || 0);
+      this.u(C, 'uClothData', [c.cloth, c.flutter, c.fabricPhase, c.bend]);
+      this.u(C, 'uWeave', c.weave);
+      this.u(C, 'uFabricSheen', c.fabricSheen);
       gl.drawElements(gl.TRIANGLES, this.meshCount, gl.UNSIGNED_SHORT, 0);
     }
     gl.bindVertexArray(null);

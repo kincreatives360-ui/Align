@@ -51,8 +51,8 @@ describe('reference template controls', () => {
         type: 'range',
         path: 'params.gap',
         label: 'Gap',
-        min: 0,
-        max: 4.5,
+        min: -4.2,
+        max: 4.8,
         step: 0.01,
         def: 0.3,
         unit: 'rem',
@@ -73,8 +73,8 @@ describe('reference template controls', () => {
         type: 'range',
         path: 'params.orphan',
         label: 'Orphan',
-        min: -8,
-        max: 8,
+        min: -12,
+        max: 12,
         step: 0.5,
         def: 0,
       },
@@ -99,7 +99,7 @@ describe('reference template controls', () => {
       { key: 'opacity', label: 'Opacity', type: 'range', min: 0.2, max: 1, step: 0.01, def: 0.8 },
     ]);
 
-    expect(controls[0]).toMatchObject({ min: -2, max: 2 });
+    expect(controls[0]).toMatchObject({ min: -3, max: 3 });
     expect(controls[1]).toMatchObject({ min: 1, max: 100 });
     expect(controls[2]).toMatchObject({ min: 0, max: 1 });
   });

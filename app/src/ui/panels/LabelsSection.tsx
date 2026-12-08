@@ -15,7 +15,7 @@ export function LabelsSection() {
     { type: 'text', path: 'style.labels.tr', label: 'Top right', def: '' },
     { type: 'text', path: 'style.labels.bl', label: 'Bottom left', def: '' },
     { type: 'text', path: 'style.labels.br', label: 'Bottom right', def: '' },
-    { type: 'range', path: 'style.labels.size', label: 'Size', min: .5, max: 2.5, step: .01, def: 1, format: 'none' },
+    { type: 'range', path: 'style.labels.size', label: 'Size', min: .1, max: 6, step: .01, def: 1, format: 'none' },
     {
       type: 'select',
       path: 'style.labels.font',

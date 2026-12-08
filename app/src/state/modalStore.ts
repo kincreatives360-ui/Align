@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 
 /** Which dialog, if any, is on screen. Nothing else belongs here. */
-export type ModalId = 'shortcuts' | 'confirm' | null;
+export type ModalId = 'shortcuts' | 'confirm' | 'tour' | null;
 
 interface ModalStore {
   modal: ModalId;

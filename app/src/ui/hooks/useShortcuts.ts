@@ -33,21 +33,20 @@ export function useShortcuts(): void {
         return;
       }
 
-      if (mod && e.key.toLowerCase() === 'e') {
-        e.preventDefault();
-        useUi.getState().setRightTab('export');
-        return;
-      }
-
       if (e.key === '?') {
         e.preventDefault();
-        useUi.getState().setModal('shortcuts');
+        useModal.getState().open('shortcuts');
         return;
       }
 
       if (typing || mod) return;
 
       switch (e.key) {
+        case 'e':
+        case 'E':
+          e.preventDefault();
+          useUi.getState().setRightTab('export');
+          break;
         case ' ':
           e.preventDefault();
           useClock.getState().toggle();
@@ -78,7 +77,7 @@ export function useShortcuts(): void {
         case 't':
         case 'T': {
           const theme = useProject.getState().state.theme;
-          const next = theme === 'light' ? 'dark' : theme === 'dark' ? 'system' : 'light';
+          const next = theme === 'dark' ? 'light' : 'dark';
           useProject.getState().set('theme', next);
           useProject.getState().commit();
           break;

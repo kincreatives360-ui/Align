@@ -8,6 +8,8 @@ import { prepareFrame } from '../media/video';
 import { setVideosPlaying } from '../media/video';
 import { exportVideo, exportGif, exportImage, exportSequence, download, type ExportResult } from '../engine/export';
 import { useClock } from '../state/clockStore';
+import { TextAnimationRenderer } from '../textEffects/TextAnimationRenderer';
+import { isTextAnimation } from '../templates/textAnimations';
 
 /**
  * Produce the file for the current export settings.
@@ -26,12 +28,18 @@ interface AppLike {
   state: ProjectState;
 }
 
-function makeAppLike(state: ProjectState, renderer: Renderer, logos: Map<string, HTMLImageElement>): AppLike {
+function makeAppLike(state: ProjectState, renderer: Renderer, logos: Map<string, HTMLImageElement>, textRenderer: TextAnimationRenderer): AppLike {
+  let textOverlay: HTMLCanvasElement | null = null;
   return {
-    prepareFrame: prepareFrame,
+    prepareFrame: async (T: number) => {
+      await prepareFrame(T);
+      textOverlay = state.style.title.on && state.style.anim.on && isTextAnimation(state.style.anim.kind)
+        ? await textRenderer.render(state.style, T, renderer.canvas.width, renderer.canvas.height)
+        : null;
+    },
     drawExport: (T: number, W: number, H: number) => {
       const desc = buildFrame(state, T, W, H, { resBoost: 1.15 });
-      syncLabels({ state, logos, labelCanvas: null, renderer }, W, H, T);
+      syncLabels({ state, logos, labelCanvas: null, renderer, textOverlay }, W, H, T);
       renderer.render(desc);
     },
     snapshot: (T: number, W: number, H: number, opts = {}) => {
@@ -42,7 +50,7 @@ function makeAppLike(state: ProjectState, renderer: Renderer, logos: Map<string,
         // opts.opaque forces opaque regardless
         bg.transparent = opts.opaque ? false : (opts.transparent === undefined ? wasTransparent : opts.transparent);
         const desc = buildFrame(state, T, W, H, { resBoost: 1.15 });
-        syncLabels({ state, logos, labelCanvas: null, renderer }, W, H, T);
+        syncLabels({ state, logos, labelCanvas: null, renderer, textOverlay }, W, H, T);
         const img = renderer.snapshot(desc);
         return img;
       } finally {
@@ -58,6 +66,7 @@ function makeAppLike(state: ProjectState, renderer: Renderer, logos: Map<string,
 export async function runExport(state: ProjectState): Promise<void> {
   const store = useExport.getState();
   let renderer: Renderer | null = null;
+  const textRenderer = new TextAnimationRenderer();
   
   // Pause preview during export to prevent conflicts with shared video pool
   const clock = useClock.getState();
@@ -115,7 +124,7 @@ export async function runExport(state: ProjectState): Promise<void> {
       if (brandLogo) logos.set(logoId, brandLogo);
     }
     
-    const appLike = makeAppLike(state, renderer!, logos);
+    const appLike = makeAppLike(state, renderer!, logos, textRenderer);
     const signal = { aborted: false } as AbortSignal;
     
     const onProgress = (p: number) => store.update(p);
@@ -152,6 +161,7 @@ export async function runExport(state: ProjectState): Promise<void> {
     // Restore preview playback state
     if (wasPlaying) setVideosPlaying(true);
     renderer?.dispose();
+    textRenderer.dispose();
   }
 }
 

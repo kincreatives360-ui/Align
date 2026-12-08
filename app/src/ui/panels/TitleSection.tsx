@@ -4,15 +4,15 @@ import { ControlRenderer } from '../controls/ControlRenderer';
 import { setPath } from '../../state/path';
 import type { ValueControl } from '../../state/controls';
 import { brandFonts } from '../../brand/brand';
+import { MultilineTextInput } from '../controls/MultilineTextInput';
 
 export function TitleSection() {
   const on = useProject(s => s.state.style.title.on);
   const fonts = brandFonts();
 
   const controls: ValueControl[] = [
-    { type: 'text', path: 'style.title.text', label: 'Text', def: '' },
-    { type: 'range', path: 'style.title.size', label: 'Size', min: .3, max: 3, step: .01, def: 1, format: 'none' },
-    { type: 'range', path: 'style.title.y', label: 'Position', min: .1, max: .9, step: .005, def: .5, format: 'percent' },
+    { type: 'range', path: 'style.title.size', label: 'Size', min: .05, max: 8, step: .01, def: 1, format: 'none' },
+    { type: 'range', path: 'style.title.y', label: 'Position', min: -.2, max: 1.2, step: .005, def: .5, format: 'percent' },
     {
       type: 'segment',
       path: 'style.title.weight',
@@ -53,6 +53,12 @@ export function TitleSection() {
         useProject.getState().commit();
       }}
     >
+      <MultilineTextInput
+        def={{ type: 'text', path: 'style.title.text', label: 'Text', def: '', hint: 'Separate lines with line breaks.' }}
+        value={useProject(s => s.state.style.title.text)}
+        onChange={value => useProject.getState().set('style.title.text', value)}
+        onCommit={() => useProject.getState().commit()}
+      />
       {controls.map((c, i) => (
         <ControlRenderer key={i} def={c} />
       ))}

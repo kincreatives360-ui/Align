@@ -69,6 +69,7 @@ class ThumbnailQueue {
   private queue: string[] = [];
   private hoveredId: string | null = null;
   private hoverStart = 0;
+  private hoverCache: { id: string; media: ProjectState['media']; state: ProjectState } | null = null;
   private isTicking = false;
 
   constructor() {
@@ -127,6 +128,7 @@ class ThumbnailQueue {
   }
 
   private invalidateAll(): void {
+    this.hoverCache = null;
     this.cards.forEach(c => {
       c.rendered = false;
       if (!this.queue.includes(c.id)) {
@@ -148,7 +150,15 @@ class ThumbnailQueue {
     if (!r || !t) return false;
 
     const media = useProject.getState().state.media;
-    const s = thumbState(t, media);
+    let s: ProjectState;
+    if (timeOffset !== undefined) {
+      if (!this.hoverCache || this.hoverCache.id !== card.id || this.hoverCache.media !== media) {
+        this.hoverCache = { id: card.id, media, state: thumbState(t, media) };
+      }
+      s = this.hoverCache.state;
+    } else {
+      s = thumbState(t, media);
+    }
     const baseT = thumbTime(t, s);
     const T = timeOffset !== undefined ? baseT + timeOffset : baseT;
 

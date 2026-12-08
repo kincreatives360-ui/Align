@@ -11,6 +11,7 @@ import { KINETIC_TEMPLATES } from './catalog/kinetic';
 import { SCULPTURE_TEMPLATES } from './catalog/sculpture';
 import { CHOREOGRAPHY_A_TO_E_TEMPLATES } from './catalog/choreographyAtoE';
 import { CHOREOGRAPHY_F_TO_J_TEMPLATES } from './catalog/choreographyFtoJ';
+import { CLOTH_TEMPLATES } from './catalog/cloth';
 
 export const LIQUID_LENS: Template = GLASS_TEMPLATES[0];
 /** The reference template catalogue. */
@@ -62,6 +63,7 @@ export const TEMPLATES: Template[] = [
   ...TRANSITION_TEMPLATES,
   // Carousel & Slider
   ...CAROUSEL_TEMPLATES,
+  ...CLOTH_TEMPLATES,
   // Ring & Orbit
   ...RING_TEMPLATES,
   // Stack & Grid

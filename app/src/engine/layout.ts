@@ -172,11 +172,13 @@ import { Renderer } from '../render/Renderer';
 import { hexToRgb } from './math';
 import { clipLength } from './timing';
 import { canvasContentBounds } from './composition';
+import { isTextAnimation } from '../templates/textAnimations';
 
 interface SyncLabelsApp {
   state: ProjectState;
   logos: Map<string, HTMLImageElement>;
   labelCanvas: HTMLCanvasElement | null;
+  textOverlay?: HTMLCanvasElement | null;
   renderer: Renderer;
 }
 
@@ -207,7 +209,7 @@ export function syncLabels(app: SyncLabelsApp, W: number, H: number, T = 0): voi
   const Lg = st.style.logo;
   const logo = Lg.on && Lg.id ? app.logos?.get(Lg.id) : null;
   
-  if (!L.on && !Ti.on && !logo) {
+  if (!L.on && !Ti.on && !logo && !app.textOverlay) {
     if (labelKeyMap.has(app.renderer)) {
       app.renderer.setLabels(null);
       labelKeyMap.delete(app.renderer);
@@ -223,10 +225,10 @@ export function syncLabels(app: SyncLabelsApp, W: number, H: number, T = 0): voi
   const bgMode = st.style.bg.mode;
   const bgTransparent = st.style.bg.transparent;
   const content = canvasContentBounds(W, H, st.composition.padding);
-  const key = JSON.stringify([L, Ti, Lg, !!logo, v, kind, W, H, bgColor, bgMode, bgTransparent, content.scale]);
+  const key = JSON.stringify([L, Ti, Lg, !!logo, v, kind, W, H, bgColor, bgMode, bgTransparent, content.scale, !!app.textOverlay]);
   
   const prevKey = labelKeyMap.get(app.renderer);
-  if (key === prevKey) return;
+  if (key === prevKey && !app.textOverlay) return;
   labelKeyMap.set(app.renderer, key);
   
   if (!app.labelCanvas) app.labelCanvas = document.createElement('canvas');
@@ -236,6 +238,7 @@ export function syncLabels(app: SyncLabelsApp, W: number, H: number, T = 0): voi
   const x = c.getContext('2d')!;
   const u = Math.min(content.width, content.height);
   x.clearRect(0, 0, W, H);
+  if (app.textOverlay) x.drawImage(app.textOverlay, 0, 0, W, H);
   
   const enter = (a: number, cx: number, cy: number, dir = 1) => {
     if (a >= 1) return;
@@ -264,7 +267,7 @@ export function syncLabels(app: SyncLabelsApp, W: number, H: number, T = 0): voi
   const dark = luminance(hexToRgb(bgColor)) < 0.5 && !st.style.bg.transparent;
   const ink = L.color && L.color !== 'auto' ? L.color : dark ? 'rgba(255,255,255,.62)' : 'rgba(25,25,28,.78)';
   
-  if (Ti.on && Ti.text && v[1] > 0) {
+  if (Ti.on && Ti.text && v[1] > 0 && !isTextAnimation(kind)) {
     x.save();
     x.fillStyle = Ti.color || '#ffffff';
     x.textAlign = 'center';

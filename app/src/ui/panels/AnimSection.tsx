@@ -3,10 +3,11 @@ import { Section } from '../controls/Section';
 import { ControlRenderer } from '../controls/ControlRenderer';
 import { setPath } from '../../state/path';
 import type { ValueControl } from '../../state/controls';
+import { TEXT_ANIMATIONS } from '../../templates/textAnimations';
 
 const CONTROLS: ValueControl[] = [
   {
-    type: 'segment',
+    type: 'select',
     path: 'style.anim.kind',
     label: 'Style',
     def: 'rise',
@@ -16,9 +17,10 @@ const CONTROLS: ValueControl[] = [
       { value: 'pop', label: 'Pop' },
       { value: 'type', label: 'Typewriter' },
       { value: 'slide', label: 'Slide' },
+      ...TEXT_ANIMATIONS.map(effect => ({ value: effect.id, label: effect.name })),
     ],
   },
-  { type: 'range', path: 'style.anim.speed', label: 'Speed', min: 0.3, max: 3, step: 0.05, def: 1, format: 'multiplier' },
+  { type: 'range', path: 'style.anim.speed', label: 'Speed', min: 0.05, max: 8, step: 0.05, def: 1, format: 'multiplier' },
 ];
 
 export function AnimSection() {

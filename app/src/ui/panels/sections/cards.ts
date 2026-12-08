@@ -21,9 +21,9 @@ export const cardSection: ControlSection = {
         { value: '8:5', label: '8 : 5' },
       ],
     },
-    { type: 'range', path: 'style.card.radius', label: 'Corners', min: 0, max: .5, step: .005, def: .06, format: 'percent' },
-    { type: 'range', path: 'style.card.border', label: 'Rim light', min: 0, max: 1, step: .01, def: 0, format: 'percent' },
-    { type: 'range', path: 'style.card.brightness', label: 'Brightness', min: .3, max: 1.6, step: .01, def: 1, format: 'percent' },
+    { type: 'range', path: 'style.card.radius', label: 'Corners', min: 0, max: 1, step: .005, def: .06, format: 'percent' },
+    { type: 'range', path: 'style.card.border', label: 'Rim light', min: 0, max: 3, step: .01, def: 0, format: 'percent' },
+    { type: 'range', path: 'style.card.brightness', label: 'Brightness', min: 0, max: 4, step: .01, def: 1, format: 'percent' },
     { type: 'range', path: 'style.card.opacity', label: 'Opacity', min: 0, max: 1, step: .01, def: 1, format: 'percent' },
     {
       type: 'segment',
@@ -48,8 +48,8 @@ export const shadowSection: ControlSection = {
   togglePath: 'style.shadow.on',
   controls: [
     { type: 'range', path: 'style.shadow.alpha', label: 'Opacity', min: 0, max: 1, step: .01, def: .28, format: 'percent' },
-    { type: 'range', path: 'style.shadow.soft', label: 'Softness', min: .02, max: .6, step: .01, def: .16, format: 'percent' },
-    { type: 'range', path: 'style.shadow.offset', label: 'Offset', min: 0, max: .4, step: .005, def: .05, format: 'percent' },
+    { type: 'range', path: 'style.shadow.soft', label: 'Softness', min: 0, max: 2, step: .01, def: .16, format: 'percent' },
+    { type: 'range', path: 'style.shadow.offset', label: 'Offset', min: -1, max: 1.5, step: .005, def: .05, format: 'percent' },
     { type: 'color', path: 'style.shadow.color', label: 'Colour', def: '#000000' },
   ],
 };
@@ -60,8 +60,8 @@ export const shadeSection: ControlSection = {
   subtitle: 'Edge shading and glare',
   togglePath: 'style.shade.on',
   controls: [
-    { type: 'range', path: 'style.shade.amount', label: 'Shading', min: 0, max: 1, step: .01, def: .3, format: 'percent' },
-    { type: 'range', path: 'style.shade.glare', label: 'Glare', min: 0, max: 2, step: .01, def: 1, format: 'percent' },
+    { type: 'range', path: 'style.shade.amount', label: 'Shading', min: -1, max: 3, step: .01, def: .3, format: 'percent' },
+    { type: 'range', path: 'style.shade.glare', label: 'Glare', min: -1, max: 5, step: .01, def: 1, format: 'percent' },
     { type: 'toggle', path: 'style.shade.sweep', label: 'Glare sweep', def: false },
   ],
 };
@@ -72,8 +72,8 @@ export const blurSection: ControlSection = {
   subtitle: 'Depth of field and edge blur',
   togglePath: 'style.blur.on',
   controls: [
-    { type: 'range', path: 'style.blur.depth', label: 'Depth blur', min: 0, max: 1.5, step: .01, def: .25, format: 'percent' },
-    { type: 'range', path: 'style.blur.focus', label: 'Focus', min: -3, max: 3, step: .01, def: 0, format: 'none' },
-    { type: 'range', path: 'style.blur.edge', label: 'Edge blur', min: 0, max: 1, step: .01, def: 0, format: 'percent' },
+    { type: 'range', path: 'style.blur.depth', label: 'Depth blur', min: 0, max: 4, step: .01, def: .25, format: 'percent' },
+    { type: 'range', path: 'style.blur.focus', label: 'Focus', min: -10, max: 10, step: .01, def: 0, format: 'none' },
+    { type: 'range', path: 'style.blur.edge', label: 'Edge blur', min: 0, max: 3, step: .01, def: 0, format: 'percent' },
   ],
 };

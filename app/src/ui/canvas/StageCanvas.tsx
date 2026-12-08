@@ -8,6 +8,8 @@ import { setMediaChangeListener, setVideosPlaying, elementFor } from '../../medi
 import { syncVideos } from '../../media/video';
 import { getCachedLogo, getLogoElement } from '../../brand/brand';
 import { isPreviewFrameDue } from '../../engine/animation';
+import { TextAnimationRenderer } from '../../textEffects/TextAnimationRenderer';
+import { isTextAnimation } from '../../templates/textAnimations';
 
 /** Cap the backing store at 2x so a 3x phone does not render 9 pixels per CSS pixel. */
 const MAX_DPR = 2;
@@ -51,6 +53,7 @@ export function StageCanvas() {
     if (!canvas) return;
 
     let renderer: Renderer | null = null;
+    const textRenderer = new TextAnimationRenderer();
     let labelCanvas: HTMLCanvasElement | null = null;
     let contextLost = false;
     let force = true;
@@ -59,6 +62,7 @@ export function StageCanvas() {
     let reported = false;
     let raf = 0;
     let last = performance.now();
+    let textFrame = 0;
 
     const create = () => {
       try {
@@ -155,9 +159,26 @@ export function StageCanvas() {
             void getLogoElement(logoId).then(() => { force = true; });
           }
         }
-        syncLabels({ state: store.state, logos, labelCanvas, renderer }, pw, ph, t);
-
-        renderer.render(desc);
+        const draw = (textOverlay: HTMLCanvasElement | null) => {
+          if (renderer && !contextLost) {
+            syncLabels({ state: store.state, logos, labelCanvas, renderer, textOverlay }, pw, ph, t);
+            renderer.render(desc);
+          }
+        };
+        if (store.state.style.title.on && store.state.style.anim.on && isTextAnimation(store.state.style.anim.kind)) {
+          const frameId = ++textFrame;
+          void textRenderer.render(store.state.style, t, pw, ph).then(overlay => {
+            if (frameId === textFrame) draw(overlay);
+          }).catch(err => {
+            if (!reported) {
+              reported = true;
+              console.error('Align: text animation frame failed', err);
+            }
+          });
+        } else {
+          textFrame++;
+          draw(null);
+        }
       lastDrawAt = now;
       } catch (err) {
         if (!reported) {
@@ -179,6 +200,7 @@ export function StageCanvas() {
       setMediaChangeListener(() => { });
       renderer?.dispose();
       renderer = null;
+      textRenderer.dispose();
     };
   }, []);
 

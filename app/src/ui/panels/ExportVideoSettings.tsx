@@ -42,8 +42,8 @@ export function ExportVideoSettings() {
   const loopNote = seamless && Math.abs(ci.rate - 1) > 0.005
     ? `Motion runs at ${ci.rate.toFixed(2)}× so ${ci.loops} loop${ci.loops > 1 ? 's' : ''} fit exactly.`
     : seamless
-    ? `${ci.loops} full loop${ci.loops > 1 ? 's' : ''}, ends where it starts.`
-    : `${ci.loops.toFixed(2)} loops; the end won't match the start.`;
+      ? `${ci.loops} full loop${ci.loops > 1 ? 's' : ''}, ends where it starts.`
+      : `${ci.loops.toFixed(2)} loops; the end won't match the start.`;
 
   const set = (path: string, value: unknown) => {
     useProject.getState().set(path, value);
@@ -54,10 +54,10 @@ export function ExportVideoSettings() {
     type: 'range' as const,
     path: 'export.duration',
     label: 'Duration',
-    min: 0.5,
-    max: 60,
+    min: 0.1,
+    max: 300,
     step: 0.1,
-    def: Math.min(60, ci.loop),
+    def: Math.min(300, ci.loop),
     unit: 's',
   };
 
@@ -119,46 +119,46 @@ export function ExportVideoSettings() {
       </Row>
 
       {kind === 'gif' ? <ExportGifSettings /> : <>
-      <Row label="Resolution">
-        <div className="sg">
-          {RESOLUTIONS.map(r => (
-            <button key={r} type="button" className={res === r ? 'on' : ''} aria-pressed={res === r} onClick={() => set('export.res', r)}>
-              {r >= 2160 ? '4K' : r}
-            </button>
-          ))}
-        </div>
-      </Row>
+        <Row label="Resolution">
+          <div className="sg">
+            {RESOLUTIONS.map(r => (
+              <button key={r} type="button" className={res === r ? 'on' : ''} aria-pressed={res === r} onClick={() => set('export.res', r)}>
+                {r >= 2160 ? '4K' : r}
+              </button>
+            ))}
+          </div>
+        </Row>
 
-      <Row label="Frame rate">
-        <div className="sg">
-          {FPS.map(f => (
-            <button key={f} type="button" className={fps === f ? 'on' : ''} aria-pressed={fps === f} onClick={() => set('export.fps', f)}>
-              {f}
-            </button>
-          ))}
-        </div>
-      </Row>
+        <Row label="Frame rate">
+          <div className="sg">
+            {FPS.map(f => (
+              <button key={f} type="button" className={fps === f ? 'on' : ''} aria-pressed={fps === f} onClick={() => set('export.fps', f)}>
+                {f}
+              </button>
+            ))}
+          </div>
+        </Row>
 
-      <Row label="Quality">
-        <div className="sg">
-          {QUALITIES.map(q => (
-            <button
-              key={q.value}
-              type="button"
-              className={quality === q.value ? 'on' : ''}
-              onClick={() => set('export.quality', q.value)}
-            >
-              {q.label}
-            </button>
-          ))}
-        </div>
-      </Row>
+        <Row label="Quality">
+          <div className="sg">
+            {QUALITIES.map(q => (
+              <button
+                key={q.value}
+                type="button"
+                className={quality === q.value ? 'on' : ''}
+                onClick={() => set('export.quality', q.value)}
+              >
+                {q.label}
+              </button>
+            ))}
+          </div>
+        </Row>
 
       </>}
 
       <Slider
         def={durationControl}
-        value={Math.max(0.5, Math.min(60, duration || ci.loop))}
+        value={Math.max(0.1, Math.min(300, duration || ci.loop))}
         onChange={value => useProject.getState().set('export.duration', value)}
         onCommit={() => useProject.getState().commit()}
         actions={(

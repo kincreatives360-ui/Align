@@ -160,6 +160,7 @@ svg{display:block}
 .sel{flex:1;height:28px;border:0;border-radius:8px;background:var(--panel3);padding:0 8px;cursor:pointer;min-width:0}
 .sec .sel{background:var(--panel)}
 .txt{flex:1;height:28px;border:0;border-radius:8px;background:var(--panel3);padding:0 9px;min-width:0;outline:none}
+.txt-multiline{height:auto;min-height:72px;padding:8px 9px;resize:vertical;line-height:1.45}
 .sec .txt{background:var(--panel)}
 .col{display:flex;align-items:center;gap:6px;flex:1}
 .col input[type=color]{width:28px;height:28px;border:0;padding:0;border-radius:8px;background:none;cursor:pointer}
