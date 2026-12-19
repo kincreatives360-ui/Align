@@ -49,7 +49,11 @@ export function TemplateCard({ template }: Props) {
       <span className="th">
         <canvas ref={canvasRef} width={320} height={256} />
         {!loaded && <span className="sk" />}
-        {template.isNew && <span className="badge">New</span>}
+        {template.pro ? (
+          <span className="badge">Pro</span>
+        ) : (
+          template.isNew && <span className="badge">New</span>
+        )}
       </span>
       <span className="nm">{template.name}</span>
     </button>

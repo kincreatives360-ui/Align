@@ -12,7 +12,11 @@ export type CategoryId =
   | 'gallery'
   | 'kinetic'
   | 'sculpture'
-  | 'choreo';
+  | 'choreo'
+  | 'cinematic'
+  | 'unfold'
+  | 'twist'
+  | 'deck';
 
 export interface CategoryInfo {
   id: CategoryId;
@@ -88,6 +92,7 @@ export interface Template {
   cat: CategoryId;
   desc?: string;
   isNew?: boolean;
+  pro?: boolean;
 
   /** Default card count. */
   n: number;

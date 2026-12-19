@@ -3,6 +3,7 @@ import { SIGNATURE_TEMPLATES } from './catalog/signature';
 import { TRANSITION_TEMPLATES } from './catalog/transitions';
 import { CAROUSEL_TEMPLATES } from './catalog/carousel';
 import { RING_TEMPLATES } from './catalog/ring';
+import { RING_PRO_TEMPLATES } from './catalog/ringPro';
 import { STACK_TEMPLATES } from './catalog/stack';
 import { SHOWCASE3D_TEMPLATES } from './catalog/showcase3d';
 import { GLASS_TEMPLATES } from './catalog/glass';
@@ -12,6 +13,10 @@ import { SCULPTURE_TEMPLATES } from './catalog/sculpture';
 import { CHOREOGRAPHY_A_TO_E_TEMPLATES } from './catalog/choreographyAtoE';
 import { CHOREOGRAPHY_F_TO_J_TEMPLATES } from './catalog/choreographyFtoJ';
 import { CLOTH_TEMPLATES } from './catalog/cloth';
+import { CINEMATIC_TEMPLATES } from './catalog/cinematic';
+import { UNFOLD_TEMPLATES } from './catalog/unfold';
+import { TWIST_TEMPLATES } from './catalog/twist';
+import { DECK_TEMPLATES } from './catalog/deck';
 
 export const LIQUID_LENS: Template = GLASS_TEMPLATES[0];
 /** The reference template catalogue. */
@@ -28,6 +33,10 @@ export const CATEGORIES: { id: CategoryId; label: string }[] = [
   { id: 'kinetic', label: 'Kinetic' },
   { id: 'sculpture', label: 'Sculpture' },
   { id: 'choreo', label: 'Choreography' },
+  { id: 'cinematic', label: 'Cinematic' },
+  { id: 'unfold', label: 'Fold & Unfold' },
+  { id: 'twist', label: 'Twist & Spin' },
+  { id: 'deck', label: 'Decks & Posters' },
 ];
 
 /** A gentle horizontal drift — enough to prove the pipeline end to end. */
@@ -66,6 +75,7 @@ export const TEMPLATES: Template[] = [
   ...CLOTH_TEMPLATES,
   // Ring & Orbit
   ...RING_TEMPLATES,
+  ...RING_PRO_TEMPLATES,
   // Stack & Grid
   ...STACK_TEMPLATES,
   ...SHOWCASE3D_TEMPLATES,
@@ -75,6 +85,10 @@ export const TEMPLATES: Template[] = [
   ...SCULPTURE_TEMPLATES,
   ...CHOREOGRAPHY_A_TO_E_TEMPLATES,
   ...CHOREOGRAPHY_F_TO_J_TEMPLATES,
+  ...CINEMATIC_TEMPLATES,
+  ...UNFOLD_TEMPLATES,
+  ...TWIST_TEMPLATES,
+  ...DECK_TEMPLATES,
 ];
 
 const BY_ID = new Map<string, Template>([

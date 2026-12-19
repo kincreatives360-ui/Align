@@ -14,6 +14,20 @@ export function clamp01(v: number): number {
   return Math.max(0, Math.min(1, v));
 }
 
+/** Smoothstep (3t^2 - 2t^3). */
+export function sstep(a: number, b: number, x: number): number {
+  const d = b - a;
+  const t = d === 0 ? (x >= b ? 1 : 0) : clamp01((x - a) / d);
+  return t * t * (3 - 2 * t);
+}
+
+/** Perlin smootherstep (6t^5 - 15t^4 + 10t^3). */
+export function smoother(a: number, b: number, x: number): number {
+  const d = b - a;
+  const t = d === 0 ? (x >= b ? 1 : 0) : clamp01((x - a) / d);
+  return t * t * t * (t * (t * 6 - 15) + 10);
+}
+
 /** Deterministic hash from integer seeds. */
 export function hash(...seeds: number[]): number {
   let h = 0;

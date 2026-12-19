@@ -83,7 +83,7 @@ describe('buildFrame', () => {
     for (const t of [0, 1.7, 4.2]) {
       const d = buildFrame(stateFor(id), t, 640, 360);
       expect(d.cards.length).toBeGreaterThan(0);
-      if (!((id === 'bento' || id === 'sketch-path') && t === 0)) expect(d.cards.some(c => c.opacity > 0.002)).toBe(true);
+      if (!((id === 'bento' || id === 'sketch-path' || id === 'match-cut') && t === 0)) expect(d.cards.some(c => c.opacity > 0.002)).toBe(true);
       for (const c of d.cards) {
         expect(Number.isFinite(c.opacity)).toBe(true);
         expect(Number.isFinite(c.blur)).toBe(true);

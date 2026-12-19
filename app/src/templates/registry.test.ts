@@ -50,6 +50,11 @@ const sourceCategories = {
     ['tornado', 'Tornado'],
     ['arches', 'Arch Gates'],
     ['lantern', 'Lantern Rings'],
+    ['infinity', 'Infinity'],
+    ['ring-lift', 'Ring Lift'],
+    ['tilted-orbit', 'Tilted Orbit'],
+    ['orbit-lanes', 'Orbit Lanes'],
+    ['orbit-gallery', 'Orbit Gallery'],
   ],
   stack: [
     ['stack-shuffle', 'Stack Shuffle'],
@@ -196,6 +201,67 @@ const sourceCategories = {
     ['exploded', 'Exploded View'],
     ['trivision', 'Tri-Vision'],
   ],
+  cinematic: [
+    ['comet-arc', 'Comet Arc'],
+    ['rise-hero', 'Rise Hero'],
+    ['parallax-pan', 'Parallax Pan'],
+    ['crane-shot', 'Crane Shot'],
+    ['match-cut', 'Match Cut'],
+    ['parallax-layers', 'Parallax Layers'],
+    ['skyline', 'Skyline'],
+    ['freefall', 'Freefall'],
+    ['low-orbit', 'Low Orbit'],
+    ['hyperjump', 'Hyperjump'],
+    ['v-formation', 'V Formation'],
+    ['hanging-garden', 'Hanging Garden'],
+    ['switchback', 'Switchback'],
+  ],
+  unfold: [
+    ['peacock', 'Peacock'],
+    ['starfish', 'Starfish'],
+    ['nautilus', 'Nautilus'],
+    ['propeller', 'Propeller'],
+    ['folding-screen', 'Folding Screen'],
+    ['firework', 'Firework'],
+    ['horizon-swell', 'Horizon Swell'],
+    ['paper-ball', 'Paper Ball'],
+    ['paper-moths', 'Paper Moths'],
+    ['paper-spring', 'Paper Spring'],
+    ['paper-burst', 'Paper Burst'],
+    ['star-book', 'Star Book'],
+    ['breeze-wall', 'Breeze Wall'],
+    ['roll-up-door', 'Roll-Up Door'],
+    ['hanging-mobile', 'Hanging Mobile'],
+  ],
+  twist: [
+    ['hover-flip', 'Hover Flip'],
+    ['spin-flick', 'Spin Flick'],
+    ['crescent-column', 'Crescent Column'],
+    ['turntable', 'Turntable'],
+    ['swing-ride', 'Swing Ride'],
+    ['wring', 'Wring'],
+    ['twist-ticker', 'Twist Ticker'],
+    ['torsion', 'Torsion'],
+    ['swirl', 'Swirl'],
+    ['pirouette', 'Pirouette'],
+    ['unravel', 'Unravel'],
+    ['twist-open', 'Twist Open'],
+    ['corkscrew', 'Corkscrew'],
+  ],
+  deck: [
+    ['pinwheel-deck', 'Pinwheel Deck'],
+    ['rain-pile', 'Rain Pile'],
+    ['scatter-gust', 'Scatter Gust'],
+    ['loupe', 'Loupe'],
+    ['checker-flip', 'Checker Flip'],
+    ['venetian', 'Venetian'],
+    ['slam-rosette', 'Slam Rosette'],
+    ['tear-pad', 'Tear Pad'],
+    ['poster-column', 'Poster Column'],
+    ['nesting-frames', 'Nesting Frames'],
+    ['conveyor-frame', 'Frame Conveyor'],
+    ['halftone', 'Halftone'],
+  ],
 } as const;
 
 function galleryEnv(n: number, vx = 5.5, vy = 1): Env {
@@ -212,7 +278,7 @@ describe('template categories', () => {
       ['signature', 10],
       ['transitions', 10],
       ['carousel', 17],
-      ['ring', 17],
+      ['ring', 22],
       ['stack', 20],
       ['3d', 11],
       ['glass', 4],
@@ -220,6 +286,10 @@ describe('template categories', () => {
       ['kinetic', 14],
       ['sculpture', 11],
       ['choreo', 40],
+      ['cinematic', 13],
+      ['unfold', 15],
+      ['twist', 13],
+      ['deck', 12],
     ]);
   });
 
@@ -542,16 +612,16 @@ describe('template categories', () => {
     expect(byId('trivision').fill!(values('trivision'), galleryEnv(21))).toMatchObject({ count: 21 });
   });
 
-  it('matches all 167 archived IDs and exposes every category', () => {
+  it('matches all 225 archived IDs and exposes every category', () => {
     const archivedIds = Object.values(sourceCategories).flatMap(category => category.map(([id]) => id));
     const catalogIds = TEMPLATES.map(template => template.id);
 
-    expect(archivedIds).toHaveLength(167);
-    expect(new Set(archivedIds).size).toBe(167);
-    expect(catalogIds).toHaveLength(167);
-    expect(new Set(catalogIds).size).toBe(167);
+    expect(archivedIds).toHaveLength(225);
+    expect(new Set(archivedIds).size).toBe(225);
+    expect(catalogIds).toHaveLength(225);
+    expect(new Set(catalogIds).size).toBe(225);
     expect(catalogIds.sort()).toEqual([...archivedIds].sort());
-    expect(CATEGORIES).toHaveLength(11);
+    expect(CATEGORIES).toHaveLength(15);
     expect(new Set(TEMPLATES.map(template => template.cat))).toEqual(new Set(CATEGORIES.map(category => category.id)));
 
     for (const template of TEMPLATES) {
@@ -572,6 +642,10 @@ describe('template categories', () => {
       { id: 'kinetic', label: 'Kinetic' },
       { id: 'sculpture', label: 'Sculpture' },
       { id: 'choreo', label: 'Choreography' },
+      { id: 'cinematic', label: 'Cinematic' },
+      { id: 'unfold', label: 'Fold & Unfold' },
+      { id: 'twist', label: 'Twist & Spin' },
+      { id: 'deck', label: 'Decks & Posters' },
     ]);
 
     const categoryIds = new Set(CATEGORIES.map(category => category.id));
