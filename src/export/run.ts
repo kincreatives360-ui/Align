@@ -10,6 +10,7 @@ import { exportVideo, exportGif, exportImage, exportSequence, download, type Exp
 import { useClock } from '../state/clockStore';
 import { TextAnimationRenderer } from '../textEffects/TextAnimationRenderer';
 import { isTextAnimation } from '../templates/textAnimations';
+import { getLogoElement } from '../brand/brand';
 
 /**
  * Produce the file for the current export settings.
@@ -119,7 +120,6 @@ export async function runExport(state: ProjectState): Promise<void> {
     }
     const logoId = state.style.logo.id;
     if (logoId && !logos.has(logoId)) {
-      const { getLogoElement } = await import('../brand/brand');
       const brandLogo = await getLogoElement(logoId);
       if (brandLogo) logos.set(logoId, brandLogo);
     }

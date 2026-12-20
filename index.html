@@ -25,6 +25,131 @@
       href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;600;700&family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&family=Manrope:wght@400;600;700&family=Outfit:wght@400;600;700&family=Poppins:wght@400;600;700&family=Sora:wght@400;600;700&family=Space+Grotesk:wght@400;600;700&family=Space+Mono:wght@400;700&family=Syne:wght@400;600;700;800&family=Unbounded:wght@400;600;700&display=swap"
       rel="stylesheet"
     />
+
+    <style>
+      :root, [data-theme="dark"] {
+        --boot-app: #09090a;
+        --boot-panel: #131315;
+        --boot-panel2: #1b1b1e;
+        --boot-panel3: #26262a;
+        --boot-line: #232327;
+        --boot-text: #ececef;
+        --boot-dim: #8b8b93;
+        --boot-accent: #eac1ff;
+        --boot-shadow: 0 10px 40px rgba(0, 0, 0, 0.45);
+      }
+      [data-theme="light"] {
+        --boot-app: #eeeef0;
+        --boot-panel: #fafafb;
+        --boot-panel2: #f0f0f2;
+        --boot-panel3: #e4e4e8;
+        --boot-line: #e4e4e8;
+        --boot-text: #121214;
+        --boot-dim: #767680;
+        --boot-accent: #eac1ff;
+        --boot-shadow: 0 10px 36px rgba(20, 20, 30, 0.12);
+      }
+      html, body {
+        margin: 0;
+        height: 100%;
+        background: var(--boot-app);
+        color: var(--boot-text);
+        font: 12.5px/1.4 Inter, system-ui, sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+        white-space: nowrap;
+        border: 0;
+      }
+      .boot-screen {
+        height: 100%;
+        display: grid;
+        place-items: center;
+        padding: 24px;
+        background:
+          radial-gradient(600px circle at 50% 42%, rgba(234, 193, 255, 0.06), transparent 65%),
+          var(--boot-app);
+      }
+      .boot-card {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 14px;
+        padding: 26px 32px;
+        min-width: 240px;
+        background: var(--boot-panel);
+        border: 1px solid var(--boot-line);
+        border-radius: 16px;
+        box-shadow: var(--boot-shadow);
+      }
+      .boot-brand {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+      }
+      .boot-brand img {
+        height: 34px;
+        width: auto;
+        display: block;
+      }
+      .boot-brand .dk,
+      [data-theme="dark"] .boot-brand .lt {
+        display: none;
+      }
+      [data-theme="dark"] .boot-brand .dk {
+        display: block;
+      }
+      .boot-beta {
+        font-size: 10px;
+        font-weight: 600;
+        letter-spacing: 0.02em;
+        text-transform: uppercase;
+        color: var(--boot-dim);
+        border: 1px solid var(--boot-line);
+        border-radius: 99px;
+        padding: 2px 7px;
+      }
+      .boot-bar {
+        width: 148px;
+        height: 3px;
+        border-radius: 99px;
+        background: var(--boot-panel2);
+        overflow: hidden;
+        position: relative;
+      }
+      .boot-bar::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        width: 45%;
+        border-radius: 99px;
+        background: linear-gradient(90deg, transparent, var(--boot-accent), transparent);
+        animation: boot-slide 1.15s ease-in-out infinite;
+      }
+      .boot-label {
+        font-size: 11.5px;
+        color: var(--boot-dim);
+        letter-spacing: 0.01em;
+      }
+      @keyframes boot-slide {
+        0% { transform: translateX(-110%); }
+        100% { transform: translateX(240%); }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .boot-bar::after {
+          animation: none;
+          width: 100%;
+          opacity: 0.5;
+        }
+      }
+    </style>
   </head>
   <body>
     <h1 class="sr-only">
@@ -49,7 +174,19 @@
       </main>
     </noscript>
 
-    <div id="root"></div>
+    <div id="root">
+      <div class="boot-screen" role="status" aria-live="polite" aria-label="Loading AlignCanvas">
+        <div class="boot-card">
+          <div class="boot-brand">
+            <img class="lt" src="/brand/logo-on-light.svg" alt="Align" />
+            <img class="dk" src="/brand/logo-on-dark.svg" alt="Align" />
+            <span class="boot-beta">Beta</span>
+          </div>
+          <div class="boot-bar" aria-hidden="true"></div>
+          <div class="boot-label">Preparing studio…</div>
+        </div>
+      </div>
+    </div>
 
     <script src="/text-animations/js/gsap.min.js"></script>
     <script src="/text-animations/js/SplitText.min.js"></script>

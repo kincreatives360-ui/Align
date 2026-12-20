@@ -101,6 +101,7 @@ describe('video frame sync', () => {
     expect(el).not.toBeNull();
     if (!el) return;
     el.dispatchEvent(new Event('loadeddata'));
+    await vi.runAllTimersAsync();
     const originalOnSeeked = el.onseeked;
 
     const first = seekVideo(mockVideoItem, 1);

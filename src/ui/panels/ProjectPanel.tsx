@@ -8,6 +8,7 @@ import { BASE_STYLE } from '../../state/defaults';
 import { getAllProjects, putProject, deleteProject, getMedia } from '../../media/store';
 import { blobToDataURL } from '../../media/library';
 import { getUrl } from '../../media/objectUrls';
+import { migrate } from '../../state/migrate';
 import { useState, useEffect } from 'react';
 
 const FILE_ID = 'fileProj';
@@ -110,7 +111,6 @@ export function ProjectPanel() {
   const openProjectFromList = async (projectData: string) => {
     try {
       const parsed = JSON.parse(projectData);
-      const { migrate } = await import('../../state/migrate');
       const state = migrate(parsed);
       useProject.getState().replace(state);
       toast(`Opened ${state.name}`);
