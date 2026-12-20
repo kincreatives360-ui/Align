@@ -7,6 +7,7 @@ import { PlusIcon } from '../icons/PlusIcon';
 import { TrashIcon } from '../icons/TrashIcon';
 import { UploadIcon } from '../icons/UploadIcon';
 import { CloseIcon } from '../icons/CloseIcon';
+import { Select } from '../controls/Select';
 
 export function BrandSection() {
   const [brand, setBrand] = useState<BrandData>(loadBrand());
@@ -180,38 +181,38 @@ export function BrandSection() {
           </div>
 
           {/* Heading Font */}
-          <div className="row">
-            <label>Headings</label>
-            <div className="ctl">
-              <select
-                className="sel"
-                value={brand.head}
-                onChange={e => updateBrand({ ...brand, head: e.target.value })}
-              >
-                <option value="">Template default</option>
-                {availableFonts.map(f => (
-                  <option key={f} value={f}>{f}</option>
-                ))}
-              </select>
-            </div>
-          </div>
+          <Select
+            def={{
+              type: 'select',
+              path: 'brand.head',
+              label: 'Headings',
+              options: [
+                { value: '', label: 'Template default' },
+                ...availableFonts.map(f => ({ value: f, label: f })),
+              ],
+              def: '',
+            }}
+            value={brand.head}
+            onChange={v => updateBrand({ ...brand, head: v })}
+            onCommit={() => {}}
+          />
 
           {/* Body / Labels Font */}
-          <div className="row">
-            <label>Labels</label>
-            <div className="ctl">
-              <select
-                className="sel"
-                value={brand.body}
-                onChange={e => updateBrand({ ...brand, body: e.target.value })}
-              >
-                <option value="">Template default</option>
-                {availableFonts.map(f => (
-                  <option key={f} value={f}>{f}</option>
-                ))}
-              </select>
-            </div>
-          </div>
+          <Select
+            def={{
+              type: 'select',
+              path: 'brand.body',
+              label: 'Labels',
+              options: [
+                { value: '', label: 'Template default' },
+                ...availableFonts.map(f => ({ value: f, label: f })),
+              ],
+              def: '',
+            }}
+            value={brand.body}
+            onChange={v => updateBrand({ ...brand, body: v })}
+            onCommit={() => {}}
+          />
 
           {/* Logo */}
           <div className="row">

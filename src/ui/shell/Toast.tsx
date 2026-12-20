@@ -15,11 +15,11 @@ const ICONS: Record<ToastType, React.FC> = {
 };
 
 const COLORS: Record<string, string> = {
-  success: 'var(--success, #22c55e)',
-  error: 'var(--danger, #ef4444)',
-  warning: 'var(--warning, #f59e0b)',
-  info: 'var(--info, #3b82f6)',
-  loading: 'var(--accent, #6366f1)',
+  success: 'var(--success, #16a34a)',
+  error: 'var(--danger, #dc2626)',
+  warning: 'var(--warning, #d97706)',
+  info: 'var(--info, #0055ff)',
+  loading: 'var(--accent, #0055ff)',
   default: 'var(--text)',
 };
 

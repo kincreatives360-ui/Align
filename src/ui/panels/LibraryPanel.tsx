@@ -168,7 +168,7 @@ export function LibraryPanel() {
                         aspectRatio: '1',
                         borderRadius: 4,
                         overflow: 'hidden',
-                        border: isSelected ? '2px solid var(--accent, #3b82f6)' : '1px solid var(--border, #333)',
+                        border: isSelected ? '2px solid var(--accent)' : '1px solid var(--line)',
                         padding: 0,
                         cursor: 'pointer',
                         background: '#1a1a1e'
@@ -194,7 +194,7 @@ export function LibraryPanel() {
                           width: 16,
                           height: 16,
                           borderRadius: '50%',
-                          background: 'var(--accent, #3b82f6)',
+                          background: 'var(--accent)',
                           color: '#fff',
                           fontSize: 10,
                           display: 'flex',

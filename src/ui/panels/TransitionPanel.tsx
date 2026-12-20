@@ -6,6 +6,11 @@ import { sequenceTimeline } from '../../engine/timing';
 import type { TransitionDirection, TransitionKind } from '../../state/types';
 import { ChevronLeftIcon } from '../icons/ChevronLeftIcon';
 import { PlayIcon } from '../icons/PlayIcon';
+import { Section } from '../controls/Section';
+import { Row } from '../controls/Row';
+import { Slider } from '../controls/Slider';
+import { Select } from '../controls/Select';
+import { ColorInput } from '../controls/ColorInput';
 
 const KINDS: Array<{ id: TransitionKind; label: string }> = [
   { id: 'cut', label: 'Cut' },
@@ -21,12 +26,12 @@ const KINDS: Array<{ id: TransitionKind; label: string }> = [
 ];
 
 const EASINGS = [
-  'power2.inOut',
-  'power1.inOut',
-  'power3.inOut',
-  'power2.in',
-  'power2.out',
-  'linear',
+  { value: 'power2.inOut', label: 'power2.inOut' },
+  { value: 'power1.inOut', label: 'power1.inOut' },
+  { value: 'power3.inOut', label: 'power3.inOut' },
+  { value: 'power2.in', label: 'power2.in' },
+  { value: 'power2.out', label: 'power2.out' },
+  { value: 'linear', label: 'linear' },
 ];
 
 const DIRECTIONS: Array<{ id: TransitionDirection; label: string }> = [
@@ -158,66 +163,56 @@ export function TransitionPanel() {
       </div>
 
       {tr.kind !== 'cut' && (
-        <button
-          type="button"
-          className="ib"
-          style={{ width: '100%' }}
-          title="Play through this transition"
-          onClick={previewTransition}
-        >
-          <PlayIcon size={13} />
-          <span>Preview transition</span>
-        </button>
-      )}
+        <>
+          <button
+            type="button"
+            className="ib"
+            style={{ width: '100%' }}
+            title="Play through this transition"
+            onClick={previewTransition}
+          >
+            <PlayIcon size={13} />
+            <span>Preview transition</span>
+          </button>
 
-      {tr.kind !== 'cut' && (
-        <div className="sec open">
-          <div className="sb" style={{ display: 'flex', paddingTop: 12 }}>
-            <div className="row">
-              <label htmlFor="tr-dur">Duration</label>
-              <div className="ctl">
-                <input
-                  id="tr-dur"
-                  type="range"
-                  min={0.1}
-                  max={2.5}
-                  step={0.05}
-                  value={tr.duration || 0.6}
-                  style={{ flex: 1 }}
-                  onChange={e => {
-                    useProject.getState().updateTransition(shot.id, { duration: Number(e.target.value) }, false);
-                    seekToJoinMidpoint();
-                  }}
-                  onPointerUp={() => useProject.getState().commit()}
-                />
-                <span className="hint" style={{ minWidth: 38, textAlign: 'right' }}>
-                  {(tr.duration || 0.6).toFixed(2)}s
-                </span>
-              </div>
-            </div>
+          <Section id="x-transition" title="Settings" flat>
+            <Slider
+              def={{
+                type: 'range',
+                path: 'transition.duration',
+                label: 'Duration',
+                min: 0.1,
+                max: 2.5,
+                step: 0.05,
+                def: 0.6,
+                unit: 's',
+              }}
+              value={tr.duration || 0.6}
+              onChange={v => {
+                useProject.getState().updateTransition(shot.id, { duration: v }, false);
+                seekToJoinMidpoint();
+              }}
+              onCommit={() => useProject.getState().commit()}
+            />
 
-            <div className="row">
-              <label htmlFor="tr-ease">Easing</label>
-              <div className="ctl">
-                <select
-                  id="tr-ease"
-                  className="sel"
-                  value={tr.easing}
-                  onChange={e => {
-                    useProject.getState().updateTransition(shot.id, { easing: e.target.value });
-                    seekToJoinMidpoint();
-                  }}
-                >
-                  {EASINGS.map(ez => (
-                    <option key={ez} value={ez}>{ez}</option>
-                  ))}
-                </select>
-              </div>
-            </div>
+            <Select
+              def={{
+                type: 'select',
+                path: 'transition.easing',
+                label: 'Easing',
+                options: EASINGS,
+                def: 'power2.inOut',
+              }}
+              value={tr.easing}
+              onChange={v => {
+                useProject.getState().updateTransition(shot.id, { easing: v });
+                seekToJoinMidpoint();
+              }}
+              onCommit={() => {}}
+            />
 
             {NEEDS_DIR.has(tr.kind) && (
-              <div className="row">
-                <label>Direction</label>
+              <Row label="Direction">
                 <div className="sg">
                   {DIRECTIONS.map(d => (
                     <button
@@ -233,55 +228,48 @@ export function TransitionPanel() {
                     </button>
                   ))}
                 </div>
-              </div>
+              </Row>
             )}
 
             {NEEDS_SOFT.has(tr.kind) && (
-              <div className="row">
-                <label htmlFor="tr-soft">Softness</label>
-                <div className="ctl">
-                  <input
-                    id="tr-soft"
-                    type="range"
-                    min={0}
-                    max={0.4}
-                    step={0.02}
-                    value={tr.softness ?? 0.08}
-                    style={{ flex: 1 }}
-                    onChange={e => {
-                      useProject.getState().updateTransition(shot.id, { softness: Number(e.target.value) }, false);
-                      seekToJoinMidpoint();
-                    }}
-                    onPointerUp={() => useProject.getState().commit()}
-                  />
-                  <span className="hint" style={{ minWidth: 38, textAlign: 'right' }}>
-                    {Math.round(((tr.softness ?? 0.08) / 0.4) * 100)}%
-                  </span>
-                </div>
-              </div>
+              <Slider
+                def={{
+                  type: 'range',
+                  path: 'transition.softness',
+                  label: 'Softness',
+                  min: 0,
+                  max: 0.4,
+                  step: 0.02,
+                  def: 0.08,
+                  format: 'percent',
+                }}
+                value={tr.softness ?? 0.08}
+                onChange={v => {
+                  useProject.getState().updateTransition(shot.id, { softness: v }, false);
+                  seekToJoinMidpoint();
+                }}
+                onCommit={() => useProject.getState().commit()}
+              />
             )}
 
             {tr.kind === 'dip' && (
-              <div className="row">
-                <label htmlFor="tr-col">Dip color</label>
-                <div className="col">
-                  <input
-                    id="tr-col"
-                    type="color"
-                    value={tr.color ?? '#000000'}
-                    onChange={e => {
-                      useProject.getState().updateTransition(shot.id, { color: e.target.value });
-                      seekToJoinMidpoint();
-                    }}
-                  />
-                  <span className="txt" style={{ display: 'flex', alignItems: 'center' }}>
-                    {tr.color ?? '#000000'}
-                  </span>
-                </div>
-              </div>
+              <ColorInput
+                def={{
+                  type: 'color',
+                  path: 'transition.color',
+                  label: 'Dip color',
+                  def: '#000000',
+                }}
+                value={tr.color ?? '#000000'}
+                onChange={v => {
+                  useProject.getState().updateTransition(shot.id, { color: v }, false);
+                  seekToJoinMidpoint();
+                }}
+                onCommit={() => useProject.getState().commit()}
+              />
             )}
-          </div>
-        </div>
+          </Section>
+        </>
       )}
 
       {shots.length > 1 && (

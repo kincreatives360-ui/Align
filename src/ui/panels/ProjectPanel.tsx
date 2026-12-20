@@ -231,12 +231,12 @@ export function ProjectPanel() {
         {showList && projects.length > 0 && (
           <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 6 }}>
             {projects.map(p => (
-              <div key={p.id} style={{ display: 'flex', gap: 8, alignItems: 'center', padding: 6, border: '1px solid var(--border)', borderRadius: 4 }}>
+              <div key={p.id} style={{ display: 'flex', gap: 8, alignItems: 'center', padding: 6, border: '1px solid var(--line)', borderRadius: 8 }}>
                 {p.thumbUrl && (
                   <img
                     src={p.thumbUrl}
                     alt=""
-                    style={{ width: 44, height: 33, objectFit: 'cover', borderRadius: 2, background: '#1c1c20' }}
+                    style={{ width: 44, height: 33, objectFit: 'cover', borderRadius: 6, background: 'var(--panel2)' }}
                   />
                 )}
                 <div style={{ flex: 1, minWidth: 0 }}>
