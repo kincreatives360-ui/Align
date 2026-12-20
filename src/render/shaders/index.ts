@@ -5,3 +5,4 @@ export { VS_SHADOW, FS_SHADOW } from './shadow.glsl';
 export { VS_SIDE, FS_SIDE } from './side.glsl';
 export { FS_FLARE } from './flare.glsl';
 export { FS_POST } from './post.glsl';
+export { FS_TRANSITION } from './transition.glsl';

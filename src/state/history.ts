@@ -21,6 +21,10 @@ export class History {
     return JSON.stringify({
       ...state,
       media: { ...state.media, images: state.media.images.map(m => m.id) },
+      shots: state.shots.map(s => ({
+        ...s,
+        media: { ...s.media, images: s.media.images.map(m => m.id) },
+      })),
     });
   }
 
@@ -42,19 +46,30 @@ export class History {
 
     // On disk a snapshot stores media as bare ids; it is typed that way here
     // so the re-resolution below is honest about what it starts from.
-    const raw = JSON.parse(this.stack[j]) as Omit<ProjectState, 'media'> & {
+    const raw = JSON.parse(this.stack[j]) as Omit<ProjectState, 'media' | 'shots'> & {
       media: Omit<ProjectState['media'], 'images'> & { images: string[] };
+      shots: Array<Omit<ProjectState['shots'][number], 'media'> & {
+        media: Omit<ProjectState['media'], 'images'> & { images: string[] };
+      }>;
     };
 
-    const live = current.media.images;
-    const resolved = raw.media.images
-      .map(id => live.find(m => m.id === id) ?? resolveMedia([id])[0])
-      .filter((m): m is NonNullable<typeof m> => m !== undefined);
+    const live = [
+      ...current.media.images,
+      ...current.shots.flatMap(s => s.media.images),
+    ];
+    const resolveIds = (ids: string[]) =>
+      ids
+        .map(id => live.find(m => m.id === id) ?? resolveMedia([id])[0])
+        .filter((m): m is NonNullable<typeof m> => m !== undefined);
 
-    const { media, ...rest } = raw;
+    const { media, shots, ...rest } = raw;
     return {
       ...rest,
-      media: { ...media, images: resolved },
+      media: { ...media, images: resolveIds(media.images) },
+      shots: shots.map(s => ({
+        ...s,
+        media: { ...s.media, images: resolveIds(s.media.images) },
+      })),
     };
   }
 

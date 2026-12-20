@@ -8,11 +8,12 @@ export function TimelinePlayButton() {
 
   return (
     <button
-      className="ib ghost"
+      className="ib ghost tl-icon"
       aria-label={playing ? 'Pause' : 'Play'}
+      title={playing ? 'Pause (Space)' : 'Play (Space)'}
       onClick={() => useClock.getState().toggle()}
     >
-      {playing ? <PauseIcon /> : <PlayIcon />}
+      {playing ? <PauseIcon size={14} /> : <PlayIcon size={14} />}
     </button>
   );
 }

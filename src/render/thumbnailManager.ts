@@ -4,7 +4,8 @@ import { durationRef, numOr } from '../engine/timing';
 import { byId } from '../templates/registry';
 import { defaults } from '../templates/params';
 import { newProject, BASE_STYLE } from '../state/defaults';
-import type { ProjectState } from '../state/types';
+import type { ProjectState, ShotState } from '../state/types';
+import { shotAsProjectState } from '../state/shots';
 import type { Template } from '../templates/types';
 import { useProject } from '../state/store';
 
@@ -62,6 +63,41 @@ export function thumbTime(t: Template, s: ProjectState): number {
     return numOr(P.hold, 0.4) + numOr(P.antic, 0.2) + numOr(P.sweep, 0.8) * 0.42;
   }
   return durationRef(t, s.params) * (t.step ? 0.32 : 0.12);
+}
+
+let stripCanvas: HTMLCanvasElement | null = null;
+let stripCtx: CanvasRenderingContext2D | null = null;
+
+/**
+ * Render a small data-URL thumbnail for a shot at `localTime` using the shared
+ * offscreen WebGL2 renderer. Returns null in headless/no-WebGL environments.
+ */
+export function renderShotThumb(
+  project: ProjectState,
+  shot: ShotState,
+  localTime: number,
+  h = 48,
+): string | null {
+  const renderer = getThumbRenderer();
+  if (!renderer || typeof document === 'undefined') return null;
+  try {
+    const [aw, ah] = (project.frame.aspect || '5:4').split(':').map(Number);
+    const ratio = aw > 0 && ah > 0 ? aw / ah : 1.25;
+    const w = Math.max(28, Math.min(96, Math.round(h * ratio)));
+    if (!stripCanvas) {
+      stripCanvas = document.createElement('canvas');
+      stripCtx = stripCanvas.getContext('2d');
+    }
+    if (!stripCtx) return null;
+    const shotState = shotAsProjectState(project, shot);
+    const desc = buildFrame(shotState, localTime, w, h, { thumb: true });
+    desc.W = w;
+    desc.H = h;
+    renderer.snapshot(desc, stripCtx);
+    return stripCanvas.toDataURL('image/jpeg', 0.75);
+  } catch {
+    return null;
+  }
 }
 
 class ThumbnailQueue {

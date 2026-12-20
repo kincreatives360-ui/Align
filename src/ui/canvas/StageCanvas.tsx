@@ -8,6 +8,8 @@ import { setMediaChangeListener, setVideosPlaying, elementFor } from '../../medi
 import { syncVideos } from '../../media/video';
 import { getCachedLogo, getLogoElement } from '../../brand/brand';
 import { isPreviewFrameDue } from '../../engine/animation';
+import { resolveAtTime } from '../../engine/timing';
+import { shotAsProjectState } from '../../state/shots';
 import { TextAnimationRenderer } from '../../textEffects/TextAnimationRenderer';
 import { isTextAnimation } from '../../templates/textAnimations';
 
@@ -139,18 +141,43 @@ export function StageCanvas() {
         // buildFrame needs CSS pixels for layout; then we set device pixels on the descriptor
         const cssW = Math.max(1, Math.round(rect.width));
         const cssH = Math.max(1, Math.round(rect.height));
-        const desc = buildFrame(store.state, t, cssW, cssH);
+
+        const shots = store.state.shots;
+        const isMultishot =
+          shots.length > 1 ||
+          (shots[0]?.timing.trimIn ?? 0) > 0 ||
+          (shots[0]?.timing.trimOut ?? 0) > 0;
+        const resolved = isMultishot ? resolveAtTime(shots, t) : null;
+        const primaryState = resolved
+          ? shotAsProjectState(store.state, resolved.primary.shot)
+          : store.state;
+        const primaryTime = resolved ? resolved.primary.localTime : t;
+
+        const desc = buildFrame(primaryState, primaryTime, cssW, cssH);
         desc.W = pw;
         desc.H = ph;
 
+        const toDesc = resolved?.incoming
+          ? (() => {
+              const incState = shotAsProjectState(store.state, resolved.incoming.shot);
+              const d = buildFrame(incState, resolved.incoming.localTime, cssW, cssH);
+              d.W = pw;
+              d.H = ph;
+              return d;
+            })()
+          : null;
+
         const logos = new Map<string, HTMLImageElement>();
-        for (const item of store.state.media.images) {
+        const allMedia = isMultishot
+          ? shots.flatMap(s => s.media.images)
+          : store.state.media.images;
+        for (const item of allMedia) {
           const el = elementFor(item);
           if (el && el instanceof HTMLImageElement) {
             logos.set(item.id, el);
           }
         }
-        const logoId = store.state.style.logo?.id;
+        const logoId = primaryState.style.logo?.id;
         if (logoId && !logos.has(logoId)) {
           const cached = getCachedLogo(logoId);
           if (cached) {
@@ -161,13 +188,20 @@ export function StageCanvas() {
         }
         const draw = (textOverlay: HTMLCanvasElement | null) => {
           if (renderer && !contextLost) {
-            syncLabels({ state: store.state, logos, labelCanvas, renderer, textOverlay }, pw, ph, t);
-            renderer.render(desc);
+            syncLabels({ state: primaryState, logos, labelCanvas, renderer, textOverlay }, pw, ph, primaryTime);
+            if (toDesc && resolved?.transition) {
+              renderer.renderTransition(desc, toDesc, {
+                ...resolved.transition.transition,
+                progress: resolved.transition.progress,
+              });
+            } else {
+              renderer.render(desc);
+            }
           }
         };
-        if (store.state.style.title.on && store.state.style.anim.on && isTextAnimation(store.state.style.anim.kind)) {
+        if (primaryState.style.title.on && primaryState.style.anim.on && isTextAnimation(primaryState.style.anim.kind)) {
           const frameId = ++textFrame;
-          void textRenderer.render(store.state.style, t, pw, ph).then(overlay => {
+          void textRenderer.render(primaryState.style, primaryTime, pw, ph).then(overlay => {
             if (frameId === textFrame) draw(overlay);
           }).catch(err => {
             if (!reported) {

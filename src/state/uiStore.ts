@@ -21,6 +21,14 @@ interface UiStore {
   openCats: Record<string, boolean>;
   /** Control sections that the user has collapsed. */
   closedSections: Record<string, boolean>;
+  /** Shot id currently open in Trim mode (null = main sequence view). */
+  trimShotId: string | null;
+  /** Shot id whose transitionIn is being edited in RightPanel. */
+  transitionShotId: string | null;
+  /** Horizontal timeline zoom factor (1 = fit to width). */
+  timelineZoom: number;
+  /** Whether scrubbing the playhead auto-selects the shot under the playhead. */
+  followPlayhead: boolean;
 
   setRail: (rail: UiStore['rail']) => void;
   setLeftTab: (tab: UiStore['leftTab']) => void;
@@ -29,6 +37,11 @@ interface UiStore {
   setSearch: (q: string) => void;
   toggleCat: (id: string) => void;
   toggleSection: (id: string) => void;
+  openTrim: (shotId: string) => void;
+  closeTrim: () => void;
+  openTransition: (shotId: string | null) => void;
+  setTimelineZoom: (zoom: number) => void;
+  toggleFollowPlayhead: () => void;
 }
 
 export const useUi = create<UiStore>(set => ({
@@ -39,16 +52,25 @@ export const useUi = create<UiStore>(set => ({
   search: '',
   openCats: {},
   closedSections: {},
+  trimShotId: null,
+  transitionShotId: null,
+  timelineZoom: 1,
+  followPlayhead: true,
 
   setRail: rail => set({ rail }),
   setLeftTab: leftTab => set({ leftTab }),
-  setRightTab: rightTab => set({ rightTab }),
+  setRightTab: rightTab => set({ rightTab, transitionShotId: null }),
   toggleGuides: () => set(s => ({ guides: !s.guides })),
   setSearch: search => set({ search }),
   toggleCat: id =>
     set(s => ({ openCats: { ...s.openCats, [id]: !s.openCats[id] } })),
   toggleSection: id =>
     set(s => ({ closedSections: { ...s.closedSections, [id]: !s.closedSections[id] } })),
+  openTrim: trimShotId => set({ trimShotId }),
+  closeTrim: () => set({ trimShotId: null }),
+  openTransition: transitionShotId => set({ transitionShotId }),
+  setTimelineZoom: zoom => set({ timelineZoom: Math.max(1, Math.min(6, zoom)) }),
+  toggleFollowPlayhead: () => set(s => ({ followPlayhead: !s.followPlayhead })),
 }));
 
 /** Sections are open unless the user has closed them. */

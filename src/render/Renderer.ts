@@ -1,9 +1,10 @@
 import {
-  VS_FULL, FS_BG, VS_CARD, FS_CARD, FS_SHADOW, FS_FLARE, FS_POST, VS_SIDE, FS_SIDE
+  VS_FULL, FS_BG, VS_CARD, FS_CARD, FS_SHADOW, FS_FLARE, FS_POST, VS_SIDE, FS_SIDE, FS_TRANSITION
 } from './shaders';
-import { mat4, lookAt } from '../engine/math';
+import { mat4, lookAt, hexToRgb } from '../engine/math';
 import { faceSize, paintFace, faceLayers } from './faces';
-import type { FrameDescriptor, CardDesc, FaceRef, FaceEntry } from '../state/types';
+import type { FrameDescriptor, CardDesc, FaceRef, FaceEntry, ShotTransition, TransitionKind } from '../state/types';
+import { easeTransition } from '../engine/timing';
 
 const VIDEO_MAX = 1024;
 const VIDEO_BLUR_MS = 90;
@@ -75,6 +76,7 @@ export class Renderer {
       flare: this.program(VS_FULL, FS_FLARE),
       post: this.program(VS_FULL, FS_POST),
       side: this.program(VS_SIDE, FS_SIDE),
+      transition: this.program(VS_FULL, FS_TRANSITION),
     };
 
     // Fullscreen triangle
@@ -84,7 +86,7 @@ export class Renderer {
     this.buffers.push(fb);
     gl.bindBuffer(gl.ARRAY_BUFFER, fb);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-    for (const p of [this.progs.bg, this.progs.flare, this.progs.post]) {
+    for (const p of [this.progs.bg, this.progs.flare, this.progs.post, this.progs.transition]) {
       const l = gl.getAttribLocation(p.p, 'aPos');
       if (l >= 0) {
         gl.enableVertexAttribArray(l);
@@ -592,12 +594,8 @@ export class Renderer {
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
-  // Render to offscreen buffer and read back (thumbnails, image export)
-  snapshot(desc: FrameDescriptor, ctx2d?: CanvasRenderingContext2D | null): ImageData {
+  private readFramebuffer(t: FramebufferEntry, W: number, H: number, ctx2d?: CanvasRenderingContext2D | null): ImageData {
     const gl = this.gl;
-    const { W, H } = desc;
-    const t = this.target('snap-' + W + 'x' + H, W, H);
-    this.render(desc, t);
     gl.bindFramebuffer(gl.FRAMEBUFFER, t.fbo);
     const px = new Uint8Array(W * H * 4);
     gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, px);
@@ -623,6 +621,78 @@ export class Renderer {
       ctx2d.putImageData(img, 0, 0);
     }
     return img;
+  }
+
+  /** Composite two shot frames using a GPU transition shader. */
+  renderTransition(
+    fromDesc: FrameDescriptor,
+    toDesc: FrameDescriptor,
+    transition: ShotTransition & { progress: number },
+    outTarget?: FramebufferEntry,
+  ): void {
+    const gl = this.gl;
+    const { W, H } = fromDesc;
+    const tA = this.target(`trans-a-${W}x${H}`, W, H);
+    const tB = this.target(`trans-b-${W}x${H}`, W, H);
+    // target() defaults to LINEAR_MIPMAP_LINEAR; transition textures don't use mipmaps.
+    gl.bindTexture(gl.TEXTURE_2D, tA.tex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.bindTexture(gl.TEXTURE_2D, tB.tex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    this.render(fromDesc, tA);
+    this.render(toDesc, tB);
+
+    const KIND_INDEX: Record<TransitionKind, number> = {
+      cut: 0, crossfade: 1, dip: 2, slide: 3, push: 4,
+      wipe: 5, zoom: 6, blur: 7, iris: 8, whip: 9,
+    };
+    const DIR_VEC: Record<string, [number, number]> = {
+      left: [-1, 0], right: [1, 0], up: [0, 1], down: [0, -1],
+    };
+
+    const P = this.progs.transition;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, outTarget ? outTarget.fbo : null);
+    gl.viewport(0, 0, W, H);
+    gl.disable(gl.DEPTH_TEST);
+    gl.disable(gl.BLEND);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+
+    gl.useProgram(P.p);
+    gl.bindVertexArray(this.full);
+    this.bindTex(0, tA.tex);
+    this.bindTex(1, tB.tex);
+    this.u(P, 'uTexA', { i: 0 });
+    this.u(P, 'uTexB', { i: 1 });
+    this.u(P, 'uRes', [W, H]);
+    this.u(P, 'uKind', { i: KIND_INDEX[transition.kind] ?? 1 });
+    this.u(P, 'uProgress', easeTransition(transition.easing, transition.progress));
+    this.u(P, 'uDir', DIR_VEC[transition.direction ?? 'left'] ?? [-1, 0]);
+    this.u(P, 'uSoft', transition.softness ?? 0.08);
+    this.u(P, 'uColor', hexToRgb(transition.color ?? '#000000'));
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.bindVertexArray(null);
+  }
+
+  // Render to offscreen buffer and read back (thumbnails, image export)
+  snapshot(desc: FrameDescriptor, ctx2d?: CanvasRenderingContext2D | null): ImageData {
+    const { W, H } = desc;
+    const t = this.target('snap-' + W + 'x' + H, W, H);
+    this.render(desc, t);
+    return this.readFramebuffer(t, W, H, ctx2d);
+  }
+
+  /** Render a transition frame offscreen and read back pixels (for multishot export). */
+  snapshotTransition(
+    fromDesc: FrameDescriptor,
+    toDesc: FrameDescriptor,
+    transition: ShotTransition & { progress: number },
+    ctx2d?: CanvasRenderingContext2D | null,
+  ): ImageData {
+    const { W, H } = fromDesc;
+    const t = this.target('snap-' + W + 'x' + H, W, H);
+    this.renderTransition(fromDesc, toDesc, transition, t);
+    return this.readFramebuffer(t, W, H, ctx2d);
   }
 
   /** Free every GPU object this renderer made. */

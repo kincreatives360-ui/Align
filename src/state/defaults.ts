@@ -1,4 +1,4 @@
-import type { StyleTree, ProjectState, FrameState, ExportSettings, MediaState } from './types';
+import type { StyleTree, ProjectState, FrameState, ExportSettings, MediaState, ShotState, ShotTiming, ShotTransition } from './types';
 import { SCHEMA_VERSION } from './types';
 
 /**
@@ -147,18 +147,62 @@ export const DEFAULT_COMPOSITION = {
   },
 } as const;
 
+export const DEFAULT_SHOT_TIMING: ShotTiming = {
+  trimIn: 0,
+  trimOut: 0,
+};
+
+export const DEFAULT_TRANSITION: ShotTransition = {
+  kind: 'cut',
+  duration: 0,
+  easing: 'power2.inOut',
+};
+
+let shotSeq = 0;
+
+/** Generate a unique shot id. */
+export function nextShotId(): string {
+  shotSeq += 1;
+  return `shot-${Date.now().toString(36)}-${shotSeq}`;
+}
+
+/** Create a fresh shot with safe defaults. */
+export function createShot(overrides: Partial<ShotState> = {}): ShotState {
+  return {
+    id: overrides.id ?? nextShotId(),
+    name: overrides.name ?? 'Shot 1',
+    templateId: overrides.templateId ?? 'flare-duo',
+    params: overrides.params ? { ...overrides.params } : {},
+    style: overrides.style ? structuredClone(overrides.style) : structuredClone(BASE_STYLE),
+    animation: overrides.animation ? { ...DEFAULT_ANIMATION, ...overrides.animation } : { ...DEFAULT_ANIMATION },
+    composition: overrides.composition
+      ? {
+          ...DEFAULT_COMPOSITION,
+          ...overrides.composition,
+          distribution: { ...DEFAULT_COMPOSITION.distribution, ...(overrides.composition.distribution ?? {}) },
+        }
+      : structuredClone(DEFAULT_COMPOSITION),
+    media: overrides.media ? { ...DEFAULT_MEDIA, ...overrides.media, images: [...(overrides.media.images ?? [])] } : structuredClone(DEFAULT_MEDIA),
+    timing: overrides.timing ? { ...DEFAULT_SHOT_TIMING, ...overrides.timing } : { ...DEFAULT_SHOT_TIMING },
+    transitionIn: overrides.transitionIn ? { ...DEFAULT_TRANSITION, ...overrides.transitionIn } : { ...DEFAULT_TRANSITION },
+  };
+}
+
 /** A brand-new, empty project. */
 export function newProject(): ProjectState {
+  const firstShot = createShot({ id: 'shot-1', name: 'Shot 1' });
   return {
     v: SCHEMA_VERSION,
     name: 'Untitled project',
-    templateId: 'flare-duo',
-    params: {},
-    style: structuredClone(BASE_STYLE),
-    animation: { ...DEFAULT_ANIMATION },
-    composition: structuredClone(DEFAULT_COMPOSITION),
+    shots: [firstShot],
+    activeShotId: firstShot.id,
+    templateId: firstShot.templateId,
+    params: { ...firstShot.params },
+    style: structuredClone(firstShot.style),
+    animation: { ...firstShot.animation },
+    composition: structuredClone(firstShot.composition),
     keepStyle: false,
-    media: structuredClone(DEFAULT_MEDIA),
+    media: structuredClone(firstShot.media),
     frame: { ...DEFAULT_FRAME },
     export: { ...DEFAULT_EXPORT },
     theme: 'dark',

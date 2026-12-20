@@ -188,8 +188,8 @@ export function ExportVideoSettings() {
 
       <div className="summary">
         {kind === 'gif'
-          ? `GIF · ${outputWidth}×${outputHeight} · ${state.export.gifFps} fps · ${duration || ci.clip.toFixed(1)}s`
-          : `${format.toUpperCase()} · ${outputWidth}×${outputHeight} · ${fps} fps · ${duration || ci.clip.toFixed(1)}s`}
+          ? `GIF · ${outputWidth}×${outputHeight} · ${state.export.gifFps} fps${state.shots.length > 1 ? ` · ${state.shots.length} shots` : ''} · ${(duration || ci.clip).toFixed(1)}s`
+          : `${format.toUpperCase()} · ${outputWidth}×${outputHeight} · ${fps} fps${state.shots.length > 1 ? ` · ${state.shots.length} shots` : ''} · ${(duration || ci.clip).toFixed(1)}s`}
       </div>
       <ExportRunButton kind={kind === 'gif' ? 'gif' : 'video'} label={kind === 'gif' ? 'Export GIF' : 'Export video'} />
     </Section>

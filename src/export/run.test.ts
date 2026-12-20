@@ -1,13 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { newProject } from '../state/defaults';
+import { createShot, newProject } from '../state/defaults';
 import { useExport } from '../state/exportStore';
 import { runExport } from './run';
+import { exportVideo } from '../engine/export';
 
 const fakeRenderer = vi.hoisted(() => ({
   canvas: null as HTMLCanvasElement | null,
   render: vi.fn(),
+  renderTransition: vi.fn(),
   dispose: vi.fn(),
   snapshot: vi.fn(),
+  snapshotTransition: vi.fn(),
 }));
 
 vi.mock('../render/Renderer', () => ({
@@ -20,8 +23,10 @@ vi.mock('../render/Renderer', () => ({
     }
 
     render = fakeRenderer.render;
+    renderTransition = fakeRenderer.renderTransition;
     dispose = fakeRenderer.dispose;
     snapshot = fakeRenderer.snapshot;
+    snapshotTransition = fakeRenderer.snapshotTransition;
   },
 }));
 
@@ -52,7 +57,9 @@ describe('runExport', () => {
     useExport.getState().reset();
     fakeRenderer.canvas = null;
     fakeRenderer.render.mockClear();
+    fakeRenderer.renderTransition.mockClear();
     fakeRenderer.dispose.mockClear();
+    fakeRenderer.snapshotTransition.mockClear();
   });
 
   it('renders video frames on an export-sized canvas without resizing the preview', async () => {
@@ -85,5 +92,30 @@ describe('runExport', () => {
 
     expect(fakeRenderer.canvas?.width).toBe(1152);
     expect(fakeRenderer.canvas?.height).toBe(1440);
+  });
+
+  it('exports full multishot sequence duration and composites transitions', async () => {
+    const state = newProject();
+    state.shots = [
+      createShot({ id: 's1', animation: { ...state.animation, duration: 5 } }),
+      createShot({
+        id: 's2',
+        animation: { ...state.animation, duration: 4 },
+        transitionIn: { kind: 'crossfade', duration: 1, easing: 'power2.inOut' },
+      }),
+    ];
+    // Total sequence duration = 5 + 4 - 1 = 8s
+    vi.mocked(exportVideo).mockImplementationOnce(async (app, options) => {
+      app.drawExport(4.5, options.W, options.H); // inside s1 -> s2 join [4, 5)
+      return { blob: new Blob(), filename: 'multi.mp4', mimeType: 'video/mp4' };
+    });
+
+    await runExport(state);
+
+    expect(vi.mocked(exportVideo)).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.objectContaining({ duration: 8 }),
+    );
+    expect(fakeRenderer.renderTransition).toHaveBeenCalledTimes(1);
   });
 });

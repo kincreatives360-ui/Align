@@ -7,10 +7,12 @@ import { SurpriseButton } from './SurpriseButton';
 export function Stage() {
   return (
     <main className="stage">
-      <Toolbar />
-      <Viewport />
+      <div className="stage-canvas-area">
+        <Toolbar />
+        <Viewport />
+        <SurpriseButton />
+      </div>
       <Timeline />
-      <SurpriseButton />
     </main>
   );
 }

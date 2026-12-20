@@ -3,7 +3,8 @@ import { useExport } from '../state/exportStore';
 import { Renderer } from '../render/Renderer';
 import { buildFrame } from '../engine/buildFrame';
 import { syncLabels } from '../engine/layout';
-import { clipLength, clipInfo } from '../engine/timing';
+import { clipLength, clipInfo, resolveAtTime, wrapTime } from '../engine/timing';
+import { shotAsProjectState } from '../state/shots';
 import { prepareFrame } from '../media/video';
 import { setVideosPlaying } from '../media/video';
 import { exportVideo, exportGif, exportImage, exportSequence, download, type ExportResult } from '../engine/export';
@@ -34,14 +35,39 @@ function makeAppLike(state: ProjectState, renderer: Renderer, logos: Map<string,
   return {
     prepareFrame: async (T: number) => {
       await prepareFrame(T);
-      textOverlay = state.style.title.on && state.style.anim.on && isTextAnimation(state.style.anim.kind)
-        ? await textRenderer.render(state.style, T, renderer.canvas.width, renderer.canvas.height)
+      const shots = state.shots ?? [];
+      const isMultishot =
+        shots.length > 1 ||
+        (shots[0]?.timing.trimIn ?? 0) > 0 ||
+        (shots[0]?.timing.trimOut ?? 0) > 0;
+      const resolved = isMultishot ? resolveAtTime(shots, T) : null;
+      const activeStyle = resolved ? resolved.primary.shot.style : state.style;
+      const activeTime = resolved ? resolved.primary.localTime : T;
+      textOverlay = activeStyle.title.on && activeStyle.anim.on && isTextAnimation(activeStyle.anim.kind)
+        ? await textRenderer.render(activeStyle, activeTime, renderer.canvas.width, renderer.canvas.height)
         : null;
     },
     drawExport: (T: number, W: number, H: number) => {
-      const desc = buildFrame(state, T, W, H, { resBoost: 1.15 });
-      syncLabels({ state, logos, labelCanvas: null, renderer, textOverlay }, W, H, T);
-      renderer.render(desc);
+      const shots = state.shots ?? [];
+      const isMultishot =
+        shots.length > 1 ||
+        (shots[0]?.timing.trimIn ?? 0) > 0 ||
+        (shots[0]?.timing.trimOut ?? 0) > 0;
+      const resolved = isMultishot ? resolveAtTime(shots, T) : null;
+      const primaryState = resolved ? shotAsProjectState(state, resolved.primary.shot) : state;
+      const primaryTime = resolved ? resolved.primary.localTime : T;
+      const desc = buildFrame(primaryState, primaryTime, W, H, { resBoost: 1.15 });
+      syncLabels({ state: primaryState, logos, labelCanvas: null, renderer, textOverlay }, W, H, primaryTime);
+      if (resolved?.incoming && resolved.transition) {
+        const incState = shotAsProjectState(state, resolved.incoming.shot);
+        const toDesc = buildFrame(incState, resolved.incoming.localTime, W, H, { resBoost: 1.15 });
+        renderer.renderTransition(desc, toDesc, {
+          ...resolved.transition.transition,
+          progress: resolved.transition.progress,
+        });
+      } else {
+        renderer.render(desc);
+      }
     },
     snapshot: (T: number, W: number, H: number, opts = {}) => {
       const bg = state.style.bg;
@@ -50,10 +76,25 @@ function makeAppLike(state: ProjectState, renderer: Renderer, logos: Map<string,
         // explicit opts.transparent === false overrides project background
         // opts.opaque forces opaque regardless
         bg.transparent = opts.opaque ? false : (opts.transparent === undefined ? wasTransparent : opts.transparent);
-        const desc = buildFrame(state, T, W, H, { resBoost: 1.15 });
-        syncLabels({ state, logos, labelCanvas: null, renderer, textOverlay }, W, H, T);
-        const img = renderer.snapshot(desc);
-        return img;
+        const shots = state.shots ?? [];
+        const isMultishot =
+          shots.length > 1 ||
+          (shots[0]?.timing.trimIn ?? 0) > 0 ||
+          (shots[0]?.timing.trimOut ?? 0) > 0;
+        const resolved = isMultishot ? resolveAtTime(shots, T) : null;
+        const primaryState = resolved ? shotAsProjectState(state, resolved.primary.shot) : state;
+        const primaryTime = resolved ? resolved.primary.localTime : T;
+        const desc = buildFrame(primaryState, primaryTime, W, H, { resBoost: 1.15 });
+        syncLabels({ state: primaryState, logos, labelCanvas: null, renderer, textOverlay }, W, H, primaryTime);
+        if (resolved?.incoming && resolved.transition) {
+          const incState = shotAsProjectState(state, resolved.incoming.shot);
+          const toDesc = buildFrame(incState, resolved.incoming.localTime, W, H, { resBoost: 1.15 });
+          return renderer.snapshotTransition(desc, toDesc, {
+            ...resolved.transition.transition,
+            progress: resolved.transition.progress,
+          });
+        }
+        return renderer.snapshot(desc);
       } finally {
         bg.transparent = wasTransparent;
       }
@@ -111,17 +152,27 @@ export async function runExport(state: ProjectState): Promise<void> {
     const quality = ex.quality;
     const format = ex.format;
     
-    // We need logos for label rendering - get from mediaSource
+    // We need logos for label rendering - get from mediaSource across all shots
     const { elementFor } = await import('../media/mediaSource');
     const logos = new Map<string, HTMLImageElement>();
-    for (const item of state.media.images) {
+    const allMedia = [
+      ...state.media.images,
+      ...(state.shots ?? []).flatMap(s => s.media.images),
+    ];
+    for (const item of allMedia) {
       const el = elementFor(item);
       if (el && item.kind === 'image' && el instanceof HTMLImageElement) logos.set(item.id, el);
     }
-    const logoId = state.style.logo.id;
-    if (logoId && !logos.has(logoId)) {
-      const brandLogo = await getLogoElement(logoId);
-      if (brandLogo) logos.set(logoId, brandLogo);
+    const logoIds = new Set<string>();
+    if (state.style.logo.id) logoIds.add(state.style.logo.id);
+    for (const shot of state.shots ?? []) {
+      if (shot.style.logo.id) logoIds.add(shot.style.logo.id);
+    }
+    for (const logoId of logoIds) {
+      if (!logos.has(logoId)) {
+        const brandLogo = await getLogoElement(logoId);
+        if (brandLogo) logos.set(logoId, brandLogo);
+      }
     }
     
     const appLike = makeAppLike(state, renderer!, logos, textRenderer);
@@ -139,7 +190,13 @@ export async function runExport(state: ProjectState): Promise<void> {
         result = await exportGif(appLike, { W, H, fps: ex.gifFps || 25, colors: ex.gifColors || 256, duration: effectiveDuration, onProgress, signal });
         break;
       case 'image':
-        result = await exportImage(appLike, { T: 0, W, H, format: ex.img as 'png' | 'jpeg' | 'webp', transparent: ex.transparent });
+        result = await exportImage(appLike, {
+          T: wrapTime(clock.t, naturalDuration),
+          W,
+          H,
+          format: ex.img as 'png' | 'jpeg' | 'webp',
+          transparent: ex.transparent,
+        });
         break;
       case 'sequence':
         result = await exportSequence(appLike, { W, H, fps: ex.seqFps || 30, duration: effectiveDuration, transparent: ex.transparent, onProgress, signal });

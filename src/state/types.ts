@@ -8,7 +8,7 @@
 import type { SocialPresetKey } from './config';
 
 /** Bumped whenever the persisted shape changes. See `migrate.ts`. */
-export const SCHEMA_VERSION = 3 as const;
+export const SCHEMA_VERSION = 4 as const;
 
 /** Values a template parameter or a control can hold. */
 export type ParamValue = number | string | boolean;
@@ -249,9 +249,59 @@ export interface StyleTree {
 /* The project                                                         */
 /* ------------------------------------------------------------------ */
 
+export interface ShotTiming {
+  /** Seconds trimmed from the start of the shot's loop (>= 0). */
+  trimIn: number;
+  /** Seconds trimmed from the end of the shot's loop (>= 0). */
+  trimOut: number;
+}
+
+export type TransitionKind =
+  | 'cut'
+  | 'crossfade'
+  | 'dip'
+  | 'slide'
+  | 'push'
+  | 'wipe'
+  | 'zoom'
+  | 'blur'
+  | 'iris'
+  | 'whip';
+
+export type TransitionDirection = 'left' | 'right' | 'up' | 'down';
+
+export interface ShotTransition {
+  kind: TransitionKind;
+  /** Overlap duration in seconds (0 when kind === 'cut'). */
+  duration: number;
+  easing: string;
+  direction?: TransitionDirection;
+  softness?: number;
+  color?: string;
+}
+
+export interface ShotState {
+  id: string;
+  name: string;
+  templateId: string;
+  /** Values for this shot's template parameters, keyed by param key. */
+  params: Record<string, ParamValue>;
+  style: StyleTree;
+  animation: AnimationState;
+  composition: CompositionState;
+  media: MediaState;
+  timing: ShotTiming;
+  /** Transition entering this shot (shot[0].transitionIn is the loop seam). */
+  transitionIn: ShotTransition;
+}
+
 export interface ProjectState {
   v: typeof SCHEMA_VERSION;
   name: string;
+  /** Ordered sequence of shots. Always contains at least 1 shot. */
+  shots: ShotState[];
+  /** Currently selected shot id (mirrored to root fields below). */
+  activeShotId: string;
   templateId: string;
   /** Values for the active template's parameters, keyed by param key. */
   params: Record<string, ParamValue>;
