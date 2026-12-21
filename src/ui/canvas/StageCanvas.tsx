@@ -225,6 +225,13 @@ export function StageCanvas() {
                     null,
                     morphedLayer,
                   );
+                } else if (primaryLayer || incomingLayer) {
+                  // Cross-engine morph (Align <-> Surface): smooth GPU blur dissolve
+                  renderer.renderTransition(desc, toDesc, {
+                    ...tr,
+                    kind: 'blur',
+                    progress: resolved.transition.progress,
+                  }, undefined, primaryLayer, incomingLayer);
                 } else {
                   renderer.render(morphFrame(desc, toDesc, resolved.transition.progress, tr));
                 }

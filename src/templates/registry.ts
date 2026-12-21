@@ -17,7 +17,7 @@ import { CINEMATIC_TEMPLATES } from './catalog/cinematic';
 import { UNFOLD_TEMPLATES } from './catalog/unfold';
 import { TWIST_TEMPLATES } from './catalog/twist';
 import { DECK_TEMPLATES } from './catalog/deck';
-import { SURFACE_TEMPLATES } from './catalog/surface';
+import { SURFACE_CATEGORIES, SURFACE_TEMPLATES } from './catalog/surface';
 
 export const LIQUID_LENS: Template = GLASS_TEMPLATES[0];
 /** The reference template catalogue. */
@@ -38,7 +38,7 @@ export const CATEGORIES: { id: CategoryId; label: string }[] = [
   { id: 'unfold', label: 'Fold & Unfold' },
   { id: 'twist', label: 'Twist & Spin' },
   { id: 'deck', label: 'Decks & Posters' },
-  { id: 'surface', label: 'Surface Studio' },
+  ...SURFACE_CATEGORIES,
 ];
 
 /** A gentle horizontal drift — enough to prove the pipeline end to end. */

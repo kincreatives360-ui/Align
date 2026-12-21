@@ -1,5 +1,5 @@
 import type { ControlDef } from '../../state/controls';
-import type { Template, CardPose, Env, P } from '../types';
+import type { CategoryId, CategoryInfo, Template, CardPose, Env, P } from '../types';
 import {
   SURFACE_FAMILY_CONTROLS,
   SURFACE_FAMILY_META,
@@ -24,6 +24,14 @@ function toControlDef(schema: SurfaceControlSchema): ControlDef {
       path: `params.${schema.key}`,
       label: schema.label,
       def: Boolean(schema.def),
+    };
+  }
+  if (schema.type === 'text') {
+    return {
+      type: 'text',
+      path: `params.${schema.key}`,
+      label: schema.label,
+      def: String(schema.def),
     };
   }
   return {
@@ -54,6 +62,13 @@ const fallbackLayout = (i: number, _params: P, env: Env): CardPose => {
   };
 };
 
+export const SURFACE_CATEGORIES: CategoryInfo[] = Object.entries(SURFACE_FAMILY_META).map(
+  ([familyId, meta]) => ({
+    id: `surface-${familyId}` as CategoryId,
+    label: meta.name,
+  }),
+);
+
 /**
  * All 201 Surface Studio templates across 19 families, wired to Surface's
  * `quintComponent` Three.js engine for 100% render parity.
@@ -70,7 +85,7 @@ export const SURFACE_TEMPLATES: Template[] = SURFACE_PRESET_ITEMS.map(item => {
   return {
     id: item.id,
     name: item.name,
-    cat: 'surface',
+    cat: `surface-${item.familyId}` as CategoryId,
     desc: familyMeta?.desc ?? 'Surface Studio 3D motion template.',
     isNew: familyMeta?.isNew ?? false,
     kind: 'surface',

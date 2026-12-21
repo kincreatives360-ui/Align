@@ -17,7 +17,25 @@ export type CategoryId =
   | 'unfold'
   | 'twist'
   | 'deck'
-  | 'surface';
+  | 'surface-universe'
+  | 'surface-globe'
+  | 'surface-spool'
+  | 'surface-rotary'
+  | 'surface-portal'
+  | 'surface-hero'
+  | 'surface-cubic'
+  | 'surface-fold'
+  | 'surface-carousel-3d'
+  | 'surface-orbital-ring'
+  | 'surface-slider'
+  | 'surface-cover-shuffle'
+  | 'surface-card-drop'
+  | 'surface-image-repeater'
+  | 'surface-physics'
+  | 'surface-elevator'
+  | 'surface-ribbon'
+  | 'surface-parallax'
+  | 'surface-feed';
 
 export interface CategoryInfo {
   id: CategoryId;

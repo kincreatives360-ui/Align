@@ -9,6 +9,9 @@ import type { MediaState, ProjectState } from '../../state/types';
 import { elementFor, mediaPicker } from '../../media/mediaSource';
 import { paintPlaceholder } from '../../render/placeholder';
 import { byId } from '../registry';
+import { buildUniTargets } from './solar/orbitGeometry';
+import { renderSolarLayers } from './solar/renderSolar';
+import { DEFAULT_SOLAR_IMAGES } from './solar/constants';
 
 const jsonCache = new Map<string, ComponentDefinition>();
 const pendingFetches = new Map<string, Promise<void>>();
@@ -59,9 +62,15 @@ export function resolveSurfaceDefinition(
     const url = `/templates/${familyId}/${file}`;
     const p = fetch(url)
       .then(res => (res.ok ? res.json() : null))
-      .then((data: ComponentDefinition | null) => {
-        if (data && typeof data === 'object' && data.layout) {
-          jsonCache.set(cacheKey, data);
+      .then((data: Record<string, unknown> | null) => {
+        if (!data || typeof data !== 'object') return;
+        const def =
+          data.type === 'quint-composition' && data.defs && typeof data.defs === 'object'
+            ? ((data.defs as Record<string, ComponentDefinition>)[familyId] ??
+              Object.values(data.defs as Record<string, ComponentDefinition>)[0])
+            : (data as unknown as ComponentDefinition);
+        if (def && typeof def === 'object' && def.layout) {
+          jsonCache.set(cacheKey, def);
           notifyLoaded();
         }
       })
@@ -112,7 +121,58 @@ export function applyAlignParamsToDef(
 
 let sharedMount: HTMLDivElement | null = null;
 let sharedInstance: QuintComponentInstance | null = null;
+let solarBackCanvas: HTMLCanvasElement | null = null;
+let solarFrontCanvas: HTMLCanvasElement | null = null;
+let solarCompositeCanvas: HTMLCanvasElement | null = null;
 const contentCanvasCache = new Map<string, HTMLCanvasElement>();
+
+function getSolarCanvases(): {
+  back: HTMLCanvasElement;
+  front: HTMLCanvasElement;
+  comp: HTMLCanvasElement;
+} {
+  if (!solarBackCanvas) solarBackCanvas = document.createElement('canvas');
+  if (!solarFrontCanvas) solarFrontCanvas = document.createElement('canvas');
+  if (!solarCompositeCanvas) solarCompositeCanvas = document.createElement('canvas');
+  return { back: solarBackCanvas, front: solarFrontCanvas, comp: solarCompositeCanvas };
+}
+
+function getMediaImagePool(media: MediaState): string[] {
+  const urls = (media?.images ?? [])
+    .map(item => {
+      const el = elementFor(item);
+      if (el instanceof HTMLImageElement && el.src) return el.src;
+      return item.libraryPath ?? '';
+    })
+    .filter(Boolean);
+  return urls.length > 0 ? urls : DEFAULT_SOLAR_IMAGES;
+}
+
+function compositeSolarOutput(
+  inst: QuintComponentInstance,
+  def: ComponentDefinition,
+  W: number,
+  H: number,
+  imagePool: string[],
+): HTMLCanvasElement {
+  const w = Math.max(1, Math.round(W));
+  const h = Math.max(1, Math.round(H));
+  const { back, front, comp } = getSolarCanvases();
+  renderSolarLayers(inst, def, back, front, w, h, imagePool, notifyLoaded);
+  if (comp.width !== w || comp.height !== h) {
+    comp.width = w;
+    comp.height = h;
+  }
+  const ctx = comp.getContext('2d');
+  if (ctx) {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    ctx.drawImage(back, 0, 0, w, h);
+    ctx.drawImage(inst.canvas, 0, 0, w, h);
+    ctx.drawImage(front, 0, 0, w, h);
+  }
+  return comp;
+}
 
 function getSurfaceInstance(def: ComponentDefinition, format: string): QuintComponentInstance | null {
   if (typeof document === 'undefined') return null;
@@ -215,13 +275,25 @@ export function renderSurfaceFrame(
 
   inst.setFormat(state.frame.aspect);
   inst.setBackground(null);
+  if (!state.style.bg.transparent && state.style.bg.c?.[0]) {
+    inst.setFadeColor(state.style.bg.c[0]);
+  }
   inst.setRenderSize(Math.max(1, W), Math.max(1, H));
   inst.setDefinition(def);
+  const imagePool = getMediaImagePool(state.media);
+  if (def.layout?.type === 'universe') {
+    inst.setUniLayers(buildUniTargets(def, imagePool));
+  } else {
+    inst.setUniLayers([]);
+  }
   inst.setBackColor(
     state.style.card.back === 'solid' ? state.style.card.backColor : null,
   );
   inst.setContent(makeAlignContentFn(state.media));
   inst.renderAt(localTime);
+  if (def.layout?.type === 'universe') {
+    return compositeSolarOutput(inst, def, W, H, imagePool);
+  }
   return inst.canvas;
 }
 
@@ -254,12 +326,23 @@ export function renderSurfaceMorph(
 
   inst.setFormat(fromState.frame.aspect);
   inst.setBackground(null);
+  const fadeState = progress >= 0.5 ? toState : fromState;
+  if (!fadeState.style.bg.transparent && fadeState.style.bg.c?.[0]) {
+    inst.setFadeColor(fadeState.style.bg.c[0]);
+  }
   inst.setRenderSize(Math.max(1, W), Math.max(1, H));
-  inst.setContent(
-    makeAlignContentFn(
-      fromState.media.images.length ? fromState.media : toState.media,
-    ),
-  );
+  const activeMedia = fromState.media.images.length ? fromState.media : toState.media;
+  const imagePool = getMediaImagePool(activeMedia);
+  const activeDef = progress >= 0.5 ? defB : defA;
+  if (activeDef.layout?.type === 'universe') {
+    inst.setUniLayers(buildUniTargets(activeDef, imagePool));
+  } else {
+    inst.setUniLayers([]);
+  }
+  inst.setContent(makeAlignContentFn(activeMedia));
   inst.renderMorph(defA, defB, fromTime, toTime, progress, { stagger });
+  if (activeDef.layout?.type === 'universe') {
+    return compositeSolarOutput(inst, activeDef, W, H, imagePool);
+  }
   return inst.canvas;
 }

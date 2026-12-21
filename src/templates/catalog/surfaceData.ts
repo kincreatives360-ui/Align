@@ -1,6 +1,6 @@
 // Auto-extracted from Surface definitions & template presets (19 families, 201 templates)
 export interface SurfaceControlSchema {
-  type: 'range' | 'select' | 'toggle';
+  type: 'range' | 'select' | 'toggle' | 'text';
   key: string;
   label: string;
   min?: number;
@@ -121,6 +121,45 @@ export const SURFACE_FAMILY_META: Record<string, { name: string; desc: string; i
 export const SURFACE_FAMILY_CONTROLS: Record<string, SurfaceControlSchema[]> = {
   "universe": [
     {
+      "type": "select",
+      "key": "uniFace",
+      "label": "Face camera",
+      "options": [
+        { "value": "face", "label": "Face camera" },
+        { "value": "turn", "label": "Turn with image" }
+      ],
+      "def": "face"
+    },
+    {
+      "type": "select",
+      "key": "uniHero",
+      "label": "Hero image",
+      "options": [
+        { "value": "show", "label": "Show" },
+        { "value": "hide", "label": "Hide" }
+      ],
+      "def": "show"
+    },
+    {
+      "type": "select",
+      "key": "uniDir",
+      "label": "Direction",
+      "options": [
+        { "value": "right", "label": "Turn right" },
+        { "value": "left", "label": "Turn left" },
+        { "value": "up", "label": "Turn up" },
+        { "value": "down", "label": "Turn down" },
+        { "value": "right+up", "label": "Right + up" },
+        { "value": "left+up", "label": "Left + up" },
+        { "value": "right+down", "label": "Right + down" },
+        { "value": "left+down", "label": "Left + down" },
+        { "value": "push-in", "label": "Push towards" },
+        { "value": "push-out", "label": "Push away" },
+        { "value": "none", "label": "Still" }
+      ],
+      "def": "right"
+    },
+    {
       "type": "range",
       "key": "cardSize",
       "label": "Image size",
@@ -220,6 +259,17 @@ export const SURFACE_FAMILY_CONTROLS: Record<string, SurfaceControlSchema[]> = {
       "def": 0
     },
     {
+      "type": "select",
+      "key": "heroBendMode",
+      "label": "Bend shape",
+      "options": [
+        { "value": "h", "label": "Horizontal" },
+        { "value": "v", "label": "Vertical" },
+        { "value": "point", "label": "Point" }
+      ],
+      "def": "h"
+    },
+    {
       "type": "range",
       "key": "heroBendX",
       "label": "Bend from X",
@@ -281,6 +331,53 @@ export const SURFACE_FAMILY_CONTROLS: Record<string, SurfaceControlSchema[]> = {
       "max": 180,
       "step": 1,
       "def": 100
+    },
+    {
+      "type": "select",
+      "key": "uniDist",
+      "label": "Distribute",
+      "options": [
+        { "value": "mixed", "label": "Mixed" },
+        { "value": "front", "label": "Front" },
+        { "value": "back", "label": "Back" }
+      ],
+      "def": "mixed"
+    },
+    {
+      "type": "range",
+      "key": "uniSeed",
+      "label": "Element seed",
+      "min": 0,
+      "max": 100,
+      "step": 1,
+      "def": 0
+    },
+    {
+      "type": "range",
+      "key": "poseTiltX",
+      "label": "Pose tilt X",
+      "min": -180,
+      "max": 180,
+      "step": 1,
+      "def": 0
+    },
+    {
+      "type": "range",
+      "key": "poseTiltY",
+      "label": "Pose tilt Y",
+      "min": -180,
+      "max": 180,
+      "step": 1,
+      "def": 0
+    },
+    {
+      "type": "range",
+      "key": "poseTiltZ",
+      "label": "Pose tilt Z",
+      "min": -180,
+      "max": 180,
+      "step": 1,
+      "def": 0
     },
     {
       "type": "range",
@@ -474,6 +571,81 @@ export const SURFACE_FAMILY_CONTROLS: Record<string, SurfaceControlSchema[]> = {
   ],
   "globe": [
     {
+      "type": "select",
+      "key": "globeShape",
+      "label": "Shape",
+      "options": [
+        { "value": "globe", "label": "Globe" },
+        { "value": "cube", "label": "Cube" },
+        { "value": "ring", "label": "Ring" },
+        { "value": "triangle", "label": "Triangle" },
+        { "value": "hexagon", "label": "Hexagon" },
+        { "value": "letter", "label": "Letter" }
+      ],
+      "def": "globe"
+    },
+    {
+      "type": "text",
+      "key": "globeWord",
+      "label": "Characters",
+      "def": "S"
+    },
+    {
+      "type": "select",
+      "key": "globeArr",
+      "label": "Look",
+      "options": [
+        { "value": "scatter", "label": "Scatter" },
+        { "value": "uniform", "label": "Grid" }
+      ],
+      "def": "scatter"
+    },
+    {
+      "type": "select",
+      "key": "globeCards",
+      "label": "Card shape",
+      "options": [
+        { "value": "random", "label": "Random" },
+        { "value": "set", "label": "Same" }
+      ],
+      "def": "random"
+    },
+    {
+      "type": "select",
+      "key": "globeDir",
+      "label": "Direction",
+      "options": [
+        { "value": "right", "label": "Turn right" },
+        { "value": "left", "label": "Turn left" },
+        { "value": "up", "label": "Turn up" },
+        { "value": "down", "label": "Turn down" },
+        { "value": "none", "label": "Still" }
+      ],
+      "def": "right"
+    },
+    {
+      "type": "select",
+      "key": "globeMoment",
+      "label": "Transition",
+      "options": [
+        { "value": "off", "label": "None" },
+        { "value": "pause", "label": "Pause" },
+        { "value": "expand", "label": "Hero" }
+      ],
+      "def": "off"
+    },
+    {
+      "type": "select",
+      "key": "globeMorph",
+      "label": "Morph",
+      "options": [
+        { "value": "off", "label": "None" },
+        { "value": "shapes", "label": "Reshape" },
+        { "value": "letters", "label": "Spell" }
+      ],
+      "def": "off"
+    },
+    {
       "type": "range",
       "key": "corner",
       "label": "Corner",
@@ -598,6 +770,51 @@ export const SURFACE_FAMILY_CONTROLS: Record<string, SurfaceControlSchema[]> = {
       "max": 1,
       "step": 1,
       "def": 1
+    },
+    {
+      "type": "range",
+      "key": "globeEvery",
+      "label": "Morph every",
+      "min": 2,
+      "max": 8,
+      "step": 0.1,
+      "def": 3.6
+    },
+    {
+      "type": "range",
+      "key": "globeHold",
+      "label": "Hold",
+      "min": 1.6,
+      "max": 5,
+      "step": 0.1,
+      "def": 2.4
+    },
+    {
+      "type": "range",
+      "key": "poseTiltX",
+      "label": "Pose tilt X",
+      "min": -180,
+      "max": 180,
+      "step": 1,
+      "def": 0
+    },
+    {
+      "type": "range",
+      "key": "poseTiltY",
+      "label": "Pose tilt Y",
+      "min": -180,
+      "max": 180,
+      "step": 1,
+      "def": 0
+    },
+    {
+      "type": "range",
+      "key": "poseTiltZ",
+      "label": "Pose tilt Z",
+      "min": -180,
+      "max": 180,
+      "step": 1,
+      "def": 0
     },
     {
       "type": "range",
@@ -1740,6 +1957,17 @@ export const SURFACE_FAMILY_CONTROLS: Record<string, SurfaceControlSchema[]> = {
       "max": 2,
       "step": 0.01,
       "def": 0
+    },
+    {
+      "type": "select",
+      "key": "heroBendMode",
+      "label": "Bend shape",
+      "options": [
+        { "value": "h", "label": "Horizontal" },
+        { "value": "v", "label": "Vertical" },
+        { "value": "point", "label": "Point" }
+      ],
+      "def": "h"
     },
     {
       "type": "range",

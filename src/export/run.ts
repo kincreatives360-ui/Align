@@ -84,6 +84,12 @@ function makeAppLike(state: ProjectState, renderer: Renderer, logos: Map<string,
               tr.morphSpread ?? 0.45,
             );
             renderer.render(morphFrame(desc, toDesc, resolved.transition.progress, tr), null, morphedLayer);
+          } else if (primaryLayer || incomingLayer) {
+            renderer.renderTransition(desc, toDesc, {
+              ...tr,
+              kind: 'blur',
+              progress: resolved.transition.progress,
+            }, undefined, primaryLayer, incomingLayer);
           } else {
             renderer.render(morphFrame(desc, toDesc, resolved.transition.progress, tr));
           }
@@ -137,6 +143,13 @@ function makeAppLike(state: ProjectState, renderer: Renderer, logos: Map<string,
                 tr.morphSpread ?? 0.45,
               );
               return renderer.snapshot(morphFrame(desc, toDesc, resolved.transition.progress, tr), undefined, morphedLayer);
+            }
+            if (primaryLayer || incomingLayer) {
+              return renderer.snapshotTransition(desc, toDesc, {
+                ...tr,
+                kind: 'blur',
+                progress: resolved.transition.progress,
+              }, undefined, primaryLayer, incomingLayer);
             }
             return renderer.snapshot(morphFrame(desc, toDesc, resolved.transition.progress, tr));
           }

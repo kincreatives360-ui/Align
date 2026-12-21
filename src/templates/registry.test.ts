@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CATEGORIES, TEMPLATES } from './registry';
+import { SURFACE_CATEGORIES } from './catalog/surface';
 import { newProject } from '../state/defaults';
 import { applyTemplate } from './select';
 import { defaults } from './params';
@@ -290,8 +291,9 @@ describe('template categories', () => {
       ['unfold', 15],
       ['twist', 13],
       ['deck', 12],
-      ['surface', 201],
+      ...SURFACE_CATEGORIES.map(c => [c.id, TEMPLATES.filter(t => t.cat === c.id).length]),
     ]);
+    expect(SURFACE_CATEGORIES).toHaveLength(19);
   });
 
   it.each(Object.entries(sourceCategories))('registers every %s source template exactly once with its source name and layout', (category, expected) => {
@@ -615,14 +617,14 @@ describe('template categories', () => {
 
   it('matches all 225 archived IDs and exposes every category', () => {
     const archivedIds = Object.values(sourceCategories).flatMap(category => category.map(([id]) => id));
-    const catalogIds = TEMPLATES.filter(t => t.cat !== 'surface').map(template => template.id);
+    const catalogIds = TEMPLATES.filter(t => !t.cat.startsWith('surface-')).map(template => template.id);
 
     expect(archivedIds).toHaveLength(225);
     expect(new Set(archivedIds).size).toBe(225);
     expect(catalogIds).toHaveLength(225);
     expect(new Set(catalogIds).size).toBe(225);
     expect(catalogIds.sort()).toEqual([...archivedIds].sort());
-    expect(CATEGORIES).toHaveLength(16);
+    expect(CATEGORIES).toHaveLength(34);
     expect(new Set(TEMPLATES.map(template => template.cat))).toEqual(new Set(CATEGORIES.map(category => category.id)));
 
     for (const template of TEMPLATES) {
@@ -647,10 +649,10 @@ describe('template categories', () => {
       { id: 'unfold', label: 'Fold & Unfold' },
       { id: 'twist', label: 'Twist & Spin' },
       { id: 'deck', label: 'Decks & Posters' },
-      { id: 'surface', label: 'Surface Studio' },
+      ...SURFACE_CATEGORIES,
     ]);
 
-    const surfaceTemplates = TEMPLATES.filter(t => t.cat === 'surface');
+    const surfaceTemplates = TEMPLATES.filter(t => t.cat.startsWith('surface-'));
     expect(surfaceTemplates).toHaveLength(201);
 
     const categoryIds = new Set(CATEGORIES.map(category => category.id));
