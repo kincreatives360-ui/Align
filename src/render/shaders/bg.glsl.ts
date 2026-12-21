@@ -5,10 +5,25 @@ precision highp float;
 uniform vec2 uRes;
 uniform int uMode;
 uniform vec3 uC0, uC1, uC2, uC3;
-uniform float uPhase, uCycles, uScale, uAngle, uAmt;
+uniform vec4 uStops;
+uniform int uStopCount;
+uniform float uPhase, uCycles, uScale, uAngle, uAmt, uHasImg;
+uniform sampler2D uBgImg;
+uniform vec2 uBgImgSize;
 out vec4 o;
 ${COMMON}
 const float TAU = 6.2831853;
+vec3 sampleGrad(float t){
+  float x = clamp(t, 0., 1.);
+  if (uStopCount <= 2) return mix(uC0, uC1, smoothstep(uStops.x, max(uStops.x + .001, uStops.y), x));
+  if (uStopCount == 3) {
+    if (x <= uStops.y) return mix(uC0, uC1, smoothstep(uStops.x, max(uStops.x + .001, uStops.y), x));
+    return mix(uC1, uC2, smoothstep(uStops.y, max(uStops.y + .001, uStops.z), x));
+  }
+  if (x <= uStops.y) return mix(uC0, uC1, smoothstep(uStops.x, max(uStops.x + .001, uStops.y), x));
+  if (x <= uStops.z) return mix(uC1, uC2, smoothstep(uStops.y, max(uStops.y + .001, uStops.z), x));
+  return mix(uC2, uC3, smoothstep(uStops.z, max(uStops.z + .001, uStops.w), x));
+}
 // periodic so every background loops seamlessly with the animation
 float wave(vec2 p, float a){ return sin(p.x * 1.7 + cos(a) * 1.3 + sin(p.y * 2.1 + a)) * .5 + .5; }
 void main(){
@@ -17,8 +32,8 @@ void main(){
   vec2 p = (uv - .5) * vec2(asp, 1.);
   float A = TAU * uPhase * uCycles;
   vec3 c = uC0;
-  if (uMode == 1){ vec2 d = vec2(cos(uAngle), sin(uAngle)); c = mix(uC0, uC1, smoothstep(-.7, .7, dot(p, d))); }
-  else if (uMode == 2){ float r = length(p - vec2(0., .55)); c = mix(uC1, uC0, smoothstep(0., 1.15 * uScale, r)); }
+  if (uMode == 1){ vec2 d = vec2(cos(uAngle), sin(uAngle)); c = sampleGrad(dot(p, d) * .72 + .5); }
+  else if (uMode == 2){ float r = length(p); c = sampleGrad(r / max(.15, .75 * uScale)); }
   else if (uMode == 3){
     vec3 acc = uC0 * .6; float ws = .6;
     for (int k = 0; k < 3; k++){
@@ -64,6 +79,34 @@ void main(){
     float v = wave(p * 3. * uScale, A) + wave(p.yx * 2.3 * uScale + 1.3, -A + 1.) + wave(p * 4.1 * uScale - 2., A * 2.);
     v /= 3.;
     c = mix(mix(uC0, uC1, smoothstep(.2, .55, v)), uC2, smoothstep(.55, .85, v));
+  }
+  else if (uMode == 10 && uHasImg > 0.5){
+    float imgAsp = uBgImgSize.x / max(1., uBgImgSize.y);
+    vec2 iuv = uv;
+    if (asp > imgAsp) {
+      float sy = imgAsp / asp;
+      iuv.y = (uv.y - .5) * sy + .5;
+    } else {
+      float sx = asp / imgAsp;
+      iuv.x = (uv.x - .5) * sx + .5;
+    }
+    iuv.y = 1. - iuv.y;
+    c = texture(uBgImg, clamp(iuv, 0., 1.)).rgb;
+  }
+  else if (uMode == 11){
+    // conic
+    float ang = atan(p.y, p.x) - uAngle;
+    c = sampleGrad(fract(ang / TAU));
+  }
+  else if (uMode == 12){
+    // diamond
+    float r = abs(p.x) + abs(p.y);
+    c = sampleGrad(r / max(.15, .85 * uScale));
+  }
+  else if (uMode == 13){
+    // reflected
+    vec2 d = vec2(cos(uAngle), sin(uAngle));
+    c = sampleGrad(abs(dot(p, d)) * 1.4);
   }
   c += (hash12(gl_FragCoord.xy) - .5) / 255.;
   o = vec4(c, 1.);

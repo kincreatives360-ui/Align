@@ -135,12 +135,16 @@ export type BgMode =
   | 'linear'
   | 'radial'
   | 'mesh'
+  | 'reflected'
+  | 'diamond'
+  | 'conic'
   | 'aurora'
   | 'grid'
   | 'dots'
   | 'holo'
   | 'spotlight'
-  | 'plasma';
+  | 'plasma'
+  | 'image';
 export type CardAspect = 'auto' | '1:1' | '4:5' | '3:4' | '2:3' | '9:16' | '16:9' | '8:5';
 export type TitleAnim = 'fade' | 'rise' | 'pop' | 'type' | 'slide'
   | 'cursor-scramble' | 'proofread' | 'telegram' | 'loupe' | 'overtype' | 'autocomplete'
@@ -205,11 +209,17 @@ export interface StyleTree {
     mode: BgMode;
     /** Up to 4 colours, `#rrggbb`. */
     c: string[];
+    /** Optional normalised stop positions (0..1) for multi-stop gradients. */
+    stops?: number[];
+    /** Number of active gradient stops (2..4). */
+    stopCount?: number;
     cycles: number;
     scale: number;
     angle: number;
     amt: number;
     transparent: boolean;
+    /** Background image URL / data URL when mode === 'image'. */
+    image?: string;
   };
   fx: {
     grain: number;
@@ -348,12 +358,15 @@ export interface FaceEntry {
 export interface FrameBackground {
   mode: number;         // BG_MODES enum
   c: number[];      // up to 4 colours as [r,g,b,a] or just [r,g,b]
+  stops: [number, number, number, number];
+  stopCount: number;
   phase: number;    // 0..1 animation phase
   cycles: number;   // motion multiplier
   scale: number;    // background scale
   angle: number;    // degrees (UI) / radians (engine converts ×D2R)
   amt: number;      // strength
   transparent: boolean;
+  image?: string;
 }
 
 export interface CameraDesc {

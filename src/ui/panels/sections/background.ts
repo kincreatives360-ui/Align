@@ -9,7 +9,7 @@ import {
 } from './helpers';
 
 export const BG_MODE_OPTIONS = [
-  { value: 'solid', label: 'Solid' },
+  { value: 'solid', label: 'Color' },
   { value: 'linear', label: 'Linear' },
   { value: 'radial', label: 'Radial' },
   { value: 'mesh', label: 'Mesh' },
@@ -19,6 +19,7 @@ export const BG_MODE_OPTIONS = [
   { value: 'holo', label: 'Holo' },
   { value: 'spotlight', label: 'Spotlight' },
   { value: 'plasma', label: 'Plasma' },
+  { value: 'image', label: 'Image' },
 ];
 
 /** Modes that show the Motion (cycles) slider. */

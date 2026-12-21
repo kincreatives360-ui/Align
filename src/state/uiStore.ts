@@ -29,6 +29,8 @@ interface UiStore {
   timelineZoom: number;
   /** Whether scrubbing the playhead auto-selects the shot under the playhead. */
   followPlayhead: boolean;
+  /** User-saved custom colour swatches (persisted in localStorage). */
+  customPalette: string[];
 
   setRail: (rail: UiStore['rail']) => void;
   setLeftTab: (tab: UiStore['leftTab']) => void;
@@ -42,6 +44,27 @@ interface UiStore {
   openTransition: (shotId: string | null) => void;
   setTimelineZoom: (zoom: number) => void;
   toggleFollowPlayhead: () => void;
+  addPaletteColor: (hex: string) => void;
+  removePaletteColor: (hex: string) => void;
+}
+
+const DEFAULT_PALETTE = ['#0c0c0e', '#ffffff', '#eac1ff', '#0055ff'];
+
+function loadPalette(): string[] {
+  try {
+    const raw = localStorage.getItem('ac-palette');
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.every(x => typeof x === 'string')) return parsed.slice(0, 12);
+    }
+  } catch { /* ignore */ }
+  return DEFAULT_PALETTE;
+}
+
+function savePalette(palette: string[]): void {
+  try {
+    localStorage.setItem('ac-palette', JSON.stringify(palette));
+  } catch { /* ignore */ }
 }
 
 export const useUi = create<UiStore>(set => ({
@@ -56,6 +79,7 @@ export const useUi = create<UiStore>(set => ({
   transitionShotId: null,
   timelineZoom: 1,
   followPlayhead: true,
+  customPalette: loadPalette(),
 
   setRail: rail => set({ rail }),
   setLeftTab: leftTab => set({ leftTab }),
@@ -71,6 +95,21 @@ export const useUi = create<UiStore>(set => ({
   openTransition: transitionShotId => set({ transitionShotId }),
   setTimelineZoom: zoom => set({ timelineZoom: Math.max(1, Math.min(6, zoom)) }),
   toggleFollowPlayhead: () => set(s => ({ followPlayhead: !s.followPlayhead })),
+  addPaletteColor: hex =>
+    set(s => {
+      const norm = hex.toLowerCase();
+      if (s.customPalette.some(c => c.toLowerCase() === norm)) return s;
+      const next = [...s.customPalette, norm].slice(-12);
+      savePalette(next);
+      return { customPalette: next };
+    }),
+  removePaletteColor: hex =>
+    set(s => {
+      const norm = hex.toLowerCase();
+      const next = s.customPalette.filter(c => c.toLowerCase() !== norm);
+      savePalette(next);
+      return { customPalette: next };
+    }),
 }));
 
 /** Sections are open unless the user has closed them. */

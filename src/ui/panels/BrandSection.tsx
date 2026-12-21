@@ -8,6 +8,8 @@ import { TrashIcon } from '../icons/TrashIcon';
 import { UploadIcon } from '../icons/UploadIcon';
 import { CloseIcon } from '../icons/CloseIcon';
 import { Select } from '../controls/Select';
+import { ColorPickerTrigger } from '../controls/color-picker';
+import { useUi } from '../../state/uiStore';
 
 export function BrandSection() {
   const [brand, setBrand] = useState<BrandData>(loadBrand());
@@ -121,22 +123,14 @@ export function BrandSection() {
                     height: 28,
                     borderRadius: '50%',
                     overflow: 'hidden',
-                    border: '1px solid rgba(255,255,255,0.2)',
                   }}
                 >
-                  <input
-                    type="color"
+                  <ColorPickerTrigger
                     value={c}
-                    aria-label={`Brand colour ${i + 1}`}
-                    onChange={e => handleColorChange(i, e.target.value)}
-                    style={{
-                      position: 'absolute',
-                      inset: -4,
-                      width: 36,
-                      height: 36,
-                      border: 'none',
-                      cursor: 'pointer',
-                    }}
+                    swatches={useUi.getState().customPalette}
+                    title={`Brand colour ${i + 1}`}
+                    className="cp-trigger-round"
+                    onChangeSolid={hex => handleColorChange(i, hex)}
                   />
                   <button
                     type="button"
@@ -145,24 +139,26 @@ export function BrandSection() {
                     onClick={() => handleRemoveColor(i)}
                     style={{
                       position: 'absolute',
-                      top: 0,
-                      right: 0,
-                      bottom: 0,
-                      left: 0,
-                      background: 'rgba(0,0,0,0.4)',
-                      color: '#fff',
-                      border: 'none',
+                      top: -2,
+                      right: -2,
+                      width: 14,
+                      height: 14,
+                      borderRadius: '50%',
+                      background: 'var(--panel3)',
+                      color: 'var(--text)',
+                      border: '1px solid var(--line)',
                       opacity: 0,
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
                       cursor: 'pointer',
                       transition: 'opacity 0.15s',
+                      padding: 0,
                     }}
                     onMouseEnter={e => (e.currentTarget.style.opacity = '1')}
                     onMouseLeave={e => (e.currentTarget.style.opacity = '0')}
                   >
-                    <CloseIcon />
+                    <CloseIcon size={9} />
                   </button>
                 </div>
               ))}

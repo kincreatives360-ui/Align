@@ -48,6 +48,8 @@ export class Renderer {
   label: WebGLTexture;
   labelOn: boolean;
   white: WebGLTexture;
+  onInvalidate?: () => void;
+  private bgImg: { url: string; tex: WebGLTexture; w: number; h: number; ready: boolean } | null = null;
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -428,11 +430,18 @@ export class Renderer {
       this.u(P, 'uC1', b.c[1] || [0, 0, 0]);
       this.u(P, 'uC2', b.c[2] || [0, 0, 0]);
       this.u(P, 'uC3', b.c[3] || [0, 0, 0]);
+      this.u(P, 'uStops', b.stops ?? [0, 1, 1, 1]);
+      this.u(P, 'uStopCount', { i: b.stopCount ?? 2 });
       this.u(P, 'uPhase', b.phase);
       this.u(P, 'uCycles', b.cycles);
       this.u(P, 'uScale', b.scale);
       this.u(P, 'uAngle', b.angle);
       this.u(P, 'uAmt', b.amt);
+      const bgTex = b.mode === 10 && b.image ? this.ensureBgImage(b.image) : null;
+      this.bindTex(0, bgTex ? bgTex.tex : this.white);
+      this.u(P, 'uBgImg', { i: 0 });
+      this.u(P, 'uHasImg', bgTex ? 1 : 0);
+      this.u(P, 'uBgImgSize', bgTex ? [bgTex.w, bgTex.h] : [1, 1]);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
 
@@ -695,9 +704,39 @@ export class Renderer {
     return this.readFramebuffer(t, W, H, ctx2d);
   }
 
+  private ensureBgImage(url: string): { tex: WebGLTexture; w: number; h: number } | null {
+    if (!url) return null;
+    if (this.bgImg && this.bgImg.url === url) {
+      return this.bgImg.ready ? { tex: this.bgImg.tex, w: this.bgImg.w, h: this.bgImg.h } : null;
+    }
+    if (this.bgImg) {
+      this.gl.deleteTexture(this.bgImg.tex);
+      this.bgImg = null;
+    }
+    const tex = this.texture();
+    const entry = { url, tex, w: 1, h: 1, ready: false };
+    this.bgImg = entry;
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      if (this.bgImg !== entry || this.gl.isContextLost()) return;
+      entry.w = img.naturalWidth || img.width || 1;
+      entry.h = img.naturalHeight || img.height || 1;
+      this.upload(entry.tex, img, false);
+      entry.ready = true;
+      this.onInvalidate?.();
+    };
+    img.src = url;
+    return null;
+  }
+
   /** Free every GPU object this renderer made. */
   dispose(): void {
     const gl = this.gl;
+    if (this.bgImg) {
+      gl.deleteTexture(this.bgImg.tex);
+      this.bgImg = null;
+    }
     this.faces.forEach(e => e.tex.forEach(t => gl.deleteTexture(t)));
     this.faces.clear();
     this.live.clear();

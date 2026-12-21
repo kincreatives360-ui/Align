@@ -5,6 +5,7 @@ import { STYLE_SECTIONS } from './sections';
 import { PRESET_KEYS, STYLE_PRESETS, presetBg } from '../presets';
 import { Section } from '../controls/Section';
 import { ControlRenderer } from '../controls/ControlRenderer';
+import { BackgroundSectionControls } from './BackgroundSectionControls';
 
 /**
  * The look inspector. Every section comes from `sections/`, so this
@@ -87,9 +88,13 @@ export function VisualPanel() {
             }}
             modified={sectionModified(section, state)}
           >
-            {section.controls.map((control, i) => (
-              <ControlRenderer key={`${section.id}-${i}`} def={control} />
-            ))}
+            {section.id === 'v-bg' ? (
+              <BackgroundSectionControls />
+            ) : (
+              section.controls.map((control, i) => (
+                <ControlRenderer key={`${section.id}-${i}`} def={control} />
+              ))
+            )}
           </Section>
         );
       })}

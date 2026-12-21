@@ -69,6 +69,7 @@ export function StageCanvas() {
     const create = () => {
       try {
         renderer = new Renderer(canvas);
+        renderer.onInvalidate = () => { force = true; };
         setError(null);
       } catch (e) {
         renderer = null;

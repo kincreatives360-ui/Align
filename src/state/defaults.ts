@@ -50,6 +50,7 @@ export const BASE_STYLE: StyleTree = {
     angle: 34,
     amt: 1,
     transparent: false,
+    image: '',
   },
   fx: {
     grain: 0,
