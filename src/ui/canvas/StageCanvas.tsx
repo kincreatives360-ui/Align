@@ -9,7 +9,10 @@ import { syncVideos } from '../../media/video';
 import { getCachedLogo, getLogoElement } from '../../brand/brand';
 import { isPreviewFrameDue } from '../../engine/animation';
 import { resolveAtTime } from '../../engine/timing';
+import { morphFrame } from '../../engine/morph';
 import { shotAsProjectState } from '../../state/shots';
+import { byId } from '../../templates/registry';
+import { onSurfaceTemplateLoaded, renderSurfaceFrame, renderSurfaceMorph } from '../../templates/surface/surfaceBridge';
 import { TextAnimationRenderer } from '../../textEffects/TextAnimationRenderer';
 import { isTextAnimation } from '../../templates/textAnimations';
 
@@ -97,8 +100,11 @@ export function StageCanvas() {
 
     create();
 
-    // A loading image or a new video frame needs a redraw even if nothing else changed.
+    // A loading image, video frame, or fetched Surface JSON needs a redraw even if nothing else changed.
     setMediaChangeListener(() => {
+      force = true;
+    });
+    const unsubSurface = onSurfaceTemplateLoaded(() => {
       force = true;
     });
     setVideosPlaying(useClock.getState().playing);
@@ -187,16 +193,49 @@ export function StageCanvas() {
             void getLogoElement(logoId).then(() => { force = true; });
           }
         }
+        const primaryLayer = byId(primaryState.templateId).kind === 'surface'
+          ? renderSurfaceFrame(primaryState, primaryTime, pw, ph)
+          : null;
+        const incomingState = resolved?.incoming
+          ? shotAsProjectState(store.state, resolved.incoming.shot)
+          : null;
+        const incomingLayer = incomingState && resolved?.incoming && byId(incomingState.templateId).kind === 'surface'
+          ? renderSurfaceFrame(incomingState, resolved.incoming.localTime, pw, ph)
+          : null;
+
         const draw = (textOverlay: HTMLCanvasElement | null) => {
           if (renderer && !contextLost) {
             syncLabels({ state: primaryState, logos, labelCanvas, renderer, textOverlay }, pw, ph, primaryTime);
-            if (toDesc && resolved?.transition) {
-              renderer.renderTransition(desc, toDesc, {
-                ...resolved.transition.transition,
-                progress: resolved.transition.progress,
-              });
+            if (toDesc && resolved?.transition && incomingState && resolved.incoming) {
+              const tr = resolved.transition.transition;
+              if (tr.kind === 'morph') {
+                if (primaryLayer && incomingLayer) {
+                  const morphedLayer = renderSurfaceMorph(
+                    primaryState,
+                    incomingState,
+                    primaryTime,
+                    resolved.incoming.localTime,
+                    resolved.transition.progress,
+                    pw,
+                    ph,
+                    tr.morphSpread ?? 0.45,
+                  );
+                  renderer.render(
+                    morphFrame(desc, toDesc, resolved.transition.progress, tr),
+                    null,
+                    morphedLayer,
+                  );
+                } else {
+                  renderer.render(morphFrame(desc, toDesc, resolved.transition.progress, tr));
+                }
+              } else {
+                renderer.renderTransition(desc, toDesc, {
+                  ...tr,
+                  progress: resolved.transition.progress,
+                }, undefined, primaryLayer, incomingLayer);
+              }
             } else {
-              renderer.render(desc);
+              renderer.render(desc, null, primaryLayer);
             }
           }
         };
@@ -232,6 +271,7 @@ export function StageCanvas() {
       canvas.removeEventListener('webglcontextlost', onLost);
       canvas.removeEventListener('webglcontextrestored', onRestored);
       unsubClock();
+      unsubSurface();
       setMediaChangeListener(() => { });
       renderer?.dispose();
       renderer = null;

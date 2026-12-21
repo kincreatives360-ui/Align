@@ -4,7 +4,10 @@ import { Renderer } from '../render/Renderer';
 import { buildFrame } from '../engine/buildFrame';
 import { syncLabels } from '../engine/layout';
 import { clipLength, clipInfo, resolveAtTime, wrapTime } from '../engine/timing';
+import { morphFrame } from '../engine/morph';
 import { shotAsProjectState } from '../state/shots';
+import { byId } from '../templates/registry';
+import { renderSurfaceFrame, renderSurfaceMorph } from '../templates/surface/surfaceBridge';
 import { prepareFrame } from '../media/video';
 import { setVideosPlaying } from '../media/video';
 import { exportVideo, exportGif, exportImage, exportSequence, download, type ExportResult } from '../engine/export';
@@ -58,15 +61,40 @@ function makeAppLike(state: ProjectState, renderer: Renderer, logos: Map<string,
       const primaryTime = resolved ? resolved.primary.localTime : T;
       const desc = buildFrame(primaryState, primaryTime, W, H, { resBoost: 1.15 });
       syncLabels({ state: primaryState, logos, labelCanvas: null, renderer, textOverlay }, W, H, primaryTime);
+      const primaryLayer = byId(primaryState.templateId).kind === 'surface'
+        ? renderSurfaceFrame(primaryState, primaryTime, W, H)
+        : null;
       if (resolved?.incoming && resolved.transition) {
         const incState = shotAsProjectState(state, resolved.incoming.shot);
         const toDesc = buildFrame(incState, resolved.incoming.localTime, W, H, { resBoost: 1.15 });
-        renderer.renderTransition(desc, toDesc, {
-          ...resolved.transition.transition,
-          progress: resolved.transition.progress,
-        });
+        const incomingLayer = byId(incState.templateId).kind === 'surface'
+          ? renderSurfaceFrame(incState, resolved.incoming.localTime, W, H)
+          : null;
+        const tr = resolved.transition.transition;
+        if (tr.kind === 'morph') {
+          if (primaryLayer && incomingLayer) {
+            const morphedLayer = renderSurfaceMorph(
+              primaryState,
+              incState,
+              primaryTime,
+              resolved.incoming.localTime,
+              resolved.transition.progress,
+              W,
+              H,
+              tr.morphSpread ?? 0.45,
+            );
+            renderer.render(morphFrame(desc, toDesc, resolved.transition.progress, tr), null, morphedLayer);
+          } else {
+            renderer.render(morphFrame(desc, toDesc, resolved.transition.progress, tr));
+          }
+        } else {
+          renderer.renderTransition(desc, toDesc, {
+            ...tr,
+            progress: resolved.transition.progress,
+          }, undefined, primaryLayer, incomingLayer);
+        }
       } else {
-        renderer.render(desc);
+        renderer.render(desc, null, primaryLayer);
       }
     },
     snapshot: (T: number, W: number, H: number, opts = {}) => {
@@ -86,15 +114,38 @@ function makeAppLike(state: ProjectState, renderer: Renderer, logos: Map<string,
         const primaryTime = resolved ? resolved.primary.localTime : T;
         const desc = buildFrame(primaryState, primaryTime, W, H, { resBoost: 1.15 });
         syncLabels({ state: primaryState, logos, labelCanvas: null, renderer, textOverlay }, W, H, primaryTime);
+        const primaryLayer = byId(primaryState.templateId).kind === 'surface'
+          ? renderSurfaceFrame(primaryState, primaryTime, W, H)
+          : null;
         if (resolved?.incoming && resolved.transition) {
           const incState = shotAsProjectState(state, resolved.incoming.shot);
           const toDesc = buildFrame(incState, resolved.incoming.localTime, W, H, { resBoost: 1.15 });
+          const incomingLayer = byId(incState.templateId).kind === 'surface'
+            ? renderSurfaceFrame(incState, resolved.incoming.localTime, W, H)
+            : null;
+          const tr = resolved.transition.transition;
+          if (tr.kind === 'morph') {
+            if (primaryLayer && incomingLayer) {
+              const morphedLayer = renderSurfaceMorph(
+                primaryState,
+                incState,
+                primaryTime,
+                resolved.incoming.localTime,
+                resolved.transition.progress,
+                W,
+                H,
+                tr.morphSpread ?? 0.45,
+              );
+              return renderer.snapshot(morphFrame(desc, toDesc, resolved.transition.progress, tr), undefined, morphedLayer);
+            }
+            return renderer.snapshot(morphFrame(desc, toDesc, resolved.transition.progress, tr));
+          }
           return renderer.snapshotTransition(desc, toDesc, {
-            ...resolved.transition.transition,
+            ...tr,
             progress: resolved.transition.progress,
-          });
+          }, undefined, primaryLayer, incomingLayer);
         }
-        return renderer.snapshot(desc);
+        return renderer.snapshot(desc, undefined, primaryLayer);
       } finally {
         bg.transparent = wasTransparent;
       }

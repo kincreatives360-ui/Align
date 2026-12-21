@@ -45,10 +45,10 @@ export function ControlsPanel() {
         {template.desc ? ` — ${template.desc}` : ''}
       </p>
 
-      {groups.map(group => (
+      {groups.map((group, groupIndex) => (
         <Section
-          key={group.id}
-          id={group.id}
+          key={`${group.id}-${groupIndex}`}
+          id={`${group.id}-${groupIndex}`}
           title={group.title}
           subtitle={group.subtitle}
           flat

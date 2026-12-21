@@ -3,7 +3,7 @@ import { useProject } from '../../state/store';
 import { useUi } from '../../state/uiStore';
 import { useClock } from '../../state/clockStore';
 import { sequenceTimeline } from '../../engine/timing';
-import type { TransitionDirection, TransitionKind } from '../../state/types';
+import type { MorphSequence, TransitionDirection, TransitionKind } from '../../state/types';
 import { ChevronLeftIcon } from '../icons/ChevronLeftIcon';
 import { PlayIcon } from '../icons/PlayIcon';
 import { Section } from '../controls/Section';
@@ -14,6 +14,7 @@ import { ColorInput } from '../controls/ColorInput';
 
 const KINDS: Array<{ id: TransitionKind; label: string }> = [
   { id: 'cut', label: 'Cut' },
+  { id: 'morph', label: 'Morph' },
   { id: 'crossfade', label: 'Crossfade' },
   { id: 'dip', label: 'Dip' },
   { id: 'slide', label: 'Slide' },
@@ -23,6 +24,14 @@ const KINDS: Array<{ id: TransitionKind; label: string }> = [
   { id: 'blur', label: 'Blur' },
   { id: 'iris', label: 'Iris' },
   { id: 'whip', label: 'Whip' },
+];
+
+const MORPH_SEQUENCES: Array<{ value: MorphSequence; label: string }> = [
+  { value: 'cascade', label: 'Cascade (Front → Back)' },
+  { value: 'reverse', label: 'Reverse (Back → Front)' },
+  { value: 'center-out', label: 'Center Out' },
+  { value: 'edges-in', label: 'Edges In' },
+  { value: 'simultaneous', label: 'Simultaneous' },
 ];
 
 const EASINGS = [
@@ -210,6 +219,46 @@ export function TransitionPanel() {
               }}
               onCommit={() => {}}
             />
+
+            {tr.kind === 'morph' && (
+              <>
+                <Select
+                  def={{
+                    type: 'select',
+                    path: 'transition.morphSequence',
+                    label: 'Sequence',
+                    options: MORPH_SEQUENCES,
+                    def: 'cascade',
+                  }}
+                  value={tr.morphSequence ?? 'cascade'}
+                  onChange={v => {
+                    useProject.getState().updateTransition(shot.id, { morphSequence: v as MorphSequence });
+                    seekToJoinMidpoint();
+                  }}
+                  onCommit={() => {}}
+                />
+                {(tr.morphSequence ?? 'cascade') !== 'simultaneous' && (
+                  <Slider
+                    def={{
+                      type: 'range',
+                      path: 'transition.morphSpread',
+                      label: 'Stagger',
+                      min: 0,
+                      max: 0.85,
+                      step: 0.05,
+                      def: 0.45,
+                      format: 'percent',
+                    }}
+                    value={tr.morphSpread ?? 0.45}
+                    onChange={v => {
+                      useProject.getState().updateTransition(shot.id, { morphSpread: v }, false);
+                      seekToJoinMidpoint();
+                    }}
+                    onCommit={() => useProject.getState().commit()}
+                  />
+                )}
+              </>
+            )}
 
             {NEEDS_DIR.has(tr.kind) && (
               <Row label="Direction">

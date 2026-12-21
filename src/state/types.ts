@@ -268,6 +268,7 @@ export interface ShotTiming {
 
 export type TransitionKind =
   | 'cut'
+  | 'morph'
   | 'crossfade'
   | 'dip'
   | 'slide'
@@ -280,6 +281,13 @@ export type TransitionKind =
 
 export type TransitionDirection = 'left' | 'right' | 'up' | 'down';
 
+export type MorphSequence =
+  | 'simultaneous'
+  | 'cascade'
+  | 'reverse'
+  | 'center-out'
+  | 'edges-in';
+
 export interface ShotTransition {
   kind: TransitionKind;
   /** Overlap duration in seconds (0 when kind === 'cut'). */
@@ -288,6 +296,10 @@ export interface ShotTransition {
   direction?: TransitionDirection;
   softness?: number;
   color?: string;
+  /** Choreography order for 3D card morph transitions. */
+  morphSequence?: MorphSequence;
+  /** Stagger spread (0..0.85) across cards during a morph sequence. */
+  morphSpread?: number;
 }
 
 export interface ShotState {

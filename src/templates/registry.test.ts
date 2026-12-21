@@ -290,6 +290,7 @@ describe('template categories', () => {
       ['unfold', 15],
       ['twist', 13],
       ['deck', 12],
+      ['surface', 201],
     ]);
   });
 
@@ -614,14 +615,14 @@ describe('template categories', () => {
 
   it('matches all 225 archived IDs and exposes every category', () => {
     const archivedIds = Object.values(sourceCategories).flatMap(category => category.map(([id]) => id));
-    const catalogIds = TEMPLATES.map(template => template.id);
+    const catalogIds = TEMPLATES.filter(t => t.cat !== 'surface').map(template => template.id);
 
     expect(archivedIds).toHaveLength(225);
     expect(new Set(archivedIds).size).toBe(225);
     expect(catalogIds).toHaveLength(225);
     expect(new Set(catalogIds).size).toBe(225);
     expect(catalogIds.sort()).toEqual([...archivedIds].sort());
-    expect(CATEGORIES).toHaveLength(15);
+    expect(CATEGORIES).toHaveLength(16);
     expect(new Set(TEMPLATES.map(template => template.cat))).toEqual(new Set(CATEGORIES.map(category => category.id)));
 
     for (const template of TEMPLATES) {
@@ -646,7 +647,11 @@ describe('template categories', () => {
       { id: 'unfold', label: 'Fold & Unfold' },
       { id: 'twist', label: 'Twist & Spin' },
       { id: 'deck', label: 'Decks & Posters' },
+      { id: 'surface', label: 'Surface Studio' },
     ]);
+
+    const surfaceTemplates = TEMPLATES.filter(t => t.cat === 'surface');
+    expect(surfaceTemplates).toHaveLength(201);
 
     const categoryIds = new Set(CATEGORIES.map(category => category.id));
 

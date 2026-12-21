@@ -8,6 +8,7 @@ import type { ProjectState, ShotState } from '../state/types';
 import { shotAsProjectState } from '../state/shots';
 import type { Template } from '../templates/types';
 import { useProject } from '../state/store';
+import { renderSurfaceFrame } from '../templates/surface/surfaceBridge';
 
 const THUMB_W = 320;
 const THUMB_H = 256;
@@ -93,7 +94,10 @@ export function renderShotThumb(
     const desc = buildFrame(shotState, localTime, w, h, { thumb: true });
     desc.W = w;
     desc.H = h;
-    renderer.snapshot(desc, stripCtx);
+    const layer = byId(shot.templateId).kind === 'surface'
+      ? renderSurfaceFrame(shotState, localTime, w, h)
+      : null;
+    renderer.snapshot(desc, stripCtx, layer);
     return stripCanvas.toDataURL('image/jpeg', 0.75);
   } catch {
     return null;
@@ -200,7 +204,8 @@ class ThumbnailQueue {
 
     try {
       const desc = buildFrame(s, T, THUMB_W, THUMB_H, { thumb: true, rate: 1 });
-      r.snapshot(desc, card.ctx);
+      const layer = t.kind === 'surface' ? renderSurfaceFrame(s, T, THUMB_W, THUMB_H) : null;
+      r.snapshot(desc, card.ctx, layer);
       if (!card.rendered) {
         card.rendered = true;
         card.onLoaded?.();

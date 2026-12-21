@@ -16,7 +16,8 @@ export type CategoryId =
   | 'cinematic'
   | 'unfold'
   | 'twist'
-  | 'deck';
+  | 'deck'
+  | 'surface';
 
 export interface CategoryInfo {
   id: CategoryId;
@@ -131,8 +132,11 @@ export interface Template {
   /** The camera for this template. */
   camera?: (params: P, env: Env) => { eye: Vec3; target: Vec3 };
 
-  /** Special template kind (e.g., 'flare') */
+  /** Special template kind (e.g., 'flare', 'surface') */
   kind?: string;
+
+  /** Surface Studio metadata when `kind === 'surface'`. */
+  surface?: { familyId: string; file?: string };
 
   /** ★ The animation: where is card `i` at loop phase `env.p`? */
   layout: (i: number, params: P, env: Env) => CardPose;

@@ -1,5 +1,5 @@
 import {
-  VS_FULL, FS_BG, VS_CARD, FS_CARD, FS_SHADOW, FS_FLARE, FS_POST, VS_SIDE, FS_SIDE, FS_TRANSITION
+  VS_FULL, FS_BG, VS_CARD, FS_CARD, FS_SHADOW, FS_FLARE, FS_POST, VS_SIDE, FS_SIDE, FS_TRANSITION, FS_LAYER
 } from './shaders';
 import { mat4, lookAt, hexToRgb } from '../engine/math';
 import { faceSize, paintFace, faceLayers } from './faces';
@@ -48,6 +48,7 @@ export class Renderer {
   label: WebGLTexture;
   labelOn: boolean;
   white: WebGLTexture;
+  layerTex: WebGLTexture;
   onInvalidate?: () => void;
   private bgImg: { url: string; tex: WebGLTexture; w: number; h: number; ready: boolean } | null = null;
 
@@ -79,6 +80,7 @@ export class Renderer {
       post: this.program(VS_FULL, FS_POST),
       side: this.program(VS_SIDE, FS_SIDE),
       transition: this.program(VS_FULL, FS_TRANSITION),
+      layer: this.program(VS_FULL, FS_LAYER),
     };
 
     // Fullscreen triangle
@@ -88,7 +90,7 @@ export class Renderer {
     this.buffers.push(fb);
     gl.bindBuffer(gl.ARRAY_BUFFER, fb);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-    for (const p of [this.progs.bg, this.progs.flare, this.progs.post, this.progs.transition]) {
+    for (const p of [this.progs.bg, this.progs.flare, this.progs.post, this.progs.transition, this.progs.layer]) {
       const l = gl.getAttribLocation(p.p, 'aPos');
       if (l >= 0) {
         gl.enableVertexAttribArray(l);
@@ -148,6 +150,7 @@ export class Renderer {
     // Label texture
     this.label = this.texture();
     this.labelOn = false;
+    this.layerTex = this.texture();
 
     // White 1x1 texture
     this.white = this.texture();
@@ -387,7 +390,7 @@ export class Renderer {
   }
 
   /** Main render entry point. */
-  render(desc: FrameDescriptor, out: FramebufferEntry | null = null): void {
+  render(desc: FrameDescriptor, out: FramebufferEntry | null = null, layerCanvas: HTMLCanvasElement | null = null): void {
     const gl = this.gl;
     if (gl.isContextLost()) return;
     const { W, H } = desc;
@@ -448,7 +451,9 @@ export class Renderer {
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 
-    if (desc.flare && flareEntries) {
+    if (layerCanvas) {
+      this.drawLayerCanvas(layerCanvas, W, H);
+    } else if (desc.flare && flareEntries) {
       this.drawFlare(desc, flareEntries);
     } else {
       this.drawCards(desc, entries);
@@ -632,12 +637,30 @@ export class Renderer {
     return img;
   }
 
+  private drawLayerCanvas(canvas: HTMLCanvasElement, W: number, H: number): void {
+    const gl = this.gl;
+    gl.bindTexture(gl.TEXTURE_2D, this.layerTex);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, canvas);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+
+    const L = this.progs.layer;
+    gl.useProgram(L.p);
+    gl.bindVertexArray(this.full);
+    this.bindTex(0, this.layerTex);
+    this.u(L, 'uLayer', { i: 0 });
+    this.u(L, 'uRes', [W, H]);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+
   /** Composite two shot frames using a GPU transition shader. */
   renderTransition(
     fromDesc: FrameDescriptor,
     toDesc: FrameDescriptor,
     transition: ShotTransition & { progress: number },
     outTarget?: FramebufferEntry,
+    fromLayer: HTMLCanvasElement | null = null,
+    toLayer: HTMLCanvasElement | null = null,
   ): void {
     const gl = this.gl;
     const { W, H } = fromDesc;
@@ -648,11 +671,11 @@ export class Renderer {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
     gl.bindTexture(gl.TEXTURE_2D, tB.tex);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-    this.render(fromDesc, tA);
-    this.render(toDesc, tB);
+    this.render(fromDesc, tA, fromLayer);
+    this.render(toDesc, tB, toLayer);
 
     const KIND_INDEX: Record<TransitionKind, number> = {
-      cut: 0, crossfade: 1, dip: 2, slide: 3, push: 4,
+      cut: 0, morph: 1, crossfade: 1, dip: 2, slide: 3, push: 4,
       wipe: 5, zoom: 6, blur: 7, iris: 8, whip: 9,
     };
     const DIR_VEC: Record<string, [number, number]> = {
@@ -684,10 +707,10 @@ export class Renderer {
   }
 
   // Render to offscreen buffer and read back (thumbnails, image export)
-  snapshot(desc: FrameDescriptor, ctx2d?: CanvasRenderingContext2D | null): ImageData {
+  snapshot(desc: FrameDescriptor, ctx2d?: CanvasRenderingContext2D | null, layerCanvas: HTMLCanvasElement | null = null): ImageData {
     const { W, H } = desc;
     const t = this.target('snap-' + W + 'x' + H, W, H);
-    this.render(desc, t);
+    this.render(desc, t, layerCanvas);
     return this.readFramebuffer(t, W, H, ctx2d);
   }
 
@@ -697,10 +720,12 @@ export class Renderer {
     toDesc: FrameDescriptor,
     transition: ShotTransition & { progress: number },
     ctx2d?: CanvasRenderingContext2D | null,
+    fromLayer: HTMLCanvasElement | null = null,
+    toLayer: HTMLCanvasElement | null = null,
   ): ImageData {
     const { W, H } = fromDesc;
     const t = this.target('snap-' + W + 'x' + H, W, H);
-    this.renderTransition(fromDesc, toDesc, transition, t);
+    this.renderTransition(fromDesc, toDesc, transition, t, fromLayer, toLayer);
     return this.readFramebuffer(t, W, H, ctx2d);
   }
 
@@ -746,6 +771,7 @@ export class Renderer {
     });
     this.targets.clear();
     gl.deleteTexture(this.label);
+    gl.deleteTexture(this.layerTex);
     gl.deleteTexture(this.white);
     this.buffers.forEach(b => gl.deleteBuffer(b));
     this.buffers = [];
