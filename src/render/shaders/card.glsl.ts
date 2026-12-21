@@ -77,6 +77,7 @@ uniform vec2 uSize;
 uniform float uRadius, uOpacity, uBlur, uShade, uBorder, uGlare, uGlareP, uBackMix, uBright;
 uniform float uGlassW, uGlassR, uGlassD;
 uniform float uWeave, uFabricSheen;
+uniform float uMaterial, uMatTime;
 uniform vec3 uCam, uBackCol, uTint; uniform float uTintA, uCrumple;
 out vec4 o;
 ${COMMON}
@@ -140,6 +141,59 @@ void main(){
     col *= mix(1., lit, clamp(uCrumple * 1.6, 0., 1.));
   }
   col *= uBright;
+  int mat = int(uMaterial + .5);
+  if (mat == 1){
+    // Frosted / fluted glass ribs
+    float flute = sin(uv.x * 90.) * .5 + .5;
+    vec3 frostCol = lay(max(lv, 1.4), uv + vec2((flute - .5) * .014, 0.));
+    col = mix(col, frostCol, .78) + pow(1. - f, 2.2) * .16 * vec3(.88, .94, 1.) + flute * .035;
+  } else if (mat == 2){
+    // Holographic rainbow diffraction foil
+    float phase = uv.x * 1.4 + uv.y * .9 + (1. - f) * 1.8 + uMatTime * .25;
+    vec3 holo = .5 + .5 * cos(6.28318 * (phase + vec3(0., .33, .67)));
+    float band = .45 + .55 * sin((uv.x + uv.y) * 28. + uMatTime * 1.4);
+    col = mix(col, col * (.65 + .7 * holo), .55) + holo * band * (.18 + .35 * (1. - f));
+  } else if (mat == 3){
+    // Brushed anisotropic metal
+    float streak = sin(uv.y * 260. + sin(uv.x * 12.) * 2.) * .5 + .5;
+    float lum = dot(col, vec3(.299, .587, .114));
+    vec3 metal = mix(col, vec3(lum) * vec3(.94, .96, 1.), .45);
+    float specM = pow(max(dot(reflect(-V, N), normalize(vec3(-.35, .7, .6))), 0.), 14.);
+    col = metal * (.88 + .18 * streak) + specM * .38;
+  } else if (mat == 4){
+    // Acrylic clearcoat
+    float sweep = exp(-pow((uv.x * .8 + (1. - uv.y) * .6 - .75 - sin(uMatTime * .5) * .15), 2.) / .018);
+    col += sweep * .32 + pow(1. - f, 3.) * .24;
+  } else if (mat == 5){
+    // CRT phosphor RGB subpixel triads + scanlines
+    float px = fract(uv.x * 140.);
+    vec3 mask = vec3(
+      smoothstep(.0, .33, px) * (1. - smoothstep(.33, .4, px)),
+      smoothstep(.33, .55, px) * (1. - smoothstep(.66, .75, px)),
+      smoothstep(.66, .85, px)
+    );
+    float scan = .82 + .18 * sin(uv.y * 320. + uMatTime * 4.);
+    col = col * mix(vec3(1.), mask * 1.65, .42) * scan;
+  } else if (mat == 6){
+    // Matte ceramic
+    float lum = dot(col, vec3(.299, .587, .114));
+    col = mix(col, vec3(lum * .95 + .06), .18) * (.92 + .12 * f) + pow(1. - f, 1.8) * .08;
+  } else if (mat == 7){
+    // Risograph halftone print
+    vec2 cell = fract(uv * 95.) - .5;
+    float dotR = length(cell);
+    float lum = dot(col, vec3(.299, .587, .114));
+    float ht = smoothstep(.52 - lum * .45, .44 - lum * .45, dotR);
+    col = mix(col * .78, col * 1.12, ht);
+  } else if (mat == 8){
+    // Liquid mercury chrome
+    float rip = sin(uv.x * 14. + uMatTime * 1.6) * cos(uv.y * 14. - uMatTime * 1.3);
+    vec3 Nm = normalize(N + vec3(rip * .18, rip * .18, 0.));
+    float fm = clamp(dot(Nm, V), 0., 1.);
+    float lum = dot(col, vec3(.299, .587, .114));
+    vec3 merc = mix(vec3(.22, .24, .28), vec3(.95, .97, 1.), smoothstep(.15, .85, lum + (1. - fm) * .45));
+    col = mix(col, merc, .72) + pow(1. - fm, 2.5) * .32;
+  }
   float gx = (vUV.x + (1. - vUV.y) * .55) - uGlareP;
   col += uGlare * (exp(-gx * gx / .006) * .55 + exp(-gx * gx / .08) * .12);
   float rim = 1. - smoothstep(aa * .6, aa * 2.4, -d);

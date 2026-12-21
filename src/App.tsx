@@ -2,6 +2,7 @@ import { Header } from './ui/shell/Header';
 import { Rail } from './ui/shell/Rail';
 import { LeftPanel } from './ui/shell/LeftPanel';
 import { RightPanel } from './ui/shell/RightPanel';
+import { MobileDrawer } from './ui/shell/MobileDrawer';
 import { Stage } from './ui/shell/Stage';
 import { FileInputs } from './ui/shell/FileInputs';
 import { Toast } from './ui/shell/Toast';
@@ -32,6 +33,7 @@ export default function App() {
         <LeftPanel />
         <Stage />
         <RightPanel />
+        <MobileDrawer />
       </div>
 
       <FileInputs />

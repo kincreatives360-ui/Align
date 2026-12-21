@@ -1,8 +1,6 @@
-import * as THREE from 'three';
-import {
-  createComponent,
-  type ComponentDefinition,
-  type QuintComponentInstance,
+import type {
+  ComponentDefinition,
+  QuintComponentInstance,
 } from './quintComponent';
 import { DEFS, TPL_FILES, clone } from './definitions';
 import type { MediaState, ProjectState } from '../../state/types';
@@ -94,6 +92,17 @@ export function applyAlignParamsToDef(
   const out = clone(def);
   if (!out.params) out.params = {};
   for (const [k, v] of Object.entries(state.params ?? {})) {
+    if (k === 'uniLayersJson' && typeof v === 'string' && v.trim()) {
+      try {
+        const parsed = JSON.parse(v);
+        if (Array.isArray(parsed)) {
+          out.params.uniLayers = { ...(out.params.uniLayers ?? {}), value: parsed };
+        }
+      } catch {
+        /* ignore malformed override */
+      }
+      continue;
+    }
     if (out.params[k] && typeof out.params[k] === 'object') {
       out.params[k].value = v;
     } else {
@@ -116,14 +125,39 @@ export function applyAlignParamsToDef(
   if (state.style?.card?.aspect && state.style.card.aspect !== 'auto') {
     out.content = { ...(out.content ?? {}), aspect: state.style.card.aspect };
   }
+  if (
+    state.params?.corner === undefined &&
+    state.style?.card?.radius !== undefined &&
+    Math.abs(state.style.card.radius - 0.06) > 1e-4
+  ) {
+    out.params.corner = { ...(out.params.corner ?? {}), value: state.style.card.radius };
+  }
+  if (state.style?.camera) {
+    const cam = state.style.camera;
+    if (cam.orbit || cam.tilt) {
+      if (!out.pose) out.pose = { tilt: { x: 0, y: 0, z: 0 } };
+      if (!out.pose.tilt) out.pose.tilt = { x: 0, y: 0, z: 0 };
+      out.pose.tilt.x = (out.pose.tilt.x ?? 0) + (Number(cam.tilt) || 0);
+      out.pose.tilt.y = (out.pose.tilt.y ?? 0) + (Number(cam.orbit) || 0);
+    }
+    const baseScale = Number(out.params.viewScale?.value ?? 1) || 1;
+    const zoom = Number(cam.zoom) || 1;
+    const fovFactor = 30 / Math.max(8, Number(cam.fov) || 30);
+    const nextScale = baseScale * zoom * fovFactor;
+    if (Math.abs(nextScale - baseScale) > 1e-4) {
+      out.params.viewScale = { ...(out.params.viewScale ?? {}), value: nextScale };
+    }
+  }
   return out;
 }
 
-let sharedMount: HTMLDivElement | null = null;
 let sharedInstance: QuintComponentInstance | null = null;
+let thumbInstance: QuintComponentInstance | null = null;
 let solarBackCanvas: HTMLCanvasElement | null = null;
 let solarFrontCanvas: HTMLCanvasElement | null = null;
 let solarCompositeCanvas: HTMLCanvasElement | null = null;
+let styledOutputCanvas: HTMLCanvasElement | null = null;
+let thumbStyledCanvas: HTMLCanvasElement | null = null;
 const contentCanvasCache = new Map<string, HTMLCanvasElement>();
 
 function getSolarCanvases(): {
@@ -137,7 +171,7 @@ function getSolarCanvases(): {
   return { back: solarBackCanvas, front: solarFrontCanvas, comp: solarCompositeCanvas };
 }
 
-function getMediaImagePool(media: MediaState): string[] {
+export function getMediaImagePool(media: MediaState): string[] {
   const urls = (media?.images ?? [])
     .map(item => {
       const el = elementFor(item);
@@ -174,27 +208,66 @@ function compositeSolarOutput(
   return comp;
 }
 
-function getSurfaceInstance(def: ComponentDefinition, format: string): QuintComponentInstance | null {
-  if (typeof document === 'undefined') return null;
-  if (!sharedInstance) {
-    try {
-      sharedMount = document.createElement('div');
-      sharedMount.style.cssText = 'position:fixed;left:-9999px;top:-9999px;width:640px;height:480px;pointer-events:none;opacity:0;';
-      document.body.appendChild(sharedMount);
-      sharedInstance = createComponent(def, {
-        THREE,
-        format,
-        preserveDrawingBuffer: true,
+let loadedThree: typeof import('three') | null = null;
+let loadedCreateComponent: typeof import('./quintComponent').createComponent | null = null;
+let engineLoadPromise: Promise<void> | null = null;
+
+function ensureSurfaceEngine(): boolean {
+  if (loadedThree && loadedCreateComponent) return true;
+  if (!engineLoadPromise) {
+    engineLoadPromise = Promise.all([import('three'), import('./quintComponent')])
+      .then(([threeMod, quintMod]) => {
+        loadedThree = threeMod;
+        loadedCreateComponent = quintMod.createComponent;
+        notifyLoaded();
+      })
+      .catch(err => {
+        console.warn('Align: Surface Three.js chunk failed to load:', err);
+        engineLoadPromise = null;
       });
-      sharedInstance.mount(sharedMount);
-      sharedInstance.setPaused(true);
-      sharedInstance.setExportDriving(true);
-      sharedInstance.setBackground(null);
-    } catch (err) {
-      console.warn('Align: Surface Three.js renderer failed to start:', err);
-      sharedInstance = null;
-      return null;
+  }
+  return false;
+}
+
+function createSurfaceInst(
+  def: ComponentDefinition,
+  format: string,
+): { mount: HTMLDivElement; inst: QuintComponentInstance } | null {
+  try {
+    const mount = document.createElement('div');
+    mount.style.cssText = 'position:fixed;left:-9999px;top:-9999px;width:640px;height:480px;pointer-events:none;opacity:0;';
+    document.body.appendChild(mount);
+    const inst = loadedCreateComponent!(def, {
+      THREE: loadedThree!,
+      format,
+      preserveDrawingBuffer: true,
+    });
+    inst.mount(mount);
+    inst.setPaused(true);
+    inst.setExportDriving(true);
+    inst.setBackground(null);
+    return { mount, inst };
+  } catch (err) {
+    console.warn('Align: Surface Three.js renderer failed to start:', err);
+    return null;
+  }
+}
+
+function getSurfaceInstance(def: ComponentDefinition, format: string, isThumb = false): QuintComponentInstance | null {
+  if (typeof document === 'undefined') return null;
+  if (!ensureSurfaceEngine() || !loadedThree || !loadedCreateComponent) return null;
+  if (isThumb) {
+    if (!thumbInstance) {
+      const created = createSurfaceInst(def, format);
+      if (!created) return null;
+      thumbInstance = created.inst;
     }
+    return thumbInstance;
+  }
+  if (!sharedInstance) {
+    const created = createSurfaceInst(def, format);
+    if (!created) return null;
+    sharedInstance = created.inst;
   }
   return sharedInstance;
 }
@@ -248,6 +321,96 @@ function makeAlignContentFn(
   };
 }
 
+function applySurfaceStylePost(
+  source: HTMLCanvasElement,
+  state: ProjectState,
+  W: number,
+  H: number,
+): HTMLCanvasElement {
+  const card = state.style.card;
+  const shadow = state.style.shadow;
+  const shade = state.style.shade;
+  const needOpacity = card.opacity < 0.999;
+  const needBright = Math.abs(card.brightness - 1) > 0.005;
+  const needTint = card.tintA > 0.005;
+  const needShadow = shadow.on && shadow.alpha > 0.005;
+  const needShade = shade.on && Math.abs(shade.amount) > 0.005;
+  if (!needOpacity && !needBright && !needTint && !needShadow && !needShade) {
+    return source;
+  }
+
+  const w = Math.max(1, Math.round(W));
+  const h = Math.max(1, Math.round(H));
+  if (!styledOutputCanvas) styledOutputCanvas = document.createElement('canvas');
+  if (styledOutputCanvas.width !== w || styledOutputCanvas.height !== h) {
+    styledOutputCanvas.width = w;
+    styledOutputCanvas.height = h;
+  }
+  const ctx = styledOutputCanvas.getContext('2d');
+  if (!ctx) return source;
+
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+
+  ctx.save();
+  if (needShadow) {
+    ctx.shadowColor = shadow.color || '#000000';
+    ctx.shadowBlur = Math.max(1, shadow.soft * h * 0.25);
+    ctx.shadowOffsetX = 0;
+    ctx.shadowOffsetY = shadow.offset * h * 0.25;
+  }
+  ctx.globalAlpha = Math.max(0, Math.min(1, card.opacity));
+  if (needBright) {
+    ctx.filter = `brightness(${Math.max(0, card.brightness).toFixed(3)})`;
+  }
+  ctx.drawImage(source, 0, 0, w, h);
+  ctx.restore();
+
+  if (needTint) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'source-atop';
+    ctx.globalAlpha = Math.max(0, Math.min(1, card.tintA));
+    ctx.fillStyle = card.tint || '#ffffff';
+    ctx.fillRect(0, 0, w, h);
+    ctx.restore();
+  }
+
+  if (needShade) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'source-atop';
+    const amt = Math.max(-1, Math.min(1, shade.amount * 0.45));
+    const g = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.18, w / 2, h / 2, Math.max(w, h) * 0.65);
+    g.addColorStop(0, 'rgba(0,0,0,0)');
+    g.addColorStop(1, amt >= 0 ? `rgba(0,0,0,${amt.toFixed(3)})` : `rgba(255,255,255,${(-amt).toFixed(3)})`);
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+    ctx.restore();
+  }
+
+  return styledOutputCanvas;
+}
+
+/**
+ * Hit-test the active Surface instance at normalized coordinates `(nx, ny)` in `[0, 1]`.
+ * Used by `StageCanvas` for on-canvas selection of Solar orbiting elements.
+ */
+export function hitTestSurfaceSolarLayer(nx: number, ny: number): string | null {
+  if (!sharedInstance || typeof sharedInstance.uniLayers !== 'function') return null;
+  const layers = sharedInstance.uniLayers();
+  let bestId: string | null = null;
+  let bestDist = 0.085;
+  for (let i = layers.length - 1; i >= 0; i--) {
+    const l = layers[i];
+    if (l.op <= 0.05) continue;
+    const d = Math.hypot(l.x - nx, l.y - ny);
+    if (d < bestDist) {
+      bestDist = d;
+      bestId = l.id;
+    }
+  }
+  return bestId;
+}
+
 /**
  * Render a Surface Studio template frame at `localTime` and pixel size `W x H`
  * using Surface's exact `quintComponent` Three.js engine.
@@ -257,6 +420,7 @@ export function renderSurfaceFrame(
   localTime: number,
   W: number,
   H: number,
+  opts?: { thumb?: boolean },
 ): HTMLCanvasElement | null {
   const tpl = byId(state.templateId);
   if (!tpl.surface) return null;
@@ -270,7 +434,8 @@ export function renderSurfaceFrame(
   if (!rawDef) return null;
 
   const def = applyAlignParamsToDef(rawDef, state);
-  const inst = getSurfaceInstance(def, state.frame.aspect);
+  const isThumb = Boolean(opts?.thumb);
+  const inst = getSurfaceInstance(def, state.frame.aspect, isThumb);
   if (!inst) return null;
 
   inst.setFormat(state.frame.aspect);
@@ -291,10 +456,24 @@ export function renderSurfaceFrame(
   );
   inst.setContent(makeAlignContentFn(state.media));
   inst.renderAt(localTime);
-  if (def.layout?.type === 'universe') {
-    return compositeSolarOutput(inst, def, W, H, imagePool);
+  const baseOut =
+    def.layout?.type === 'universe'
+      ? compositeSolarOutput(inst, def, W, H, imagePool)
+      : inst.canvas;
+  if (isThumb) {
+    if (!thumbStyledCanvas) thumbStyledCanvas = document.createElement('canvas');
+    if (thumbStyledCanvas.width !== W || thumbStyledCanvas.height !== H) {
+      thumbStyledCanvas.width = W;
+      thumbStyledCanvas.height = H;
+    }
+    const ctx = thumbStyledCanvas.getContext('2d');
+    if (ctx) {
+      ctx.clearRect(0, 0, W, H);
+      ctx.drawImage(baseOut, 0, 0, W, H);
+    }
+    return thumbStyledCanvas;
   }
-  return inst.canvas;
+  return applySurfaceStylePost(baseOut, state, W, H);
 }
 
 /**
@@ -341,8 +520,10 @@ export function renderSurfaceMorph(
   }
   inst.setContent(makeAlignContentFn(activeMedia));
   inst.renderMorph(defA, defB, fromTime, toTime, progress, { stagger });
-  if (activeDef.layout?.type === 'universe') {
-    return compositeSolarOutput(inst, activeDef, W, H, imagePool);
-  }
-  return inst.canvas;
+  const activeState = progress >= 0.5 ? toState : fromState;
+  const baseOut =
+    activeDef.layout?.type === 'universe'
+      ? compositeSolarOutput(inst, activeDef, W, H, imagePool)
+      : inst.canvas;
+  return applySurfaceStylePost(baseOut, activeState, W, H);
 }

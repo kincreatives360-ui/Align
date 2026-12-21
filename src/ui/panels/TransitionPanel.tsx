@@ -11,6 +11,7 @@ import { Row } from '../controls/Row';
 import { Slider } from '../controls/Slider';
 import { Select } from '../controls/Select';
 import { ColorInput } from '../controls/ColorInput';
+import { BezierCurveEditor, type CubicCurve } from '../controls/BezierCurveEditor';
 
 const KINDS: Array<{ id: TransitionKind; label: string }> = [
   { id: 'cut', label: 'Cut' },
@@ -175,8 +176,7 @@ export function TransitionPanel() {
         <>
           <button
             type="button"
-            className="ib"
-            style={{ width: '100%' }}
+            className="ib panel-full"
             title="Play through this transition"
             onClick={previewTransition}
           >
@@ -218,6 +218,16 @@ export function TransitionPanel() {
                 seekToJoinMidpoint();
               }}
               onCommit={() => {}}
+            />
+
+            <BezierCurveEditor
+              label="Curve"
+              value={(tr.curve as CubicCurve | undefined) ?? [0.42, 0, 0.58, 1]}
+              onChange={curve => {
+                useProject.getState().updateTransition(shot.id, { curve }, false);
+                seekToJoinMidpoint();
+              }}
+              onCommit={curve => useProject.getState().updateTransition(shot.id, { curve }, true)}
             />
 
             {tr.kind === 'morph' && (
@@ -322,7 +332,7 @@ export function TransitionPanel() {
       )}
 
       {shots.length > 1 && (
-        <button type="button" className="ib" style={{ width: '100%' }} onClick={applyAll}>
+        <button type="button" className="ib panel-full" onClick={applyAll}>
           Apply to all joins
         </button>
       )}

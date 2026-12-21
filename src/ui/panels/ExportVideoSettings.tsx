@@ -1,6 +1,7 @@
 import { useProject } from '../../state/store';
 import { Section } from '../controls/Section';
 import { Row } from '../controls/Row';
+import { Switch } from '../controls/Toggle';
 import { Slider } from '../controls/Slider';
 import { SOCIAL_PRESETS, type SocialPresetKey } from '../../state/config';
 import { clipInfo } from '../../engine/timing';
@@ -174,14 +175,19 @@ export function ExportVideoSettings() {
         )}
       />
       <Row label="Seamless loop">
-        <div style={{ flex: 1 }} />
-        <button
-          type="button"
-          role="switch"
-          aria-checked={seamless}
-          aria-label="Seamless loop"
-          className={`tg${seamless ? ' on' : ''}`}
-          onClick={() => set('export.seamless', !seamless)}
+        <div className="spacer" />
+        <Switch
+          checked={seamless}
+          label="Seamless loop"
+          onChange={next => set('export.seamless', next)}
+        />
+      </Row>
+      <Row label="Motion blur">
+        <div className="spacer" />
+        <Switch
+          checked={Boolean(state.export.motionBlur)}
+          label="4x sub-frame motion blur on export"
+          onChange={next => set('export.motionBlur', next)}
         />
       </Row>
       <p className="hint">{loopNote}</p>

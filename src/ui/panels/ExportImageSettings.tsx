@@ -1,6 +1,7 @@
 import { useProject } from '../../state/store';
 import { Section } from '../controls/Section';
 import { Row } from '../controls/Row';
+import { Switch } from '../controls/Toggle';
 import { CopyIcon } from '../icons/CopyIcon';
 import { toast } from '../../state/toastStore';
 import { ExportRunButton } from './ExportRunButton';
@@ -67,15 +68,12 @@ export function ExportImageSettings() {
       <p className="hint">{width}×{height} px</p>
 
       <Row label="Transparency">
-        <div style={{ flex: 1 }} />
-        <button
-          type="button"
-          role="switch"
-          aria-checked={transparent}
-          aria-label="Transparent background"
-          className={`tg${transparent ? ' on' : ''}`}
+        <div className="spacer" />
+        <Switch
+          checked={transparent}
+          label="Transparent background"
           disabled={img === 'jpeg'}
-          onClick={() => set('export.transparent', !transparent)}
+          onChange={next => set('export.transparent', next)}
         />
       </Row>
       <p className="hint">JPEG cannot store transparency, so it is disabled there.</p>
@@ -84,8 +82,7 @@ export function ExportImageSettings() {
 
       <button
         type="button"
-        className="ib"
-        style={{ width: '100%', marginTop: 8, justifyContent: 'center' }}
+        className="ib panel-full-center mt-md"
         onClick={async () => {
           try {
             const canvas = document.getElementById('canvas') as HTMLCanvasElement;

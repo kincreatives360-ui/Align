@@ -137,15 +137,20 @@ export function TrimTrack({ shot }: Props) {
       </div>
 
       <div className="tl-ruler">
-        {ticks.map((s, idx) => (
-          <div
-            key={s}
-            className={`tl-tick${idx === ticks.length - 1 && s === baseDur ? ' end' : ''}`}
-            style={{ left: `${(s / baseDur) * 100}%` }}
-          >
-            {s}s
-          </div>
-        ))}
+        {ticks
+          .filter((s, idx) => {
+            if (idx === ticks.length - 2 && (baseDur - s) / baseDur < 0.1) return false;
+            return true;
+          })
+          .map((s, idx, arr) => (
+            <div
+              key={s}
+              className={`tl-tick${s === 0 ? ' start' : ''}${idx === arr.length - 1 && s / baseDur > 0.9 ? ' end' : ''}`}
+              style={{ left: `${(s / baseDur) * 100}%` }}
+            >
+              {s}s
+            </div>
+          ))}
       </div>
 
       <div

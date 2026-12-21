@@ -11,7 +11,7 @@ uniform float uEW, uER, uED, uES, uEF, uEH, uEB, uEX; uniform int uECurve; unifo
 uniform float uLensOn; uniform int uLensMode;
 uniform vec2 uLensC, uLensS; uniform float uLensR, uLensRef, uLensFrost, uLensDisp, uLensBevel, uLensHi, uLensMag, uLensShadow, uLensTintA;
 uniform vec3 uLensTint;
-uniform float uGrain, uVig, uBloom, uChroma, uContrast, uSat, uEdgeBlur, uExposure;
+uniform float uGrain, uGrainSize, uGrainAnim, uVig, uVigSoft, uVigRad, uBloom, uBloomThresh, uBloomSpread, uChroma, uChromaAng, uContrast, uContrastPivot, uSat, uVibrance, uEdgeBlur, uExposure, uGamma;
 out vec4 o;
 ${COMMON}
 float prof(float t, float along){
@@ -95,7 +95,10 @@ void main(){
       }
     }
   }
-  vec2 ca = (uv - .5) * uChroma * .012;
+  float caRad = uChromaAng * 0.01745329;
+  vec2 caDir = uv - .5;
+  vec2 caRot = vec2(caDir.x * cos(caRad) - caDir.y * sin(caRad), caDir.x * sin(caRad) + caDir.y * cos(caRad));
+  vec2 ca = caRot * uChroma * .012;
   if (uEdgeBlur > 0.){ vec2 c = abs(uv - .5) * 2.; lod += uEdgeBlur * 6. * smoothstep(.45, 1., max(c.x, c.y)); }
   vec3 col; float alpha;
   // dispersion: each tap is one wavelength d, shifted along D (stretch, bulge, lens, chroma) and along the smear,
@@ -123,16 +126,28 @@ void main(){
   col = mix(col, uEdgeTint, clamp(haze, 0., .85));
   col = mix(col, uLensTint, lensTint * lensMix) * lensShade + lensAdd * lensMix + (uLensMode == 1 ? lensAdd : vec3(0.));
   if (uBloom > 0.){
-    vec3 b1 = textureLod(uScene, uv, 3.).rgb, b2 = textureLod(uScene, uv, 5.).rgb;
-    col += (max(b1 - .55, 0.) * .7 + max(b2 - .45, 0.) * .9) * uBloom;
+    float s1 = max(1., uBloomSpread * 0.7);
+    float s2 = max(1., uBloomSpread * 1.25);
+    vec3 b1 = textureLod(uScene, uv, s1).rgb, b2 = textureLod(uScene, uv, s2).rgb;
+    col += (max(b1 - (uBloomThresh + .05), 0.) * .7 + max(b2 - max(0., uBloomThresh - .05), 0.) * .9) * uBloom;
   }
   col *= uExposure;
-  col = (col - .5) * uContrast + .5;
+  if (abs(uGamma - 1.) > 0.001) {
+    col = pow(max(col, vec3(0.)), vec3(1. / max(0.2, uGamma)));
+  }
+  col = (col - uContrastPivot) * uContrast + uContrastPivot;
   float l = dot(col, vec3(.299, .587, .114));
   col = mix(vec3(l), col, uSat);
+  if (abs(uVibrance) > 0.001) {
+    float mx = max(col.r, max(col.g, col.b)), mn = min(col.r, min(col.g, col.b));
+    float vibAmt = (1. - (mx - mn)) * uVibrance;
+    col = mix(vec3(l), col, 1. + vibAmt);
+  }
   vec2 vp = (uv - .5) * vec2(asp, 1.);
-  col *= 1. - uVig * smoothstep(.3, 1.05, length(vp) / max(asp, 1.) * 1.35);
-  col += (hash12(gl_FragCoord.xy + uSeed * 17.31) - .5) * uGrain * .16;
+  float vigD = length(vp) / max(asp, 1.) * 1.35;
+  col *= 1. - uVig * smoothstep(uVigRad, uVigRad + max(0.05, uVigSoft), vigD);
+  vec2 gCoord = floor(gl_FragCoord.xy / max(0.5, uGrainSize));
+  col += (hash12(gCoord + (uGrainAnim > .5 ? uSeed * 17.31 : 0.)) - .5) * uGrain * .16;
   if (uLabelOn > .5){ vec4 Lb = texture(uLabel, vec2(uv.x, 1. - uv.y)); col = col * (1. - Lb.a) + Lb.rgb; alpha = max(alpha, Lb.a); }
   o = uAlphaOut > .5 ? vec4(col, alpha) : vec4(col, 1.);
 }

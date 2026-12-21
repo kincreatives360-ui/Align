@@ -16,7 +16,7 @@ export function ConfirmModal() {
     <>
       <h3>{payload.title}</h3>
       {payload.body && <p className="mp">{payload.body}</p>}
-      <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+      <div className="modal-actions">
         <button className="ib" onClick={close}>
           Cancel
         </button>

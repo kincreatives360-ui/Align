@@ -70,6 +70,8 @@ export interface MediaState {
   seed: number;
   /** Index in this array = card number. */
   images: MediaItem[];
+  /** Optional explicit card-slot -> MediaItem.id overrides. */
+  pins?: Record<number, string>;
 }
 
 export interface MediaItem {
@@ -119,6 +121,8 @@ export interface ExportSettings {
   gifColors: number;
   // image sequence
   seqFps: number;
+  /** Enable 4x sub-frame temporal motion blur on video/GIF/sequence export. */
+  motionBlur?: boolean;
 }
 
 /* ------------------------------------------------------------------ */
@@ -146,6 +150,16 @@ export type BgMode =
   | 'plasma'
   | 'image';
 export type CardAspect = 'auto' | '1:1' | '4:5' | '3:4' | '2:3' | '9:16' | '16:9' | '8:5';
+export type CardMaterial =
+  | 'none'
+  | 'frosted'
+  | 'holographic'
+  | 'metal'
+  | 'acrylic'
+  | 'crt'
+  | 'ceramic'
+  | 'risograph'
+  | 'mercury';
 export type TitleAnim = 'fade' | 'rise' | 'pop' | 'type' | 'slide'
   | 'cursor-scramble' | 'proofread' | 'telegram' | 'loupe' | 'overtype' | 'autocomplete'
   | 'multi-cursor' | 'swipe' | 't9' | 'find-all' | 'collaborators' | 'live-captions'
@@ -157,6 +171,7 @@ export interface StyleTree {
     radius: number;
     border: number;
     aspect: CardAspect;
+    material?: CardMaterial;
     back: 'mirror' | 'solid';
     backColor: string;
     brightness: number;
@@ -222,13 +237,30 @@ export interface StyleTree {
     image?: string;
   };
   fx: {
+    grainOn?: boolean;
     grain: number;
+    grainSize?: number;
+    grainAnimated?: boolean;
+    vignetteOn?: boolean;
     vignette: number;
+    vignetteSoftness?: number;
+    vignetteRadius?: number;
+    bloomOn?: boolean;
     bloom: number;
+    bloomThreshold?: number;
+    bloomSpread?: number;
+    chromaOn?: boolean;
     chroma: number;
+    chromaAngle?: number;
+    contrastOn?: boolean;
     contrast: number;
+    contrastPivot?: number;
+    saturationOn?: boolean;
     saturation: number;
+    vibrance?: number;
+    exposureOn?: boolean;
     exposure: number;
+    gamma?: number;
   };
   camera: { fov: number; zoom: number; orbit: number; tilt: number; drift: number };
   title: {
@@ -253,6 +285,35 @@ export interface StyleTree {
   };
   logo: { on: boolean; id: string; pos: LogoPos; size: number; opacity: number };
   anim: { on: boolean; kind: TitleAnim; speed: number; at: number; dur: number };
+  /** Multi-layer layout overlay stack (text, glass pills, shapes, logos). */
+  overlays?: OverlayLayer[];
+}
+
+export type OverlayKind = 'text' | 'pill' | 'shape' | 'logo';
+export type OverlayDepth = 'front' | 'center' | 'back';
+export type OverlayAnchor = 'tl' | 'tc' | 'tr' | 'ml' | 'mc' | 'mr' | 'bl' | 'bc' | 'br';
+export type OverlayShape = 'rect' | 'circle' | 'ring' | 'line';
+export type OverlayAnim = 'none' | 'rise' | 'fade' | 'pop' | 'slide' | 'float';
+
+export interface OverlayLayer {
+  id: string;
+  kind: OverlayKind;
+  on: boolean;
+  label: string;
+  text: string;
+  color: string;
+  bgColor: string;
+  shape?: OverlayShape;
+  logoId?: string;
+  depth: OverlayDepth;
+  anchor: OverlayAnchor;
+  /** Normalized offset (-0.5..0.5) relative to anchor. */
+  x: number;
+  y: number;
+  /** Scale multiplier (0.25..3). */
+  scale: number;
+  opacity: number;
+  anim: OverlayAnim;
 }
 
 /* ------------------------------------------------------------------ */
@@ -288,11 +349,32 @@ export type MorphSequence =
   | 'center-out'
   | 'edges-in';
 
+export interface Keyframe {
+  /** Normalized time in [0, 1] across the shot's duration. */
+  time: number;
+  value: number;
+}
+
+export interface AudioTrackState {
+  /** IndexedDB media record id storing the audio blob. */
+  id: string;
+  name: string;
+  duration: number;
+  /** Normalized RMS amplitude peaks (0..1) for waveform rendering & beat pulse. */
+  peaks: number[];
+  volume: number;
+  offset: number;
+  beatBpm: number;
+  beatReact: number;
+}
+
 export interface ShotTransition {
   kind: TransitionKind;
   /** Overlap duration in seconds (0 when kind === 'cut'). */
   duration: number;
   easing: string;
+  /** Optional custom cubic-bezier [x1, y1, x2, y2]. */
+  curve?: [number, number, number, number];
   direction?: TransitionDirection;
   softness?: number;
   color?: string;
@@ -315,6 +397,10 @@ export interface ShotState {
   timing: ShotTiming;
   /** Transition entering this shot (shot[0].transitionIn is the loop seam). */
   transitionIn: ShotTransition;
+  /** Per-parameter keyframes keyed by dotted `style.*` path. */
+  keyframes?: Record<string, Keyframe[]>;
+  /** Optional custom cubic-bezier [x1, y1, x2, y2] for keyframe interpolation. */
+  easingCurve?: [number, number, number, number];
 }
 
 export interface ProjectState {
@@ -324,6 +410,8 @@ export interface ProjectState {
   shots: ShotState[];
   /** Currently selected shot id (mirrored to root fields below). */
   activeShotId: string;
+  /** Optional timeline audio track with beat-sync settings. */
+  audio?: AudioTrackState | null;
   templateId: string;
   /** Values for the active template's parameters, keyed by param key. */
   params: Record<string, ParamValue>;
@@ -422,6 +510,8 @@ export interface CardDesc {
   zBias: number;        // depth bias
   thick: number;        // card thickness
   edgeCol: number[];    // edge color
+  material?: number;    // 0=none, 1..8=surface material
+  matTime?: number;     // animation time for material shader
 }
 
 export interface ShadowDesc {

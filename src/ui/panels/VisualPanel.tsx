@@ -1,18 +1,41 @@
+import { useState } from 'react';
 import { useProject } from '../../state/store';
 import { getPath, setPath } from '../../state/path';
-import { sectionModified } from '../../state/controls';
-import { STYLE_SECTIONS } from './sections';
+import { sectionModified, type ControlSection } from '../../state/controls';
+import { BASE_SECTIONS, STYLES_SECTIONS } from './sections';
 import { PRESET_KEYS, STYLE_PRESETS, presetBg } from '../presets';
+import { loadCustomLooks, saveCustomLook, deleteCustomLook, type CustomLook } from '../../state/customLooks';
 import { Section } from '../controls/Section';
 import { ControlRenderer } from '../controls/ControlRenderer';
 import { BackgroundSectionControls } from './BackgroundSectionControls';
 
+const CAMERA_PRESETS = [
+  { id: 'iso', label: 'Isometric', fov: 28, zoom: 1, orbit: 35, tilt: -22 },
+  { id: 'hero', label: 'Low Hero', fov: 36, zoom: 1.15, orbit: -18, tilt: 14 },
+  { id: 'flat', label: 'Flatlay', fov: 24, zoom: 1, orbit: 0, tilt: -68 },
+  { id: 'close', label: 'Close-Up', fov: 32, zoom: 1.55, orbit: 12, tilt: -6 },
+] as const;
+
 /**
- * The look inspector. Every section comes from `sections/`, so this
- * component never needs to change when an effect is added or renamed.
+ * The look inspector. Base sections (Background, Cards, Camera) sit at top level,
+ * while Shadow, Shade, Blur, Glass, Card glass, Liquid lens, and every individual
+ * effect live inside the collapsible `Styles` section.
  */
 export function VisualPanel() {
   const state = useProject(s => s.state);
+  const [customLooks, setCustomLooks] = useState<CustomLook[]>(() => loadCustomLooks());
+  const [lookName, setLookName] = useState('');
+
+  const applyCustomLook = (look: CustomLook) => {
+    useProject.getState().mutate(s => ({
+      ...s,
+      style: {
+        ...s.style,
+        ...structuredClone(look.style),
+      },
+    }));
+    useProject.getState().commit();
+  };
 
   const applyPreset = (key: string) => {
     const preset = STYLE_PRESETS[key];
@@ -20,17 +43,99 @@ export function VisualPanel() {
     useProject.getState().mutate(s => {
       let next = s;
       for (const [group, values] of Object.entries(preset.s)) {
-        for (const [key, value] of Object.entries(values)) {
-          if ((group === 'title' && key === 'text')
-            || (group === 'labels' && ['tl', 'tr', 'bl', 'br'].includes(key))
-            || (group === 'logo' && key === 'id')) continue;
-          next = setPath(next, `style.${group}.${key}`, value);
+        for (const [k, value] of Object.entries(values)) {
+          if ((group === 'title' && k === 'text')
+            || (group === 'labels' && ['tl', 'tr', 'bl', 'br'].includes(k))
+            || (group === 'logo' && k === 'id')) continue;
+          next = setPath(next, `style.${group}.${k}`, value);
         }
       }
+      const fx = next.style.fx;
+      next = setPath(next, 'style.fx.grainOn', fx.grain > 0);
+      next = setPath(next, 'style.fx.vignetteOn', fx.vignette !== 0);
+      next = setPath(next, 'style.fx.bloomOn', fx.bloom > 0);
+      next = setPath(next, 'style.fx.chromaOn', fx.chroma !== 0);
+      next = setPath(next, 'style.fx.contrastOn', fx.contrast !== 1);
+      next = setPath(next, 'style.fx.saturationOn', fx.saturation !== 1 || (fx.vibrance ?? 0) !== 0);
+      next = setPath(next, 'style.fx.exposureOn', fx.exposure !== 1 || (fx.gamma ?? 1) !== 1);
       return next;
     });
     useProject.getState().commit();
   };
+
+  const resetSection = (section: ControlSection) => {
+    useProject.getState().mutate(s => {
+      let next = s;
+      for (const control of section.controls) {
+        if (control.type === 'header') continue;
+        next = setPath(next, control.path, control.def);
+      }
+      if (section.togglePath) next = setPath(next, section.togglePath, false);
+      return next;
+    });
+    useProject.getState().commit();
+  };
+
+  const renderSection = (section: ControlSection) => {
+    const togglePath = section.togglePath;
+    const toggleOn = togglePath ? Boolean(getPath(state, togglePath)) : undefined;
+
+    return (
+      <Section
+        key={section.id}
+        id={section.id}
+        title={section.title}
+        subtitle={section.subtitle}
+        flat
+        toggleOn={toggleOn}
+        onToggle={
+          togglePath
+            ? next => {
+                useProject.getState().set(togglePath, next);
+                useProject.getState().commit();
+              }
+            : undefined
+        }
+        onReset={() => resetSection(section)}
+        modified={sectionModified(section, state)}
+      >
+        {section.id === 'v-bg' ? (
+          <BackgroundSectionControls />
+        ) : (
+          <>
+            {section.id === 'v-cam' && (
+              <div className="cam-presets" role="group" aria-label="Camera presets">
+                {CAMERA_PRESETS.map(p => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    className="cam-preset-btn"
+                    onClick={() => {
+                      useProject.getState().mutate(s => ({
+                        ...s,
+                        style: {
+                          ...s.style,
+                          camera: { ...s.style.camera, fov: p.fov, zoom: p.zoom, orbit: p.orbit, tilt: p.tilt },
+                        },
+                      }));
+                      useProject.getState().commit();
+                    }}
+                  >
+                    {p.label}
+                  </button>
+                ))}
+              </div>
+            )}
+            {section.controls.map((control, i) => (
+              <ControlRenderer key={`${section.id}-${i}`} def={control} />
+            ))}
+          </>
+        )}
+      </Section>
+    );
+  };
+
+  const stylesModified = STYLES_SECTIONS.some(s => sectionModified(s, state));
 
   return (
     <>
@@ -54,50 +159,85 @@ export function VisualPanel() {
         </div>
       </div>
 
-      {STYLE_SECTIONS.map(section => {
-        const togglePath = section.togglePath;
-        const toggleOn = togglePath ? Boolean(getPath(state, togglePath)) : undefined;
-
-        return (
-          <Section
-            key={section.id}
-            id={section.id}
-            title={section.title}
-            subtitle={section.subtitle}
-            flat
-            toggleOn={toggleOn}
-            onToggle={
-              togglePath
-                ? next => {
-                    useProject.getState().set(togglePath, next);
-                    useProject.getState().commit();
-                  }
-                : undefined
-            }
-            onReset={() => {
-              useProject.getState().mutate(s => {
-                let next = s;
-                for (const control of section.controls) {
-                  if (control.type === 'header') continue;
-                  next = setPath(next, control.path, control.def);
-                }
-                if (section.togglePath) next = setPath(next, section.togglePath, false);
-                return next;
-              });
-              useProject.getState().commit();
+      <div className="look-section">
+        <div className="grp-h">My looks</div>
+        <div className="mylook-save">
+          <input
+            className="ti"
+            type="text"
+            placeholder="Name this look…"
+            value={lookName}
+            onChange={e => setLookName(e.target.value)}
+            onKeyDown={e => {
+              if (e.key === 'Enter') {
+                setCustomLooks(saveCustomLook(lookName, state.style));
+                setLookName('');
+              }
             }}
-            modified={sectionModified(section, state)}
+          />
+          <button
+            type="button"
+            className="ib"
+            onClick={() => {
+              setCustomLooks(saveCustomLook(lookName, state.style));
+              setLookName('');
+            }}
           >
-            {section.id === 'v-bg' ? (
-              <BackgroundSectionControls />
-            ) : (
-              section.controls.map((control, i) => (
-                <ControlRenderer key={`${section.id}-${i}`} def={control} />
-              ))
-            )}
-          </Section>
-        );
-      })}
+            Save
+          </button>
+        </div>
+        {customLooks.length > 0 && (
+          <div className="mylook-list">
+            {customLooks.map(look => (
+              <div key={look.id} className="mylook-chip">
+                <button
+                  type="button"
+                  className="mylook-apply"
+                  onClick={() => applyCustomLook(look)}
+                  title={`Apply "${look.name}"`}
+                >
+                  <span className="mylook-dot" style={{ background: look.swatch }} />
+                  <span>{look.name}</span>
+                </button>
+                <button
+                  type="button"
+                  className="mylook-del"
+                  aria-label={`Delete look ${look.name}`}
+                  onClick={() => setCustomLooks(deleteCustomLook(look.id))}
+                >
+                  ×
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {BASE_SECTIONS.map(renderSection)}
+
+      <Section
+        id="v-styles"
+        title="Styles"
+        subtitle="Shadow, glass & effects"
+        flat
+        modified={stylesModified}
+        onReset={() => {
+          useProject.getState().mutate(s => {
+            let next = s;
+            for (const sec of STYLES_SECTIONS) {
+              for (const control of sec.controls) {
+                if (control.type === 'header') continue;
+                next = setPath(next, control.path, control.def);
+              }
+              if (sec.togglePath) next = setPath(next, sec.togglePath, false);
+            }
+            return next;
+          });
+          useProject.getState().commit();
+        }}
+      >
+        {STYLES_SECTIONS.map(renderSection)}
+      </Section>
     </>
   );
 }

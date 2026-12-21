@@ -26,7 +26,16 @@ export function MediaItemCard({ item, index, dragProps }: Props) {
 
   const thumb = thumbFor(item);
 
-  const props = dragProps ? { ...dragProps, 'data-index': String(index) } : {};
+  const props = dragProps
+    ? {
+        ...dragProps,
+        'data-index': String(index),
+        onDragStart: (e: React.DragEvent<HTMLDivElement>) => {
+          e.dataTransfer.setData('application/x-align-media', item.id);
+          dragProps.onDragStart(e);
+        },
+      }
+    : {};
 
   return (
     <div

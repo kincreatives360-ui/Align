@@ -35,7 +35,7 @@ export function TemplateBrowser() {
   return (
     <>
       <SearchField value={search} onChange={q => useUi.getState().setSearch(q)} />
-      <div className="chips" role="group" aria-label="Filter templates" style={{ display: 'flex', flexWrap: 'wrap', gap: 4, padding: '0 2px 6px' }}>
+      <div className="chips tpl-filters" role="group" aria-label="Filter templates">
         {FILTERS.map(f => (
           <button
             key={f.id}

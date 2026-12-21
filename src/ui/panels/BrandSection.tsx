@@ -8,13 +8,13 @@ import { TrashIcon } from '../icons/TrashIcon';
 import { UploadIcon } from '../icons/UploadIcon';
 import { CloseIcon } from '../icons/CloseIcon';
 import { Select } from '../controls/Select';
+import { Section } from '../controls/Section';
 import { ColorPickerTrigger } from '../controls/color-picker';
 import { useUi } from '../../state/uiStore';
 
 export function BrandSection() {
   const [brand, setBrand] = useState<BrandData>(loadBrand());
   const [logoUrl, setLogoUrl] = useState<string | null>(null);
-  const [open, setOpen] = useState(true);
 
   const fontInputRef = useRef<HTMLInputElement>(null);
   const logoInputRef = useRef<HTMLInputElement>(null);
@@ -55,7 +55,8 @@ export function BrandSection() {
 
   const handleAddColor = () => {
     if (brand.colors.length >= 5) return;
-    const defaultColor = style.bg.c[0] || '#3b82f6';
+    const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim();
+    const defaultColor = style.bg.c[0] || accent || '#0055ff';
     updateBrand({ ...brand, colors: [...brand.colors, defaultColor] });
   };
 
@@ -100,31 +101,14 @@ export function BrandSection() {
   const availableFonts = brandFonts(brand);
 
   return (
-    <section className={`sec flat${open ? ' open' : ''}`} id="v-brand">
-      <div className="sh" onClick={() => setOpen(!open)} style={{ cursor: 'pointer' }}>
-        <span className="st">Brand kit</span>
-        <span className="sub">Your colours, fonts and logo</span>
-        <span className="chev" style={{ transform: open ? 'rotate(90deg)' : 'none' }}>▶</span>
-      </div>
-
-      {open && (
-        <div className="sb" style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 8 }}>
+    <Section id="v-brand" title="Brand kit" subtitle="Your colours, fonts and logo" flat>
+      <div className="brand-sb">
           {/* Colors */}
-          <div className="row" style={{ alignItems: 'flex-start' }}>
-            <label style={{ paddingTop: 4 }}>Colours</label>
-            <div className="ctl" style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+          <div className="row brand-colors-row">
+            <label className="brand-colors-lbl">Colours</label>
+            <div className="ctl brand-colors-ctl">
               {brand.colors.map((c, i) => (
-                <div
-                  key={i}
-                  className="bsw"
-                  style={{
-                    position: 'relative',
-                    width: 28,
-                    height: 28,
-                    borderRadius: '50%',
-                    overflow: 'hidden',
-                  }}
-                >
+                <div key={i} className="bsw brand-swatch">
                   <ColorPickerTrigger
                     value={c}
                     swatches={useUi.getState().customPalette}
@@ -134,29 +118,9 @@ export function BrandSection() {
                   />
                   <button
                     type="button"
-                    className="bx"
+                    className="bx brand-swatch-rm"
                     title="Remove colour"
                     onClick={() => handleRemoveColor(i)}
-                    style={{
-                      position: 'absolute',
-                      top: -2,
-                      right: -2,
-                      width: 14,
-                      height: 14,
-                      borderRadius: '50%',
-                      background: 'var(--panel3)',
-                      color: 'var(--text)',
-                      border: '1px solid var(--line)',
-                      opacity: 0,
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      cursor: 'pointer',
-                      transition: 'opacity 0.15s',
-                      padding: 0,
-                    }}
-                    onMouseEnter={e => (e.currentTarget.style.opacity = '1')}
-                    onMouseLeave={e => (e.currentTarget.style.opacity = '0')}
                   >
                     <CloseIcon size={9} />
                   </button>
@@ -165,10 +129,9 @@ export function BrandSection() {
               {brand.colors.length < 5 && (
                 <button
                   type="button"
-                  className="ib ghost sm"
+                  className="ib ghost sm brand-add-btn"
                   title="Add brand colour"
                   onClick={handleAddColor}
-                  style={{ width: 28, height: 28, borderRadius: '50%', padding: 0 }}
                 >
                   <PlusIcon />
                 </button>
@@ -213,19 +176,12 @@ export function BrandSection() {
           {/* Logo */}
           <div className="row">
             <label>Logo</label>
-            <div className="ctl" style={{ gap: 8, alignItems: 'center' }}>
+            <div className="ctl brand-logo-ctl">
               {logoUrl && (
                 <img
                   src={logoUrl}
                   alt="Brand logo"
-                  style={{
-                    maxHeight: 28,
-                    maxWidth: 48,
-                    objectFit: 'contain',
-                    background: 'rgba(255,255,255,0.06)',
-                    borderRadius: 3,
-                    padding: 2,
-                  }}
+                  className="brand-logo-img"
                 />
               )}
               <input
@@ -266,8 +222,7 @@ export function BrandSection() {
           />
           <button
             type="button"
-            className="ib"
-            style={{ width: '100%', justifyContent: 'center' }}
+            className="ib panel-full-center"
             onClick={() => fontInputRef.current?.click()}
           >
             <UploadIcon /> Upload a font (TTF, OTF, WOFF)
@@ -276,14 +231,12 @@ export function BrandSection() {
           {/* Apply button */}
           <button
             type="button"
-            className="btn-primary"
-            style={{ width: '100%', justifyContent: 'center' }}
+            className="btn-primary panel-full-center"
             onClick={handleApplyToProject}
           >
             Apply to this project
           </button>
-        </div>
-      )}
-    </section>
+      </div>
+    </Section>
   );
 }

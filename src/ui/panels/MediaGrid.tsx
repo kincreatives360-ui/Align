@@ -5,6 +5,7 @@ import { useDragReorder } from '../../hooks/useDragReorder';
 /** The 3-up grid of everything that has been added. */
 export function MediaGrid() {
   const images = useProject(s => s.state.media.images);
+  const pins = useProject(s => s.state.media.pins ?? {});
   const set = useProject(s => s.set);
   const commit = useProject(s => s.commit);
 
@@ -20,7 +21,11 @@ export function MediaGrid() {
   );
 
   if (images.length === 0) {
-    return <p className="hint">No images yet. Add some to fill the cards.</p>;
+    return (
+      <p className="hint">
+        No custom media yet — templates use the built-in photos below. Drop images or videos above to replace them.
+      </p>
+    );
   }
 
   return (
@@ -36,10 +41,41 @@ export function MediaGrid() {
           />
         ))}
       </div>
+      {Object.keys(pins).length > 0 && (
+        <div className="pin-chips" aria-label="Pinned card slots">
+          {Object.entries(pins)
+            .sort(([a], [b]) => Number(a) - Number(b))
+            .map(([slotKey, mediaId]) => {
+              const slotIdx = Number(slotKey);
+              const item = images.find(m => m.id === mediaId);
+              if (!item) return null;
+              return (
+                <span key={slotKey} className="pin-chip">
+                  <span>
+                    Card #{slotIdx + 1}: {item.name}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label={`Unpin Card #${slotIdx + 1}`}
+                    onClick={() => {
+                      useProject.getState().mutate(s => {
+                        const nextPins = { ...(s.media.pins ?? {}) };
+                        delete nextPins[slotIdx];
+                        return { ...s, media: { ...s.media, pins: nextPins } };
+                      });
+                      commit();
+                    }}
+                  >
+                    ×
+                  </button>
+                </span>
+              );
+            })}
+        </div>
+      )}
       <button
         type="button"
-        className="ib ghost"
-        style={{ width: '100%', marginTop: 8 }}
+        className="ib ghost panel-full mt-md"
         onClick={() => {
           set('media.images', []);
           commit();

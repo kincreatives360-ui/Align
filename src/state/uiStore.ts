@@ -6,6 +6,16 @@ import { create } from 'zustand';
  * None of this is ever written into a project file, and none of it appears in
  * an undo snapshot.
  */
+export type CanvasSelection =
+  | { kind: 'camera' }
+  | { kind: 'card'; index: number }
+  | { kind: 'title' }
+  | { kind: 'labels' }
+  | { kind: 'logo' }
+  | { kind: 'overlay'; id: string }
+  | { kind: 'solar-layer'; id: string }
+  | null;
+
 interface UiStore {
   /** Which left-hand rail button is active. */
   rail: 'motion' | 'media' | 'text' | 'project';
@@ -31,14 +41,24 @@ interface UiStore {
   followPlayhead: boolean;
   /** User-saved custom colour swatches (persisted in localStorage). */
   customPalette: string[];
+  /** Currently selected on-canvas element (preview only, never exported). */
+  canvasSelection: CanvasSelection;
+  /** Active mobile bottom-drawer tab (<= 860px). */
+  mobileTab: 'templates' | 'controls' | 'media' | 'visual' | 'export';
+  /** Whether the mobile bottom-drawer is expanded. */
+  mobileDrawerOpen: boolean;
 
   setRail: (rail: UiStore['rail']) => void;
   setLeftTab: (tab: UiStore['leftTab']) => void;
   setRightTab: (tab: UiStore['rightTab']) => void;
+  setMobileTab: (tab: UiStore['mobileTab']) => void;
+  setMobileDrawerOpen: (open: boolean) => void;
   toggleGuides: () => void;
   setSearch: (q: string) => void;
   toggleCat: (id: string) => void;
   toggleSection: (id: string) => void;
+  openSection: (id: string) => void;
+  setCanvasSelection: (sel: CanvasSelection) => void;
   openTrim: (shotId: string) => void;
   closeTrim: () => void;
   openTransition: (shotId: string | null) => void;
@@ -80,16 +100,29 @@ export const useUi = create<UiStore>(set => ({
   timelineZoom: 1,
   followPlayhead: true,
   customPalette: loadPalette(),
+  canvasSelection: null,
+  mobileTab: 'templates',
+  mobileDrawerOpen: true,
 
   setRail: rail => set({ rail }),
   setLeftTab: leftTab => set({ leftTab }),
   setRightTab: rightTab => set({ rightTab, transitionShotId: null }),
+  setMobileTab: mobileTab => set({ mobileTab, mobileDrawerOpen: true }),
+  setMobileDrawerOpen: mobileDrawerOpen => set({ mobileDrawerOpen }),
   toggleGuides: () => set(s => ({ guides: !s.guides })),
   setSearch: search => set({ search }),
   toggleCat: id =>
     set(s => ({ openCats: { ...s.openCats, [id]: !s.openCats[id] } })),
   toggleSection: id =>
     set(s => ({ closedSections: { ...s.closedSections, [id]: !s.closedSections[id] } })),
+  openSection: id =>
+    set(s => {
+      if (!s.closedSections[id]) return s;
+      const next = { ...s.closedSections };
+      delete next[id];
+      return { closedSections: next };
+    }),
+  setCanvasSelection: canvasSelection => set({ canvasSelection }),
   openTrim: trimShotId => set({ trimShotId }),
   closeTrim: () => set({ trimShotId: null }),
   openTransition: transitionShotId => set({ transitionShotId }),

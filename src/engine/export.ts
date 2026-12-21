@@ -42,6 +42,7 @@ export interface ExportVideoOptions {
   fps: number;
   quality: string;
   duration: number;
+  motionBlurSamples?: number;
   onProgress?: (p: number) => void;
   signal?: AbortSignal;
 }
@@ -52,6 +53,7 @@ export interface ExportGifOptions {
   fps: number;
   colors: number;
   duration: number;
+  motionBlurSamples?: number;
   onProgress?: (p: number) => void;
   signal?: AbortSignal;
 }
@@ -70,6 +72,7 @@ export interface ExportSequenceOptions {
   fps: number;
   duration: number;
   transparent: boolean;
+  motionBlurSamples?: number;
   onProgress?: (p: number) => void;
   signal?: AbortSignal;
 }
@@ -104,7 +107,7 @@ function makeResult(blob: Blob, mimeType: string, filename: string): ExportResul
 
 export async function exportVideo(
   app: AppLike,
-  { format, W, H, fps, quality, duration, onProgress, signal }: ExportVideoOptions
+  { format, W, H, fps, quality, duration, motionBlurSamples = 1, onProgress, signal }: ExportVideoOptions
 ): Promise<ExportResult> {
   if (!canEncode()) throw new Error('This browser has no WebCodecs video encoder. Use Chrome, Edge or a recent Safari.');
   const bitrate = bitrateFor(W, H, fps, quality);
@@ -119,18 +122,44 @@ export async function exportVideo(
     output: (chunk, meta) => muxer.addVideoChunk(chunk, meta),
     error: e => { failure = e; }
   });
+  const samples = Math.max(1, Math.min(8, Math.round(motionBlurSamples)));
+  const accumCanvas = samples > 1 ? document.createElement('canvas') : null;
+  if (accumCanvas) {
+    accumCanvas.width = W;
+    accumCanvas.height = H;
+  }
+  const accumCtx = accumCanvas ? accumCanvas.getContext('2d') : null;
+
   try {
     enc.configure(config);
     const N = Math.max(1, Math.round(duration * fps));
     const prep = app.prepareFrame ?? (() => Promise.resolve());
+    const shutter = 0.5 / fps;
     for (let i = 0; i < N; i++) {
       if (signal?.aborted) { throw new DOMException('Export cancelled', 'AbortError'); }
       if (failure) throw failure;
-      await prep(i / fps);
-      app.drawExport(i / fps, W, H);
-      const vf = new VideoFrame(app.canvas, { timestamp: Math.round(i * 1e6 / fps), duration: Math.round(1e6 / fps) });
-      enc.encode(vf, { keyFrame: i % (fps * 2) === 0 });
-      vf.close();
+      const baseT = i / fps;
+      if (samples > 1 && accumCanvas && accumCtx) {
+        accumCtx.clearRect(0, 0, W, H);
+        for (let s = 0; s < samples; s++) {
+          const offset = ((s + 0.5) / samples - 0.5) * shutter;
+          const st = Math.max(0, baseT + offset);
+          await prep(st);
+          app.drawExport(st, W, H);
+          accumCtx.globalAlpha = 1 / (s + 1);
+          accumCtx.drawImage(app.canvas, 0, 0, W, H);
+        }
+        accumCtx.globalAlpha = 1;
+        const vf = new VideoFrame(accumCanvas, { timestamp: Math.round(i * 1e6 / fps), duration: Math.round(1e6 / fps) });
+        enc.encode(vf, { keyFrame: i % (fps * 2) === 0 });
+        vf.close();
+      } else {
+        await prep(baseT);
+        app.drawExport(baseT, W, H);
+        const vf = new VideoFrame(app.canvas, { timestamp: Math.round(i * 1e6 / fps), duration: Math.round(1e6 / fps) });
+        enc.encode(vf, { keyFrame: i % (fps * 2) === 0 });
+        vf.close();
+      }
       while (enc.encodeQueueSize > 6) await new Promise(r => setTimeout(r, 2));
       if (i % 4 === 0) { onProgress?.(i / N); await tick(); }
     }

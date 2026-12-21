@@ -43,8 +43,9 @@ export function SurpriseButton() {
       if (preset) {
         for (const [group, values] of Object.entries(preset.s)) {
           if (!values || typeof values !== 'object' || !(group in nextStyle)) continue;
-          if (group === 'title' || group === 'labels' || group === 'logo' || group === 'anim') continue;
-          Object.assign(nextStyle[group as keyof StyleTree], structuredClone(values));
+          if (group === 'title' || group === 'labels' || group === 'logo' || group === 'anim' || group === 'overlays') continue;
+          const dst = nextStyle[group as keyof StyleTree];
+          if (dst && typeof dst === 'object') Object.assign(dst, structuredClone(values));
         }
       }
 

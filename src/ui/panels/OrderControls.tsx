@@ -34,11 +34,10 @@ export function OrderControls() {
         </button>
       </div>
 
-      <div style={{ display: 'flex', gap: 6 }}>
+      <div className="order-row">
         <button
           type="button"
-          className="ib ghost sm"
-          style={{ flex: 1 }}
+          className="ib ghost sm order-flex"
           onClick={() => {
             useProject.getState().set('media.seed', Math.floor(Math.random() * 1e6));
             useProject.getState().commit();

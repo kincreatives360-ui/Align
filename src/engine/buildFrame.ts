@@ -47,6 +47,18 @@ function resolveParams(
 }
 
 /** Build a frame descriptor from project state and time. */
+const MATERIAL_INDEX: Record<string, number> = {
+  none: 0,
+  frosted: 1,
+  holographic: 2,
+  metal: 3,
+  acrylic: 4,
+  crt: 5,
+  ceramic: 6,
+  risograph: 7,
+  mercury: 8,
+};
+
 export function buildFrame(
   state: ProjectState,
   clipTime: number,
@@ -349,6 +361,8 @@ export function buildFrame(
       fabricPhase: p * Math.PI * 2 + k * 0.41,
       weave: template.kind === 'cloth' ? numOr(P.weave, 0.65) : 0,
       fabricSheen: template.kind === 'cloth' ? numOr(P.sheen, 0.55) : 0,
+      material: MATERIAL_INDEX[sc.material ?? 'none'] ?? 0,
+      matTime: T,
     });
   }
 
@@ -444,13 +458,23 @@ export function postDesc(style: any, phase: number, T: number, thumb: boolean): 
       uLensShadow: L.shadow,
       uLensTint: hexToRgb(L.tint),
       uLensTintA: L.tintA,
-      uGrain: fx.grain,
-      uVig: fx.vignette,
-      uBloom: fx.bloom,
-      uChroma: fx.chroma,
-      uContrast: fx.contrast,
-      uSat: fx.saturation,
-      uExposure: fx.exposure,
+      uGrain: (fx.grainOn ?? fx.grain !== 0) ? fx.grain : 0,
+      uGrainSize: fx.grainSize ?? 1,
+      uGrainAnim: (fx.grainAnimated ?? true) ? 1 : 0,
+      uVig: (fx.vignetteOn ?? fx.vignette !== 0) ? fx.vignette : 0,
+      uVigSoft: fx.vignetteSoftness ?? 0.75,
+      uVigRad: fx.vignetteRadius ?? 0.3,
+      uBloom: (fx.bloomOn ?? fx.bloom !== 0) ? fx.bloom : 0,
+      uBloomThresh: fx.bloomThreshold ?? 0.5,
+      uBloomSpread: fx.bloomSpread ?? 4,
+      uChroma: (fx.chromaOn ?? fx.chroma !== 0) ? fx.chroma : 0,
+      uChromaAng: fx.chromaAngle ?? 0,
+      uContrast: (fx.contrastOn ?? fx.contrast !== 1) ? fx.contrast : 1,
+      uContrastPivot: fx.contrastPivot ?? 0.5,
+      uSat: (fx.saturationOn ?? (fx.saturation !== 1 || (fx.vibrance ?? 0) !== 0)) ? fx.saturation : 1,
+      uVibrance: (fx.saturationOn ?? (fx.saturation !== 1 || (fx.vibrance ?? 0) !== 0)) ? (fx.vibrance ?? 0) : 0,
+      uExposure: (fx.exposureOn ?? (fx.exposure !== 1 || (fx.gamma ?? 1) !== 1)) ? fx.exposure : 1,
+      uGamma: (fx.exposureOn ?? (fx.exposure !== 1 || (fx.gamma ?? 1) !== 1)) ? (fx.gamma ?? 1) : 1,
       uEdgeBlur: style.blur.on ? style.blur.edge : 0,
     },
   };

@@ -8,12 +8,12 @@ interface Props {
 /** The flat list shown while the search box has text. */
 export function SearchResults({ items }: Props) {
   if (items.length === 0) {
-    return <p className="hint" style={{ padding: '8px 4px' }}>No templates match.</p>;
+    return <p className="hint search-empty">No templates match.</p>;
   }
 
   return (
     <>
-      <div className="cat-h open" style={{ cursor: 'default' }}>
+      <div className="cat-h open cat-h-static">
         <span className="nm">Results</span>
         <span className="ct">{items.length}</span>
       </div>

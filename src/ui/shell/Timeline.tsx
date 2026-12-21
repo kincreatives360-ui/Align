@@ -14,6 +14,8 @@ import {
 import { TimelinePlayButton } from './TimelinePlayButton';
 import { ShotClip } from './ShotClip';
 import { TrimTrack } from './TrimTrack';
+import { AudioTrackBar } from './AudioTrackBar';
+import { ingestAudioFile } from '../../media/audio';
 import { LockIcon } from '../icons/LockIcon';
 import { ZoomOutIcon } from '../icons/ZoomOutIcon';
 import { ZoomInIcon } from '../icons/ZoomInIcon';
@@ -42,8 +44,10 @@ function rulerStep(totalDuration: number, zoom: number): number {
 export function Timeline() {
   const scrollRef = useRef<HTMLDivElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
+  const audioInputRef = useRef<HTMLInputElement>(null);
   const dragFromRef = useRef<number | null>(null);
   const [trackWidth, setTrackWidth] = useState(600);
+  const [actionsOpen, setActionsOpen] = useState(false);
 
   const time = useClock(s => s.t);
   const project = useProject(s => s.state);
@@ -293,35 +297,85 @@ export function Timeline() {
         </div>
 
         <div className="tl-actions">
-          <button
-            type="button"
-            className="ib ghost tl-icon"
-            aria-label="Split shot at playhead"
-            title="Split active shot at playhead"
-            onClick={handleSplit}
-          >
-            <SplitIcon size={14} />
-          </button>
-          <button
-            type="button"
-            className={`ib ghost tl-icon${trimShot ? ' on' : ''}`}
-            aria-label="Trim shot"
-            title="Trim active shot (or double-click a shot)"
-            onClick={() => {
-              if (trimShot) useUi.getState().closeTrim();
-              else if (activeShot) useUi.getState().openTrim(activeShot.id);
+          <input
+            ref={audioInputRef}
+            type="file"
+            accept="audio/*"
+            hidden
+            onChange={async e => {
+              const file = e.target.files?.[0];
+              e.target.value = '';
+              if (!file) return;
+              try {
+                const track = await ingestAudioFile(file);
+                useProject.getState().mutate(s => ({ ...s, audio: track }));
+                useProject.getState().commit();
+                toast(`Loaded audio "${track.name}" (${track.beatBpm} BPM)`);
+              } catch {
+                toast('Could not decode audio file', 'error');
+              }
             }}
-          >
-            <ScissorsIcon size={14} />
-          </button>
+          />
+          <div className={`tl-actions-extra${actionsOpen ? ' open' : ''}`}>
+            <button
+              type="button"
+              className={`ib ghost tl-audio-btn${project.audio ? ' on' : ''}`}
+              aria-label="Import audio track"
+              title="Import music/audio for beat-sync & waveform"
+              onClick={() => {
+                setActionsOpen(false);
+                audioInputRef.current?.click();
+              }}
+            >
+              + Audio
+            </button>
+            <button
+              type="button"
+              className="ib ghost tl-icon"
+              aria-label="Split shot at playhead"
+              title="Split active shot at playhead"
+              onClick={() => {
+                setActionsOpen(false);
+                handleSplit();
+              }}
+            >
+              <SplitIcon size={14} />
+            </button>
+            <button
+              type="button"
+              className={`ib ghost tl-icon${trimShot ? ' on' : ''}`}
+              aria-label="Trim shot"
+              title="Trim active shot (or double-click a shot)"
+              onClick={() => {
+                setActionsOpen(false);
+                if (trimShot) useUi.getState().closeTrim();
+                else if (activeShot) useUi.getState().openTrim(activeShot.id);
+              }}
+            >
+              <ScissorsIcon size={14} />
+            </button>
+            <button
+              type="button"
+              className="ib ghost tl-icon"
+              aria-label="Duplicate shot"
+              title={`Duplicate active shot (${typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent) ? '⌘D' : 'Ctrl+D'})`}
+              onClick={() => {
+                setActionsOpen(false);
+                useProject.getState().duplicateShot();
+              }}
+            >
+              <CopyIcon size={14} />
+            </button>
+          </div>
           <button
             type="button"
-            className="ib ghost tl-icon"
-            aria-label="Duplicate shot"
-            title="Duplicate active shot (Ctrl+D)"
-            onClick={() => useProject.getState().duplicateShot()}
+            className={`ib ghost tl-icon tl-more${actionsOpen ? ' on' : ''}`}
+            aria-label="More timeline actions"
+            aria-expanded={actionsOpen}
+            title="More timeline actions"
+            onClick={() => setActionsOpen(v => !v)}
           >
-            <CopyIcon size={14} />
+            ⋯
           </button>
           <button
             type="button"
@@ -346,11 +400,17 @@ export function Timeline() {
             onPointerDown={onTrackPointerDown}
           >
             <div className="tl-ruler">
-              {stepTicks.map(s => (
-                <div key={s} className="tl-tick" style={{ left: `${(s / total) * 100}%` }}>
-                  {s}s
-                </div>
-              ))}
+              {stepTicks
+                .filter((s, idx) => !(idx === stepTicks.length - 2 && (total - s) / total < 0.14))
+                .map((s, idx, arr) => (
+                  <div
+                    key={s}
+                    className={`tl-tick${s === 0 ? ' start' : ''}${idx === arr.length - 1 && s / total > 0.9 ? ' end' : ''}`}
+                    style={{ left: `${(s / total) * 100}%` }}
+                  >
+                    {s}s
+                  </div>
+                ))}
             </div>
 
             <div className="tl-shots">
@@ -433,6 +493,7 @@ export function Timeline() {
           </div>
         </div>
       )}
+      <AudioTrackBar totalDuration={total} />
     </div>
   );
 }

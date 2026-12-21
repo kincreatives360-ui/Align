@@ -20,19 +20,14 @@ export function BuiltinPhotosPreview() {
       subtitle={hasCustomMedia ? 'Shown again if you remove your media' : '10 photos active on templates'}
       flat
     >
-      <div className="media-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 4 }}>
+      <div className="media-grid builtin-grid">
         {PHOTOS.map(p => (
-          <div
-            key={p.id}
-            className="mitem"
-            style={{ aspectRatio: '1', borderRadius: 6, overflow: 'hidden', background: 'var(--panel2)' }}
-          >
+          <div key={p.id} className="mitem builtin-thumb">
             <img
               src={p.src}
               alt=""
               loading="lazy"
               decoding="async"
-              style={{ width: '100%', height: '100%', objectFit: 'cover' }}
             />
           </div>
         ))}

@@ -3,6 +3,7 @@ import { library, libUrl, type LibraryItem } from '../../media/library';
 import { useProject } from '../../state/store';
 import { register } from '../../state/mediaRegistry';
 import { toast } from '../../state/toastStore';
+import { Section } from '../controls/Section';
 import type { MediaItem } from '../../state/types';
 
 export function LibraryPanel() {
@@ -11,7 +12,6 @@ export function LibraryPanel() {
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [selectedItems, setSelectedItems] = useState<Map<string, LibraryItem>>(new Map());
-  const [open, setOpen] = useState(true);
 
   const currentMedia = useProject(s => s.state.media.images);
   const set = useProject(s => s.set);
@@ -93,17 +93,13 @@ export function LibraryPanel() {
   };
 
   return (
-    <section className={`sec flat${open ? ' open' : ''}`} id="m-lib">
-      <div className="sh" onClick={() => setOpen(!open)} style={{ cursor: 'pointer' }}>
-        <span className="st">Library</span>
-        <span className="sub">
-          {items.length ? `${items.length} images from AlignCanvas` : 'Curated media'}
-        </span>
-        <span className="chev" style={{ transform: open ? 'rotate(90deg)' : 'none' }}>▶</span>
-      </div>
-
-      {open && (
-        <div className="sb" style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 8 }}>
+    <Section
+      id="m-lib"
+      title="Library"
+      subtitle={items.length ? `${items.length} images from AlignCanvas` : 'Curated media'}
+      flat
+    >
+      <div className="lib-sb">
           {loading && <div className="hint">Loading the library…</div>}
 
           {!loading && items.length === 0 && (
@@ -121,7 +117,7 @@ export function LibraryPanel() {
               />
 
               {tags.length > 0 && (
-                <div className="chips lib-tags" style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                <div className="chips lib-tags">
                   <button
                     type="button"
                     className={`chip${selectedTag === null ? ' on' : ''}`}
@@ -142,14 +138,7 @@ export function LibraryPanel() {
                 </div>
               )}
 
-              <div className="lib-grid" style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(3, 1fr)',
-                gap: 6,
-                maxHeight: 280,
-                overflowY: 'auto',
-                padding: 2
-              }}>
+              <div className="lib-grid">
                 {filteredItems.map(item => {
                   const isSelected = selectedItems.has(item.src);
                   const isAlreadyAdded = usedSrcs.has(libUrl(item.src));
@@ -159,48 +148,24 @@ export function LibraryPanel() {
                     <button
                       key={item.src}
                       type="button"
-                      className={`litem${isSelected ? ' picked' : ''}${isAlreadyAdded ? ' in' : ''}`}
+                      className={`litem lib-item${isSelected ? ' picked' : ''}${isAlreadyAdded ? ' in' : ''}`}
                       onClick={() => toggleSelect(item)}
                       onDoubleClick={() => handleDoubleClick(item)}
                       title={`${item.name || item.src}${isAlreadyAdded ? ' · in project' : ' (double-click to add)'}`}
-                      style={{
-                        position: 'relative',
-                        aspectRatio: '1',
-                        borderRadius: 4,
-                        overflow: 'hidden',
-                        border: isSelected ? '2px solid var(--accent)' : '1px solid var(--line)',
-                        padding: 0,
-                        cursor: 'pointer',
-                        background: '#1a1a1e'
-                      }}
                     >
                       <img
                         src={thumbSrc}
                         alt={item.name || ''}
                         loading="lazy"
                         decoding="async"
-                        style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                       />
                       {item.kind === 'video' && (
-                        <span className="mbadge" style={{ position: 'absolute', bottom: 2, left: 2, fontSize: 10 }}>
+                        <span className="mbadge lib-vbadge">
                           Video
                         </span>
                       )}
                       {isSelected && (
-                        <span style={{
-                          position: 'absolute',
-                          top: 4,
-                          right: 4,
-                          width: 16,
-                          height: 16,
-                          borderRadius: '50%',
-                          background: 'var(--accent)',
-                          color: '#fff',
-                          fontSize: 10,
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center'
-                        }}>✓</span>
+                        <span className="lib-check">✓</span>
                       )}
                     </button>
                   );
@@ -208,11 +173,10 @@ export function LibraryPanel() {
               </div>
 
               {selectedItems.size > 0 && (
-                <div className="lib-bar" style={{ display: 'flex', gap: 8, marginTop: 4 }}>
+                <div className="lib-bar">
                   <button
                     type="button"
-                    className="btn-primary"
-                    style={{ flex: 1, justifyContent: 'center' }}
+                    className="btn-primary lib-add-btn"
                     onClick={handleAddSelected}
                   >
                     Add {selectedItems.size} to project
@@ -228,8 +192,7 @@ export function LibraryPanel() {
               )}
             </>
           )}
-        </div>
-      )}
-    </section>
+      </div>
+    </Section>
   );
 }

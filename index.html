@@ -49,7 +49,7 @@
         --boot-accent: #eac1ff;
         --boot-shadow: 0 10px 36px rgba(20, 20, 30, 0.12);
       }
-      html, body {
+      html, body, #root {
         margin: 0;
         height: 100%;
         background: var(--boot-app);
@@ -69,7 +69,9 @@
         border: 0;
       }
       .boot-screen {
-        height: 100%;
+        position: fixed;
+        inset: 0;
+        z-index: 9999;
         display: grid;
         place-items: center;
         padding: 24px;
@@ -96,7 +98,8 @@
       }
       .boot-brand img {
         height: 34px;
-        width: auto;
+        width: 96px;
+        object-fit: contain;
         display: block;
       }
       .boot-brand .dk,
@@ -131,6 +134,7 @@
         width: 45%;
         border-radius: 99px;
         background: linear-gradient(90deg, transparent, var(--boot-accent), transparent);
+        will-change: transform;
         animation: boot-slide 1.15s ease-in-out infinite;
       }
       .boot-label {

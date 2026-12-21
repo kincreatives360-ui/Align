@@ -7,24 +7,23 @@ export default defineConfig({
   build: {
     target: 'es2022',
     sourcemap: true,
-    rollupOptions: {
+    rolldownOptions: {
       output: {
-        manualChunks(id) {
-          const normalized = id.replace(/\\/g, '/');
-          if (normalized.includes('/src/templates/catalog/')) {
-            return 'templates-catalog';
-          }
-          if (
-            normalized.includes('/src/engine/buildFrame.ts') ||
-            normalized.includes('/src/engine/camera.ts') ||
-            normalized.includes('/src/engine/export.ts') ||
-            normalized.includes('/src/engine/flare.ts') ||
-            normalized.includes('/src/engine/layout.ts') ||
-            normalized.includes('/src/engine/math.ts') ||
-            normalized.includes('/src/engine/timing.ts')
-          ) {
-            return 'engine';
-          }
+        codeSplitting: {
+          groups: [
+            {
+              name: 'surface-catalog',
+              test: /[/\\]src[/\\]templates[/\\]catalog[/\\]surfaceData/,
+            },
+            {
+              name: 'templates-catalog',
+              test: /[/\\]src[/\\]templates[/\\]catalog[/\\]/,
+            },
+            {
+              name: 'engine',
+              test: /[/\\]src[/\\]engine[/\\](buildFrame|camera|export|flare|layout|math|timing)\.ts/,
+            },
+          ],
         },
       },
     },

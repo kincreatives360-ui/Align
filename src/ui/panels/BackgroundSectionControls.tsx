@@ -180,8 +180,7 @@ export function BackgroundSectionControls() {
               <div className="ctl">
                 <button
                   type="button"
-                  className="ib"
-                  style={{ flex: 1 }}
+                  className="ib spacer"
                   disabled={disabled}
                   onClick={() => fileRef.current?.click()}
                 >

@@ -12,29 +12,40 @@ import { restoreMedia } from './media/restore';
 import { registerFonts } from './brand/brand';
 
 /**
- * Restore the draft autosaved in localStorage and re-hydrate media blobs
- * from IndexedDB.
+ * Synchronously restore the draft structure from localStorage before first render
+ * so the app never flashes the default template on refresh, then re-hydrate media
+ * blobs asynchronously from IndexedDB.
  */
-async function restoreDraft(): Promise<void> {
+function initDraftSync(): ReturnType<typeof migrate> | null {
   const raw = loadDraft();
-  if (!raw) return;
-
+  if (!raw) return null;
   const state = migrate(raw);
-  const { kept, missingCount } = await restoreMedia(state);
-
   useProject.setState({
-    state: { ...state, media: { ...state.media, images: kept } },
+    state,
     rev: useProject.getState().rev + 1,
     dirty: true,
   });
+  return state;
+}
+
+async function hydrateDraftMedia(state: ReturnType<typeof migrate>): Promise<void> {
+  const { kept, missingCount } = await restoreMedia(state);
+  useProject.setState(prev => ({
+    state: { ...prev.state, media: { ...prev.state.media, images: kept } },
+    rev: prev.rev + 1,
+    dirty: true,
+  }));
 
   if (missingCount > 0) {
     setTimeout(() => toast(`Restored session. ${missingCount} media file${missingCount > 1 ? 's are' : ' is'} missing.`, 'info', 4200), 400);
   }
 }
 
-void restoreDraft();
+const restoredState = initDraftSync();
 seedHistory();
+if (restoredState) {
+  void hydrateDraftMedia(restoredState);
+}
 
 // Register default photos from the reference site
 registerDefaultPhotos();

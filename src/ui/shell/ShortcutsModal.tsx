@@ -1,6 +1,8 @@
 import { Fragment } from 'react';
 import { useModal } from '../../state/modalStore';
 
+const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent);
+
 const SHORTCUTS: [string, string][] = [
   ['Space', 'Play / pause'],
   ['← →', 'Step one frame (Shift: 10)'],
@@ -10,7 +12,8 @@ const SHORTCUTS: [string, string][] = [
   ['R', 'Surprise me — random look'],
   ['T', 'Light / dark theme'],
   ['E', 'Open export'],
-  ['⌘Z / ⇧⌘Z', 'Undo / redo'],
+  [IS_MAC ? '⌘Z / ⇧⌘Z' : 'Ctrl+Z / Ctrl+Shift+Z', 'Undo / redo'],
+  [IS_MAC ? '⌘D' : 'Ctrl+D', 'Duplicate active shot'],
   ['Paste / drop', 'Add images or videos'],
 ];
 
@@ -29,7 +32,7 @@ export function ShortcutsModal() {
           </Fragment>
         ))}
       </div>
-      <div className="row" style={{ justifyContent: 'flex-end' }}>
+      <div className="modal-actions">
         <button type="button" className="ib" onClick={startTour}>
           Take the tour
         </button>

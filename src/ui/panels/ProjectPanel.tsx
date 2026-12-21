@@ -198,22 +198,22 @@ export function ProjectPanel() {
           </div>
         </div>
 
-        <button type="button" className="btn-primary" style={{ width: '100%', justifyContent: 'center' }} onClick={saveToBrowser}>
+        <button type="button" className="btn-primary panel-full-center" onClick={saveToBrowser}>
           <SaveIcon /> Save project
         </button>
-        <button type="button" className="ib" style={{ width: '100%' }} onClick={save}>
+        <button type="button" className="ib panel-full" onClick={save}>
           Save project file
         </button>
-        <button type="button" className="ib" style={{ width: '100%' }} onClick={saveAs}>
+        <button type="button" className="ib panel-full" onClick={saveAs}>
           Save as copy…
         </button>
-        <button type="button" className="ib" style={{ width: '100%' }} onClick={exportProjectWithMedia}>
+        <button type="button" className="ib panel-full" onClick={exportProjectWithMedia}>
           Export file with media…
         </button>
-        <button type="button" className="ib" style={{ width: '100%' }} onClick={open}>
+        <button type="button" className="ib panel-full" onClick={open}>
           Open project file…
         </button>
-        <button type="button" className="ib ghost" style={{ width: '100%' }} onClick={startNew}>
+        <button type="button" className="ib ghost panel-full" onClick={startNew}>
           New project
         </button>
       </Section>
@@ -221,41 +221,40 @@ export function ProjectPanel() {
       <Section id="p-saved" title="Saved Projects" flat>
         <button
           type="button"
-          className="ib"
-          style={{ width: '100%', justifyContent: 'flex-start' }}
+          className="ib panel-full-start"
           onClick={() => setShowList(!showList)}
         >
           {showList ? 'Hide' : 'Show'} saved projects ({projects.length})
         </button>
 
         {showList && projects.length > 0 && (
-          <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <div className="proj-list">
             {projects.map(p => (
-              <div key={p.id} style={{ display: 'flex', gap: 8, alignItems: 'center', padding: 6, border: '1px solid var(--line)', borderRadius: 8 }}>
+              <div key={p.id} className="proj-card">
                 {p.thumbUrl && (
                   <img
                     src={p.thumbUrl}
                     alt=""
-                    style={{ width: 44, height: 33, objectFit: 'cover', borderRadius: 6, background: 'var(--panel2)' }}
+                    className="proj-thumb"
                   />
                 )}
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontWeight: 500, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{p.name}</div>
-                  <div className="hint" style={{ fontSize: 10 }}>
+                <div className="proj-meta">
+                  <div className="proj-name">{p.name}</div>
+                  <div className="hint proj-sub">
                     {new Date(p.updatedAt).toLocaleString()} · {p.data ? Math.round(p.data.length / 1024) : 0} KB
                   </div>
                 </div>
                 <button type="button" className="ib ghost sm" onClick={() => openProjectFromList(p.data)}>Open</button>
                 <button type="button" className="ib ghost sm" onClick={() => renameProject(p)}>Rename</button>
                 <button type="button" className="ib ghost sm" onClick={() => duplicateProject(p)}>Duplicate</button>
-                <button type="button" className="ib ghost sm" style={{ color: 'var(--danger)' }} onClick={() => deleteProjectItem(p)}>Delete</button>
+                <button type="button" className="ib ghost sm proj-del" onClick={() => deleteProjectItem(p)}>Delete</button>
               </div>
             ))}
           </div>
         )}
 
         {showList && projects.length === 0 && (
-          <p className="hint" style={{ marginTop: 8 }}>No saved projects yet</p>
+          <p className="hint proj-empty">No saved projects yet</p>
         )}
       </Section>
 
@@ -280,8 +279,7 @@ export function ProjectPanel() {
       <Section id="p-look" title="Appearance" flat>
         <button
           type="button"
-          className="ib"
-          style={{ width: '100%' }}
+          className="ib panel-full"
           onClick={() => {
             useProject.getState().mutate(s => ({ ...s, style: structuredClone(BASE_STYLE) }));
             useProject.getState().commit();

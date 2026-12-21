@@ -8,7 +8,12 @@ export function styleWithDefaults(style?: DeepPartial<StyleTree>): StyleTree {
 
   for (const [group, values] of Object.entries(style)) {
     if (!values || typeof values !== 'object' || !(group in result)) continue;
-    Object.assign(result[group as keyof StyleTree], values);
+    if (group === 'overlays' && Array.isArray(values)) {
+      result.overlays = structuredClone(values);
+      continue;
+    }
+    const dst = result[group as keyof StyleTree];
+    if (dst && typeof dst === 'object') Object.assign(dst, values);
   }
 
   while (result.bg.c.length < BASE_STYLE.bg.c.length) {

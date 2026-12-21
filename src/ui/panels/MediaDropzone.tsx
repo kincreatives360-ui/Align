@@ -9,11 +9,11 @@ export function MediaDropzone() {
 
   return (
     <button type="button" className="dropzone" onClick={openPicker}>
-      <div style={{ display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'center' }}>
+      <div className="drop-row">
         <PlusIcon />
         <span>Add images or videos</span>
       </div>
-      <div className="hint" style={{ marginTop: 6 }}>
+      <div className="hint drop-hint">
         Drop files anywhere, or click to choose
       </div>
     </button>

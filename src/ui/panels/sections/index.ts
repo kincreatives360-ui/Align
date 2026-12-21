@@ -4,24 +4,26 @@ import { glassSection, cardGlassSection } from './glass';
 import { lensSection } from './lens';
 import { cardSection, shadowSection, shadeSection, blurSection } from './cards';
 import { cameraSection } from './camera';
-import { effectsSection } from './effects';
+import { EFFECT_SECTIONS } from './effects';
 
-/**
- * The whole look inspector, as data, in display order.
- *
- * Every group in `StyleTree` gets a section here. `showIf` handles the
- * conditional controls, so a section that only applies to certain background
- * modes simply omits them — no branching anywhere in the components.
- */
-export const STYLE_SECTIONS: ControlSection[] = [
+export const BASE_SECTIONS: ControlSection[] = [
   backgroundSection,
   cardSection,
+  cameraSection,
+];
+
+export const STYLES_SECTIONS: ControlSection[] = [
   shadowSection,
   shadeSection,
   blurSection,
   glassSection,
   cardGlassSection,
   lensSection,
-  cameraSection,
-  effectsSection,
+  ...EFFECT_SECTIONS,
+];
+
+/** The whole look inspector, as data, in display order. */
+export const STYLE_SECTIONS: ControlSection[] = [
+  ...BASE_SECTIONS,
+  ...STYLES_SECTIONS,
 ];

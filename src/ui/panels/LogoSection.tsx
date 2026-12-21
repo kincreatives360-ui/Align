@@ -67,7 +67,7 @@ export function LogoSection() {
         useProject.getState().commit();
       }}
     >
-      <div className="row" style={{ marginBottom: 6 }}>
+      <div className="row mb-sm">
         <input
           ref={fileInputRef}
           type="file"
@@ -77,8 +77,7 @@ export function LogoSection() {
         />
         <button
           type="button"
-          className="ib sm"
-          style={{ width: '100%', justifyContent: 'center' }}
+          className="ib sm panel-full-center"
           onClick={() => fileInputRef.current?.click()}
         >
           <UploadIcon /> {logoId ? 'Change logo image…' : 'Upload logo image…'}

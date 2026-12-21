@@ -1,9 +1,9 @@
-import type { ProjectState } from '../state/types';
+import type { FrameState, ProjectState } from '../state/types';
 import { useExport } from '../state/exportStore';
 import { Renderer } from '../render/Renderer';
 import { buildFrame } from '../engine/buildFrame';
 import { syncLabels } from '../engine/layout';
-import { clipLength, clipInfo, resolveAtTime, wrapTime } from '../engine/timing';
+import { clipLength, clipInfo, resolveAtTime, shotEffectiveDuration, wrapTime } from '../engine/timing';
 import { morphFrame } from '../engine/morph';
 import { shotAsProjectState } from '../state/shots';
 import { byId } from '../templates/registry';
@@ -15,6 +15,8 @@ import { useClock } from '../state/clockStore';
 import { TextAnimationRenderer } from '../textEffects/TextAnimationRenderer';
 import { isTextAnimation } from '../templates/textAnimations';
 import { getLogoElement } from '../brand/brand';
+import { applyShotKeyframes } from '../engine/keyframes';
+import { applyAudioBeatReact } from '../media/audio';
 
 /**
  * Produce the file for the current export settings.
@@ -31,6 +33,38 @@ interface AppLike {
   canvas: HTMLCanvasElement;
   logos: Map<string, HTMLImageElement>;
   state: ProjectState;
+}
+
+function resolveExportStates(state: ProjectState, T: number) {
+  const shots = state.shots ?? [];
+  const isMultishot =
+    shots.length > 1 ||
+    (shots[0]?.timing.trimIn ?? 0) > 0 ||
+    (shots[0]?.timing.trimOut ?? 0) > 0;
+  const resolved = isMultishot ? resolveAtTime(shots, T) : null;
+  const rawPrimary = resolved ? shotAsProjectState(state, resolved.primary.shot) : state;
+  const primaryShot = resolved ? resolved.primary.shot : shots[0];
+  const primaryDuration = primaryShot ? shotEffectiveDuration(primaryShot) : 6;
+  const primaryTime = resolved ? resolved.primary.localTime : T;
+  const keyframedPrimary = primaryShot
+    ? applyShotKeyframes(rawPrimary, primaryShot, primaryTime, primaryDuration)
+    : rawPrimary;
+  const primaryState = applyAudioBeatReact(keyframedPrimary, T);
+
+  const incState = resolved?.incoming
+    ? (() => {
+        const rawInc = shotAsProjectState(state, resolved.incoming.shot);
+        const kfInc = applyShotKeyframes(
+          rawInc,
+          resolved.incoming.shot,
+          resolved.incoming.localTime,
+          shotEffectiveDuration(resolved.incoming.shot),
+        );
+        return applyAudioBeatReact(kfInc, T);
+      })()
+    : null;
+
+  return { resolved, primaryState, primaryTime, incState };
 }
 
 function makeAppLike(state: ProjectState, renderer: Renderer, logos: Map<string, HTMLImageElement>, textRenderer: TextAnimationRenderer): AppLike {
@@ -51,21 +85,13 @@ function makeAppLike(state: ProjectState, renderer: Renderer, logos: Map<string,
         : null;
     },
     drawExport: (T: number, W: number, H: number) => {
-      const shots = state.shots ?? [];
-      const isMultishot =
-        shots.length > 1 ||
-        (shots[0]?.timing.trimIn ?? 0) > 0 ||
-        (shots[0]?.timing.trimOut ?? 0) > 0;
-      const resolved = isMultishot ? resolveAtTime(shots, T) : null;
-      const primaryState = resolved ? shotAsProjectState(state, resolved.primary.shot) : state;
-      const primaryTime = resolved ? resolved.primary.localTime : T;
+      const { resolved, primaryState, primaryTime, incState } = resolveExportStates(state, T);
       const desc = buildFrame(primaryState, primaryTime, W, H, { resBoost: 1.15 });
       syncLabels({ state: primaryState, logos, labelCanvas: null, renderer, textOverlay }, W, H, primaryTime);
       const primaryLayer = byId(primaryState.templateId).kind === 'surface'
         ? renderSurfaceFrame(primaryState, primaryTime, W, H)
         : null;
-      if (resolved?.incoming && resolved.transition) {
-        const incState = shotAsProjectState(state, resolved.incoming.shot);
+      if (resolved?.incoming && resolved.transition && incState) {
         const toDesc = buildFrame(incState, resolved.incoming.localTime, W, H, { resBoost: 1.15 });
         const incomingLayer = byId(incState.templateId).kind === 'surface'
           ? renderSurfaceFrame(incState, resolved.incoming.localTime, W, H)
@@ -110,21 +136,13 @@ function makeAppLike(state: ProjectState, renderer: Renderer, logos: Map<string,
         // explicit opts.transparent === false overrides project background
         // opts.opaque forces opaque regardless
         bg.transparent = opts.opaque ? false : (opts.transparent === undefined ? wasTransparent : opts.transparent);
-        const shots = state.shots ?? [];
-        const isMultishot =
-          shots.length > 1 ||
-          (shots[0]?.timing.trimIn ?? 0) > 0 ||
-          (shots[0]?.timing.trimOut ?? 0) > 0;
-        const resolved = isMultishot ? resolveAtTime(shots, T) : null;
-        const primaryState = resolved ? shotAsProjectState(state, resolved.primary.shot) : state;
-        const primaryTime = resolved ? resolved.primary.localTime : T;
+        const { resolved, primaryState, primaryTime, incState } = resolveExportStates(state, T);
         const desc = buildFrame(primaryState, primaryTime, W, H, { resBoost: 1.15 });
         syncLabels({ state: primaryState, logos, labelCanvas: null, renderer, textOverlay }, W, H, primaryTime);
         const primaryLayer = byId(primaryState.templateId).kind === 'surface'
           ? renderSurfaceFrame(primaryState, primaryTime, W, H)
           : null;
-        if (resolved?.incoming && resolved.transition) {
-          const incState = shotAsProjectState(state, resolved.incoming.shot);
+        if (resolved?.incoming && resolved.transition && incState) {
           const toDesc = buildFrame(incState, resolved.incoming.localTime, W, H, { resBoost: 1.15 });
           const incomingLayer = byId(incState.templateId).kind === 'surface'
             ? renderSurfaceFrame(incState, resolved.incoming.localTime, W, H)
@@ -215,6 +233,7 @@ export async function runExport(state: ProjectState): Promise<void> {
     const fps = ex.fps;
     const quality = ex.quality;
     const format = ex.format;
+    const motionBlurSamples = ex.motionBlur ? 4 : 1;
     
     // We need logos for label rendering - get from mediaSource across all shots
     const { elementFor } = await import('../media/mediaSource');
@@ -229,8 +248,14 @@ export async function runExport(state: ProjectState): Promise<void> {
     }
     const logoIds = new Set<string>();
     if (state.style.logo.id) logoIds.add(state.style.logo.id);
+    for (const ov of state.style.overlays ?? []) {
+      if (ov.logoId) logoIds.add(ov.logoId);
+    }
     for (const shot of state.shots ?? []) {
       if (shot.style.logo.id) logoIds.add(shot.style.logo.id);
+      for (const ov of shot.style.overlays ?? []) {
+        if (ov.logoId) logoIds.add(ov.logoId);
+      }
     }
     for (const logoId of logoIds) {
       if (!logos.has(logoId)) {
@@ -248,10 +273,10 @@ export async function runExport(state: ProjectState): Promise<void> {
 
     switch (kind) {
       case 'video':
-        result = await exportVideo(appLike, { format, W, H, fps, quality, duration: effectiveDuration, onProgress, signal });
+        result = await exportVideo(appLike, { format, W, H, fps, quality, duration: effectiveDuration, motionBlurSamples, onProgress, signal });
         break;
       case 'gif':
-        result = await exportGif(appLike, { W, H, fps: ex.gifFps || 25, colors: ex.gifColors || 256, duration: effectiveDuration, onProgress, signal });
+        result = await exportGif(appLike, { W, H, fps: ex.gifFps || 25, colors: ex.gifColors || 256, duration: effectiveDuration, motionBlurSamples, onProgress, signal });
         break;
       case 'image':
         result = await exportImage(appLike, {
@@ -263,7 +288,7 @@ export async function runExport(state: ProjectState): Promise<void> {
         });
         break;
       case 'sequence':
-        result = await exportSequence(appLike, { W, H, fps: ex.seqFps || 30, duration: effectiveDuration, transparent: ex.transparent, onProgress, signal });
+        result = await exportSequence(appLike, { W, H, fps: ex.seqFps || 30, duration: effectiveDuration, transparent: ex.transparent, motionBlurSamples, onProgress, signal });
         break;
       default:
         throw new Error(`Unknown export kind: ${kind}`);
@@ -283,6 +308,41 @@ export async function runExport(state: ProjectState): Promise<void> {
     if (wasPlaying) setVideosPlaying(true);
     renderer?.dispose();
     textRenderer.dispose();
+  }
+}
+
+export async function runBatchExport(state: ProjectState, aspects: FrameState['aspect'][]): Promise<void> {
+  if (aspects.length === 0) return;
+  const [bw, bh] = state.frame.aspect.split(':').map(Number);
+  const baseRatio = bw && bh ? bw / bh : 16 / 9;
+
+  for (const aspect of aspects) {
+    const [tw, th] = aspect.split(':').map(Number);
+    const targetRatio = tw && th ? tw / th : baseRatio;
+    const zoomScale = targetRatio < baseRatio ? Math.max(0.55, Math.sqrt(targetRatio / baseRatio)) : 1;
+
+    const variant: ProjectState = {
+      ...state,
+      frame: { ...state.frame, aspect },
+      style: {
+        ...state.style,
+        camera: {
+          ...state.style.camera,
+          zoom: Number((state.style.camera.zoom * zoomScale).toFixed(2)),
+        },
+      },
+      shots: state.shots.map(sh => ({
+        ...sh,
+        style: {
+          ...sh.style,
+          camera: {
+            ...sh.style.camera,
+            zoom: Number((sh.style.camera.zoom * zoomScale).toFixed(2)),
+          },
+        },
+      })),
+    };
+    await runExport(variant);
   }
 }
 

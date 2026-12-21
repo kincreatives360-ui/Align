@@ -1,6 +1,7 @@
 import { ExportVideoSettings } from './ExportVideoSettings';
 import { ExportImageSettings } from './ExportImageSettings';
 import { ExportSequenceSettings } from './ExportSequenceSettings';
+import { ExportBatchSection } from './ExportBatchSection';
 
 /** Everything about making a file. */
 export function ExportPanel() {
@@ -10,6 +11,7 @@ export function ExportPanel() {
       <ExportVideoSettings />
       <ExportImageSettings />
       <ExportSequenceSettings />
+      <ExportBatchSection />
     </>
   );
 }

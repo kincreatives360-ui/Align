@@ -3,6 +3,8 @@ import { byId } from '../../templates/registry';
 import { controlGroups } from '../../templates/params';
 import { Section } from '../controls/Section';
 import { ControlRenderer } from '../controls/ControlRenderer';
+import { SolarElementsSection } from './SolarElementsSection';
+import { KeyframesSection } from './KeyframesSection';
 import { getPath } from '../../state/path';
 import { setPath } from '../../state/path';
 import type { ControlDef } from '../../state/controls';
@@ -40,10 +42,12 @@ export function ControlsPanel() {
 
   return (
     <>
-      <p className="hint" style={{ padding: '0 2px' }}>
+      <p className="hint hint-pad">
         {template.name}
         {template.desc ? ` — ${template.desc}` : ''}
       </p>
+
+      <SolarElementsSection />
 
       {groups.map((group, groupIndex) => (
         <Section
@@ -63,11 +67,12 @@ export function ControlsPanel() {
         </Section>
       ))}
 
+      <KeyframesSection />
+
       {hasModified && (
         <button
           type="button"
-          className="ib"
-          style={{ width: '100%', justifyContent: 'center', marginTop: 4 }}
+          className="ib panel-full-center mt-xs"
           onClick={resetAll}
         >
           Reset all template controls

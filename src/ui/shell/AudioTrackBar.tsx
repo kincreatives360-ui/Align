@@ -1,0 +1,121 @@
+import { useProject } from '../../state/store';
+import { useClock } from '../../state/clockStore';
+import { syncAudioPlayback } from '../../media/audio';
+import { Switch } from '../controls/Toggle';
+
+interface Props {
+  totalDuration: number;
+}
+
+/**
+ * Audio track bar docked inside the timeline:
+ * displays decoded RMS waveform bars, estimated beat markers, playhead cursor,
+ * volume, beat-reactive modulation toggle, BPM adjustment, and remove button.
+ */
+export function AudioTrackBar({ totalDuration }: Props) {
+  const audio = useProject(s => s.state.audio);
+  const t = useClock(s => s.t);
+
+  if (!audio) return null;
+
+  const spanDuration = Math.max(0.1, totalDuration);
+  const playheadPct = Math.min(100, Math.max(0, (t / spanDuration) * 100));
+
+  const bpm = Math.max(40, Math.min(240, audio.beatBpm || 120));
+  const beatStep = 60 / bpm;
+  const beatMarks: number[] = [];
+  for (let bt = beatStep; bt < spanDuration && beatMarks.length < 120; bt += beatStep) {
+    beatMarks.push((bt / spanDuration) * 100);
+  }
+
+  const updateAudio = (patch: Partial<typeof audio>, commitNow = true) => {
+    useProject.getState().mutate(s => ({
+      ...s,
+      audio: s.audio ? { ...s.audio, ...patch } : null,
+    }));
+    if (commitNow) useProject.getState().commit();
+  };
+
+  return (
+    <div className="audio-bar">
+      <div className="audio-meta">
+        <span className="audio-name" title={audio.name}>
+          {audio.name}
+        </span>
+        <span className="audio-bpm" title="Detected tempo (editable)">
+          {bpm} BPM
+        </span>
+        <label className="audio-vol" title="Audio volume">
+          <span>Vol</span>
+          <input
+            type="range"
+            min={0}
+            max={1}
+            step={0.05}
+            value={audio.volume}
+            onChange={e => updateAudio({ volume: Number(e.target.value) }, false)}
+            onPointerUp={() => useProject.getState().commit()}
+          />
+        </label>
+        <div className="audio-react" title="Pulse camera zoom & bloom on detected beats">
+          <span>Beat react</span>
+          <Switch
+            checked={audio.beatReact > 0}
+            label="Toggle beat-reactive modulation"
+            onChange={next => updateAudio({ beatReact: next ? 1 : 0 })}
+          />
+        </div>
+        <button
+          type="button"
+          className="ib ghost audio-del"
+          aria-label="Remove audio track"
+          title="Remove audio track"
+          onClick={() => {
+            syncAudioPlayback(null, 0, false);
+            useProject.getState().mutate(s => ({ ...s, audio: null }));
+            useProject.getState().commit();
+          }}
+        >
+          ×
+        </button>
+      </div>
+
+      <div
+        className="audio-wave"
+        role="slider"
+        aria-label="Audio waveform scrub"
+        aria-valuemin={0}
+        aria-valuemax={Number(spanDuration.toFixed(2))}
+        aria-valuenow={Number(t.toFixed(2))}
+        tabIndex={0}
+        onPointerDown={e => {
+          const rect = e.currentTarget.getBoundingClientRect();
+          if (rect.width <= 0) return;
+          const frac = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+          useClock.getState().seek(frac * spanDuration);
+        }}
+      >
+        {audio.peaks.map((peak, idx) => (
+          <span
+            key={idx}
+            className="audio-peak"
+            style={{ height: `${Math.max(12, Math.round(peak * 100))}%` }}
+          />
+        ))}
+        {beatMarks.map((pct, i) => (
+          <span
+            key={i}
+            className="audio-beat"
+            style={{ left: `${pct}%` }}
+            aria-hidden="true"
+          />
+        ))}
+        <span
+          className="audio-playhead"
+          style={{ left: `${playheadPct}%` }}
+          aria-hidden="true"
+        />
+      </div>
+    </div>
+  );
+}

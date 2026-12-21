@@ -144,7 +144,7 @@ export function Tour() {
         {isFirst
           ? <span className="badge">Quick tour</span>
           : <div className="tour-step">{stepIndex} of {STEPS.length - 1}</div>}
-        <h4>{step.title}</h4>
+        <h2>{step.title}</h2>
         <p>{step.text}</p>
         <div className="tour-row">
           <div className="tour-dots">

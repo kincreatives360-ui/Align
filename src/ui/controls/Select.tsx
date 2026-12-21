@@ -10,13 +10,15 @@ interface Props {
   onChange: (value: string) => void;
   onCommit: () => void;
   disabled?: boolean;
+  compact?: boolean;
+  title?: string;
 }
 
 /**
  * Custom app-styled dropdown matching Align's theme tokens (--panel, --line,
  * --shadow, --hover, --accent), with full keyboard and screen-reader support.
  */
-export function Select({ def, value, onChange, onCommit, disabled = false }: Props) {
+export function Select({ def, value, onChange, onCommit, disabled = false, compact = false, title }: Props) {
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState<{ left: number; top: number; width: number }>({ left: 0, top: 0, width: 160 });
   const btnRef = useRef<HTMLButtonElement>(null);
@@ -62,22 +64,27 @@ export function Select({ def, value, onChange, onCommit, disabled = false }: Pro
     setOpen(o => !o);
   };
 
+  const btn = (
+    <button
+      ref={btnRef}
+      type="button"
+      className={`sel sel-btn${compact ? ' sel-compact' : ''}${open ? ' open' : ''}`}
+      role="combobox"
+      title={title}
+      aria-label={def.label}
+      aria-expanded={open}
+      aria-haspopup="listbox"
+      disabled={disabled}
+      onClick={toggleOpen}
+    >
+      <span className="sel-label">{current?.label ?? String(value)}</span>
+      <ChevronIcon />
+    </button>
+  );
+
   return (
-    <Row label={def.label} hint={def.hint}>
-      <button
-        ref={btnRef}
-        type="button"
-        className={`sel sel-btn${open ? ' open' : ''}`}
-        role="combobox"
-        aria-label={def.label}
-        aria-expanded={open}
-        aria-haspopup="listbox"
-        disabled={disabled}
-        onClick={toggleOpen}
-      >
-        <span className="sel-label">{current?.label ?? String(value)}</span>
-        <ChevronIcon />
-      </button>
+    <>
+      {compact ? btn : <Row label={def.label} hint={def.hint}>{btn}</Row>}
 
       {open &&
         createPortal(
@@ -113,6 +120,6 @@ export function Select({ def, value, onChange, onCommit, disabled = false }: Pro
           </div>,
           document.body,
         )}
-    </Row>
+    </>
   );
 }

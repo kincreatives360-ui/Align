@@ -8,7 +8,7 @@ import type { ProjectState, ShotState } from '../state/types';
 import { shotAsProjectState } from '../state/shots';
 import type { Template } from '../templates/types';
 import { useProject } from '../state/store';
-import { renderSurfaceFrame } from '../templates/surface/surfaceBridge';
+import { onSurfaceTemplateLoaded, renderSurfaceFrame } from '../templates/surface/surfaceBridge';
 
 const THUMB_W = 320;
 const THUMB_H = 256;
@@ -119,6 +119,9 @@ class ThumbnailQueue {
           this.invalidateAll();
         }
       });
+      onSurfaceTemplateLoaded(() => {
+        this.invalidateSurfaceCards();
+      });
     }
   }
 
@@ -167,6 +170,18 @@ class ThumbnailQueue {
     }
   }
 
+  private invalidateSurfaceCards(): void {
+    this.hoverCache = null;
+    this.cards.forEach(c => {
+      if (byId(c.id).kind !== 'surface') return;
+      c.rendered = false;
+      if (!this.queue.includes(c.id)) {
+        this.queue.push(c.id);
+      }
+    });
+    this.ensureTick();
+  }
+
   private invalidateAll(): void {
     this.hoverCache = null;
     this.cards.forEach(c => {
@@ -204,7 +219,7 @@ class ThumbnailQueue {
 
     try {
       const desc = buildFrame(s, T, THUMB_W, THUMB_H, { thumb: true, rate: 1 });
-      const layer = t.kind === 'surface' ? renderSurfaceFrame(s, T, THUMB_W, THUMB_H) : null;
+      const layer = t.kind === 'surface' ? renderSurfaceFrame(s, T, THUMB_W, THUMB_H, { thumb: true }) : null;
       r.snapshot(desc, card.ctx, layer);
       if (!card.rendered) {
         card.rendered = true;

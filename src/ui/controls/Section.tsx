@@ -1,6 +1,7 @@
 import { useUi } from '../../state/uiStore';
 import { ChevronIcon } from '../icons/ChevronIcon';
 import { ResetIcon } from '../icons/ResetIcon';
+import { Switch } from './Toggle';
 import type { ReactNode } from 'react';
 
 interface Props {
@@ -70,17 +71,7 @@ export function Section({
         </div>
 
         {onToggle !== undefined && (
-          <button
-            type="button"
-            role="switch"
-            aria-checked={!!toggleOn}
-            aria-label={title}
-            className={`tg${toggleOn ? ' on' : ''}`}
-            onClick={e => {
-              e.stopPropagation();
-              onToggle(!toggleOn);
-            }}
-          />
+          <Switch checked={!!toggleOn} label={title} onChange={onToggle} />
         )}
 
         {onReset && (

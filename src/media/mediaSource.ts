@@ -131,5 +131,14 @@ export function mediaPicker(media: MediaState): (k: number) => MediaItem | undef
       [idx[i], idx[j]] = [idx[j], idx[i]];
     }
   }
-  return k => images[idx[((k % n) + n) % n]];
+  const pins = media.pins;
+  return k => {
+    const slot = ((k % n) + n) % n;
+    const pinnedId = pins?.[k] ?? pins?.[slot];
+    if (pinnedId) {
+      const pinned = images.find(img => img.id === pinnedId);
+      if (pinned) return pinned;
+    }
+    return images[idx[slot]];
+  };
 }

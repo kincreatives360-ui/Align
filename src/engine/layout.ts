@@ -167,7 +167,7 @@ export function applyDisplacement(P: P, p: number, k: number, mode: 'normal' | '
 /* Labels, title, logo rendering                                      */
 /* ------------------------------------------------------------------ */
 
-import type { ProjectState } from '../state/types';
+import type { OverlayAnchor, OverlayLayer, ProjectState } from '../state/types';
 import { Renderer } from '../render/Renderer';
 import { hexToRgb } from './math';
 import { clipLength } from './timing';
@@ -202,14 +202,60 @@ function animAt(st: ProjectState, T: number) {
   return (k: number) => Math.min(easeOut((t - k * gap) / din), easeOut((len - t - (2 - k) * gap * 0.5) / dout));
 }
 
+function anchorCoords(anchor: OverlayAnchor, content: { x: number; y: number; width: number; height: number }, margin: number): { x: number; y: number } {
+  const col = anchor.endsWith('l') ? 0 : anchor.endsWith('r') ? 2 : 1;
+  const row = anchor.startsWith('t') ? 0 : anchor.startsWith('b') ? 2 : 1;
+  const x = col === 0 ? content.x + margin : col === 2 ? content.x + content.width - margin : content.x + content.width / 2;
+  const y = row === 0 ? content.y + margin : row === 2 ? content.y + content.height - margin : content.y + content.height / 2;
+  return { x, y };
+}
+
+/** Normalized [0..1] bounding box for an overlay layer, shared by renderer and canvas transform handles. */
+export function overlayLayerBox(
+  layer: OverlayLayer,
+  W: number,
+  H: number,
+  padding = 0,
+): { cx: number; cy: number; w: number; h: number } {
+  const content = canvasContentBounds(W, H, padding);
+  const u = Math.min(content.width, content.height);
+  const m = u * 0.06;
+  const base = anchorCoords(layer.anchor, content, m);
+  const cx = (base.x + layer.x * content.width) / W;
+  const cy = (base.y + layer.y * content.height) / H;
+  const sc = Math.max(0.25, Math.min(3, layer.scale || 1));
+
+  let bw = u * 0.14 * sc;
+  let bh = u * 0.06 * sc;
+  if (layer.kind === 'text') {
+    const fs = u * 0.042 * sc;
+    bw = Math.max(fs * 2, (layer.text?.length || 4) * fs * 0.56);
+    bh = fs * 1.35;
+  } else if (layer.kind === 'pill') {
+    const fs = u * 0.022 * sc;
+    bw = Math.max(u * 0.12 * sc, (layer.text?.length || 4) * fs * 0.58 + fs * 2.2);
+    bh = fs * 2.1;
+  } else if (layer.kind === 'shape') {
+    bw = u * 0.12 * sc;
+    bh = layer.shape === 'line' ? Math.max(6, u * 0.015 * sc) : bw;
+  } else if (layer.kind === 'logo') {
+    bw = u * 0.14 * sc;
+    bh = bw;
+  }
+
+  return { cx, cy, w: bw / W, h: bh / H };
+}
+
 export function syncLabels(app: SyncLabelsApp, W: number, H: number, T = 0): void {
   const st = app.state;
   const L = st.style.labels;
   const Ti = st.style.title;
   const Lg = st.style.logo;
+  const overlays = st.style.overlays ?? [];
+  const hasActiveOverlays = overlays.some(o => o.on);
   const logo = Lg.on && Lg.id ? app.logos?.get(Lg.id) : null;
   
-  if (!L.on && !Ti.on && !logo && !app.textOverlay) {
+  if (!L.on && !Ti.on && !logo && !app.textOverlay && !hasActiveOverlays) {
     if (labelKeyMap.has(app.renderer)) {
       app.renderer.setLabels(null);
       labelKeyMap.delete(app.renderer);
@@ -220,12 +266,13 @@ export function syncLabels(app: SyncLabelsApp, W: number, H: number, T = 0): voi
   const an = animAt(st, T);
   const kind = st.style.anim?.kind || 'rise';
   const v = an ? [0, 1, 2].map(k => Math.round(an(k) * 400) / 400) : [1, 1, 1];
+  const overlayAnimTick = overlays.some(o => o.on && o.anim !== 'none') ? Math.round(T * 30) : 0;
   
   const bgColor = st.style.bg.c[0];
   const bgMode = st.style.bg.mode;
   const bgTransparent = st.style.bg.transparent;
   const content = canvasContentBounds(W, H, st.composition.padding);
-  const key = JSON.stringify([L, Ti, Lg, !!logo, v, kind, W, H, bgColor, bgMode, bgTransparent, content.scale, !!app.textOverlay]);
+  const key = JSON.stringify([L, Ti, Lg, !!logo, v, kind, W, H, bgColor, bgMode, bgTransparent, content.scale, !!app.textOverlay, overlays, overlayAnimTick]);
   
   const prevKey = labelKeyMap.get(app.renderer);
   if (key === prevKey && !app.textOverlay) return;
@@ -325,6 +372,94 @@ export function syncLabels(app: SyncLabelsApp, W: number, H: number, T = 0): voi
     
     x.textAlign = 'right';
     x.fillText(typed((L.br || '').toUpperCase(), v[2]), content.x + content.width - m, by);
+    x.restore();
+  }
+
+  for (let i = 0; i < overlays.length; i++) {
+    const ov = overlays[i];
+    if (!ov.on) continue;
+    const box = overlayLayerBox(ov, W, H, st.composition.padding);
+    const ox = box.cx * W;
+    const oy = box.cy * H;
+    const sc = Math.max(0.25, Math.min(3, ov.scale || 1));
+
+    const enterP = easeOut(Math.min(1, Math.max(0, (T - i * 0.08) / 0.65)));
+    x.save();
+    x.globalAlpha = Math.max(0, Math.min(1, ov.opacity ?? 1));
+    if (ov.anim === 'fade') x.globalAlpha *= enterP;
+    else if (ov.anim === 'rise') {
+      x.globalAlpha *= enterP;
+      x.translate(0, (1 - enterP) * u * 0.04);
+    } else if (ov.anim === 'slide') {
+      x.globalAlpha *= enterP;
+      x.translate((1 - enterP) * -u * 0.06, 0);
+    } else if (ov.anim === 'pop') {
+      const s = 0.72 + 0.28 * enterP;
+      x.translate(ox, oy);
+      x.scale(s, s);
+      x.translate(-ox, -oy);
+    } else if (ov.anim === 'float') {
+      x.translate(0, Math.sin(T * 2.2 + i * 1.1) * u * 0.012);
+    }
+
+    if (ov.kind === 'text') {
+      const fs = u * 0.042 * sc;
+      x.fillStyle = ov.color || '#ffffff';
+      x.font = `600 ${fs}px "${Ti.font || 'Inter'}"`;
+      x.textAlign = 'center';
+      x.textBaseline = 'middle';
+      x.fillText(ov.text || 'Overlay', ox, oy);
+    } else if (ov.kind === 'pill') {
+      const fs = u * 0.022 * sc;
+      x.font = `600 ${fs}px "${Ti.font || 'Inter'}"`;
+      const textW = x.measureText(ov.text || 'Badge').width;
+      const pw = Math.max(u * 0.1 * sc, textW + fs * 2.2);
+      const ph = fs * 2.1;
+      const r = ph / 2;
+      x.beginPath();
+      x.roundRect(ox - pw / 2, oy - ph / 2, pw, ph, r);
+      x.fillStyle = ov.bgColor || 'rgba(255,255,255,0.16)';
+      x.fill();
+      x.strokeStyle = 'rgba(255,255,255,0.3)';
+      x.lineWidth = Math.max(1, u * 0.002);
+      x.stroke();
+      x.fillStyle = ov.color || '#ffffff';
+      x.textAlign = 'center';
+      x.textBaseline = 'middle';
+      x.fillText(ov.text || 'Badge', ox, oy + 0.5);
+    } else if (ov.kind === 'shape') {
+      const sz = u * 0.11 * sc;
+      x.fillStyle = ov.bgColor || 'rgba(255,255,255,0.22)';
+      x.strokeStyle = ov.color || '#ffffff';
+      x.lineWidth = Math.max(1.5, u * 0.004 * sc);
+      if (ov.shape === 'circle') {
+        x.beginPath();
+        x.arc(ox, oy, sz / 2, 0, Math.PI * 2);
+        x.fill();
+        x.stroke();
+      } else if (ov.shape === 'ring') {
+        x.beginPath();
+        x.arc(ox, oy, sz / 2, 0, Math.PI * 2);
+        x.stroke();
+      } else if (ov.shape === 'line') {
+        x.beginPath();
+        x.moveTo(ox - sz / 2, oy);
+        x.lineTo(ox + sz / 2, oy);
+        x.stroke();
+      } else {
+        x.beginPath();
+        x.roundRect(ox - sz / 2, oy - sz / 2, sz, sz, sz * 0.14);
+        x.fill();
+        x.stroke();
+      }
+    } else if (ov.kind === 'logo') {
+      const img = app.logos?.get(ov.logoId || Lg.id || '');
+      if (img) {
+        const lw = u * 0.14 * sc;
+        const lh = lw * (img.height || 1) / (img.width || 1);
+        x.drawImage(img, ox - lw / 2, oy - lh / 2, lw, lh);
+      }
+    }
     x.restore();
   }
   

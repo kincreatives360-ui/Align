@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { Renderer } from '../../render/Renderer';
 import { buildFrame } from '../../engine/buildFrame';
-import { syncLabels } from '../../engine/layout';
+import { overlayLayerBox, syncLabels } from '../../engine/layout';
 import { useProject } from '../../state/store';
 import { useClock } from '../../state/clockStore';
+import { useUi } from '../../state/uiStore';
+import { mat4, lookAt } from '../../engine/math';
+import type { FrameDescriptor } from '../../state/types';
 import { setMediaChangeListener, setVideosPlaying, elementFor } from '../../media/mediaSource';
 import { syncVideos } from '../../media/video';
 import { getCachedLogo, getLogoElement } from '../../brand/brand';
@@ -12,9 +15,20 @@ import { resolveAtTime } from '../../engine/timing';
 import { morphFrame } from '../../engine/morph';
 import { shotAsProjectState } from '../../state/shots';
 import { byId } from '../../templates/registry';
-import { onSurfaceTemplateLoaded, renderSurfaceFrame, renderSurfaceMorph } from '../../templates/surface/surfaceBridge';
+import {
+  hitTestSurfaceSolarLayer,
+  onSurfaceTemplateLoaded,
+  renderSurfaceFrame,
+  renderSurfaceMorph,
+} from '../../templates/surface/surfaceBridge';
 import { TextAnimationRenderer } from '../../textEffects/TextAnimationRenderer';
 import { isTextAnimation } from '../../templates/textAnimations';
+import { shotEffectiveDuration } from '../../engine/timing';
+import { syncAudioPlayback, applyAudioBeatReact } from '../../media/audio';
+import { applyShotKeyframes } from '../../engine/keyframes';
+import { addFiles } from '../../media/ingest';
+import { toast } from '../../state/toastStore';
+import { TransformOverlay } from './TransformOverlay';
 
 /** Cap the backing store at 2x so a 3x phone does not render 9 pixels per CSS pixel. */
 const MAX_DPR = 2;
@@ -48,8 +62,58 @@ const overlayStyle: React.CSSProperties = {
  *   3. Draw if anything changed: project edit, playhead moved (play, scrub, arrow
  *      keys), canvas resized, context restored, or a media file finished loading.
  */
+function hitTestAlignCard(desc: FrameDescriptor | null, nx: number, ny: number): number | null {
+  if (!desc || !desc.cards.length || desc.W <= 0 || desc.H <= 0) return null;
+  const cam = desc.camera;
+  const proj = mat4.perspective(cam.fov, desc.W / desc.H, 0.05, 200);
+  const view = lookAt(cam.eye, cam.target || [0, 0, 0], cam.up || [0, 1, 0]);
+  const vp = mat4.mul(proj, view);
+
+  const hits: { index: number; depth: number }[] = [];
+  for (let i = 0; i < desc.cards.length; i++) {
+    const c = desc.cards[i];
+    if (c.opacity <= 0.02) continue;
+    const m = c.m || mat4.model(c.x, c.y, c.z, c.rx, c.ry, c.rz, c.sx, c.sy);
+    const mvp = mat4.mul(vp, m);
+    const hw = c.w * 0.5;
+    const hh = c.h * 0.5;
+    const corners: [number, number][] = [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]];
+    let minX = 2, maxX = -2, minY = 2, maxY = -2;
+    for (const [cx, cy] of corners) {
+      const px = mvp[0] * cx + mvp[4] * cy + mvp[12];
+      const py = mvp[1] * cx + mvp[5] * cy + mvp[13];
+      const pw = mvp[3] * cx + mvp[7] * cy + mvp[15];
+      if (Math.abs(pw) < 1e-4) continue;
+      const sx = (px / pw) * 0.5 + 0.5;
+      const sy = 0.5 - (py / pw) * 0.5;
+      if (sx < minX) minX = sx;
+      if (sx > maxX) maxX = sx;
+      if (sy < minY) minY = sy;
+      if (sy > maxY) maxY = sy;
+    }
+    if (nx >= minX && nx <= maxX && ny >= minY && ny <= maxY) {
+      const depth = mat4.transform(view, c.x, c.y, c.z)[2];
+      hits.push({ index: i, depth });
+    }
+  }
+  if (!hits.length) return null;
+  hits.sort((a, b) => b.depth - a.depth);
+  return hits[0].index;
+}
+
 export function StageCanvas() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const lastDescRef = useRef<FrameDescriptor | null>(null);
+  const dragRef = useRef<{
+    startX: number;
+    startY: number;
+    moved: boolean;
+    shift: boolean;
+    orbit0: number;
+    tilt0: number;
+    zoom0: number;
+  } | null>(null);
+  const canvasSelection = useUi(s => s.canvasSelection);
   const [error, setError] = useState<string | null>(null);
   const [lost, setLost] = useState(false);
 
@@ -140,6 +204,7 @@ export function StageCanvas() {
       }
 
       const store = useProject.getState();
+      syncAudioPlayback(store.state.audio, t, clockState.playing);
       if (!(store.dirty || force || t !== lastT)) return;
       const urgent = store.dirty || force;
       if (clockState.playing && t !== lastT && !isPreviewFrameDue(lastDrawAt, now, store.state.animation.previewFps, urgent)) return;
@@ -155,19 +220,38 @@ export function StageCanvas() {
           (shots[0]?.timing.trimIn ?? 0) > 0 ||
           (shots[0]?.timing.trimOut ?? 0) > 0;
         const resolved = isMultishot ? resolveAtTime(shots, t) : null;
-        const primaryState = resolved
+        const rawPrimary = resolved
           ? shotAsProjectState(store.state, resolved.primary.shot)
           : store.state;
+        const primaryShot = resolved ? resolved.primary.shot : shots[0];
+        const primaryDuration = primaryShot ? shotEffectiveDuration(primaryShot) : 6;
         const primaryTime = resolved ? resolved.primary.localTime : t;
+        const keyframedPrimary = primaryShot
+          ? applyShotKeyframes(rawPrimary, primaryShot, primaryTime, primaryDuration)
+          : rawPrimary;
+        const primaryState = applyAudioBeatReact(keyframedPrimary, t);
 
         const desc = buildFrame(primaryState, primaryTime, cssW, cssH);
         desc.W = pw;
         desc.H = ph;
+        lastDescRef.current = desc;
 
-        const toDesc = resolved?.incoming
+        const incomingState = resolved?.incoming
           ? (() => {
-              const incState = shotAsProjectState(store.state, resolved.incoming.shot);
-              const d = buildFrame(incState, resolved.incoming.localTime, cssW, cssH);
+              const rawInc = shotAsProjectState(store.state, resolved.incoming.shot);
+              const kfInc = applyShotKeyframes(
+                rawInc,
+                resolved.incoming.shot,
+                resolved.incoming.localTime,
+                shotEffectiveDuration(resolved.incoming.shot),
+              );
+              return applyAudioBeatReact(kfInc, t);
+            })()
+          : null;
+
+        const toDesc = resolved?.incoming && incomingState
+          ? (() => {
+              const d = buildFrame(incomingState, resolved.incoming.localTime, cssW, cssH);
               d.W = pw;
               d.H = ph;
               return d;
@@ -184,20 +268,22 @@ export function StageCanvas() {
             logos.set(item.id, el);
           }
         }
-        const logoId = primaryState.style.logo?.id;
-        if (logoId && !logos.has(logoId)) {
-          const cached = getCachedLogo(logoId);
-          if (cached) {
-            logos.set(logoId, cached);
-          } else {
-            void getLogoElement(logoId).then(() => { force = true; });
+        const logoIdsToFetch = [
+          primaryState.style.logo?.id,
+          ...(primaryState.style.overlays ?? []).map(o => o.logoId),
+        ].filter((id): id is string => Boolean(id));
+        for (const logoId of logoIdsToFetch) {
+          if (!logos.has(logoId)) {
+            const cached = getCachedLogo(logoId);
+            if (cached) {
+              logos.set(logoId, cached);
+            } else {
+              void getLogoElement(logoId).then(() => { force = true; });
+            }
           }
         }
         const primaryLayer = byId(primaryState.templateId).kind === 'surface'
           ? renderSurfaceFrame(primaryState, primaryTime, pw, ph)
-          : null;
-        const incomingState = resolved?.incoming
-          ? shotAsProjectState(store.state, resolved.incoming.shot)
           : null;
         const incomingLayer = incomingState && resolved?.incoming && byId(incomingState.templateId).kind === 'surface'
           ? renderSurfaceFrame(incomingState, resolved.incoming.localTime, pw, ph)
@@ -286,9 +372,265 @@ export function StageCanvas() {
     };
   }, []);
 
+  const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (e.button !== 0) return;
+    const cam = useProject.getState().state.style.camera;
+    dragRef.current = {
+      startX: e.clientX,
+      startY: e.clientY,
+      moved: false,
+      shift: e.shiftKey,
+      orbit0: cam.orbit,
+      tilt0: cam.tilt,
+      zoom0: cam.zoom,
+    };
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const drag = dragRef.current;
+    if (!drag) return;
+    const dx = e.clientX - drag.startX;
+    const dy = e.clientY - drag.startY;
+    if (!drag.moved && Math.hypot(dx, dy) > 4) {
+      drag.moved = true;
+    }
+    if (!drag.moved) return;
+
+    if (drag.shift || e.shiftKey) {
+      const nextZoom = Math.max(0.1, Math.min(6, Number((drag.zoom0 - dy * 0.008).toFixed(2))));
+      useProject.getState().set('style.camera.zoom', nextZoom);
+    } else {
+      const nextOrbit = Math.max(-180, Math.min(180, Number((drag.orbit0 + dx * 0.35).toFixed(1))));
+      const nextTilt = Math.max(-180, Math.min(180, Number((drag.tilt0 + dy * 0.35).toFixed(1))));
+      useProject.getState().mutate(s => ({
+        ...s,
+        style: {
+          ...s.style,
+          camera: { ...s.style.camera, orbit: nextOrbit, tilt: nextTilt },
+        },
+      }));
+    }
+  };
+
+  const handlePointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const drag = dragRef.current;
+    dragRef.current = null;
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+    if (!drag) return;
+    if (drag.moved) {
+      useProject.getState().commit();
+      useUi.getState().setCanvasSelection({ kind: 'camera' });
+      return;
+    }
+
+    const rect = e.currentTarget.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const nx = (e.clientX - rect.left) / rect.width;
+    const ny = (e.clientY - rect.top) / rect.height;
+
+    const state = useProject.getState().state;
+    const ui = useUi.getState();
+    const tpl = byId(state.templateId);
+
+    if (tpl.surface?.familyId === 'universe') {
+      const hitSolar = hitTestSurfaceSolarLayer(nx, ny);
+      if (hitSolar) {
+        ui.setCanvasSelection({ kind: 'solar-layer', id: hitSolar });
+        ui.setRail('motion');
+        ui.setLeftTab('controls');
+        ui.openSection('solar-elements');
+        return;
+      }
+    }
+
+    const overlays = state.style.overlays ?? [];
+    for (let i = overlays.length - 1; i >= 0; i--) {
+      const ov = overlays[i];
+      if (!ov.on) continue;
+      const box = overlayLayerBox(ov, 1000, 1000, state.composition.padding);
+      if (Math.abs(nx - box.cx) <= Math.max(0.06, box.w / 2) && Math.abs(ny - box.cy) <= Math.max(0.05, box.h / 2)) {
+        ui.setCanvasSelection({ kind: 'overlay', id: ov.id });
+        ui.setRail('text');
+        ui.openSection('layouts-overlays');
+        return;
+      }
+    }
+
+    if (state.style.title.on && state.style.title.text.trim()) {
+      const ty = state.style.title.y ?? 0.5;
+      if (Math.abs(ny - ty) < 0.08 && nx > 0.12 && nx < 0.88) {
+        ui.setCanvasSelection({ kind: 'title' });
+        ui.setRail('text');
+        return;
+      }
+    }
+
+    if (state.style.labels.on) {
+      const inCornerX = nx < 0.32 || nx > 0.68;
+      const inCornerY = ny < 0.16 || ny > 0.84;
+      if (inCornerX && inCornerY) {
+        ui.setCanvasSelection({ kind: 'labels' });
+        ui.setRail('text');
+        return;
+      }
+    }
+
+    if (state.style.logo.on) {
+      const pos = state.style.logo.pos;
+      const hitLogo =
+        (pos === 'tl' && nx < 0.25 && ny < 0.25) ||
+        (pos === 'tr' && nx > 0.75 && ny < 0.25) ||
+        (pos === 'bl' && nx < 0.25 && ny > 0.75) ||
+        (pos === 'br' && nx > 0.75 && ny > 0.75) ||
+        (pos === 'center' && Math.abs(nx - 0.5) < 0.18 && Math.abs(ny - 0.5) < 0.18);
+      if (hitLogo) {
+        ui.setCanvasSelection({ kind: 'logo' });
+        ui.setRail('text');
+        return;
+      }
+    }
+
+    const alignCard = tpl.kind === 'surface' ? null : hitTestAlignCard(lastDescRef.current, nx, ny);
+    const hitSurfaceCard = tpl.kind === 'surface' && nx > 0.15 && nx < 0.85 && ny > 0.12 && ny < 0.88;
+    if (alignCard !== null || hitSurfaceCard) {
+      const cardIdx = alignCard ?? 0;
+      if (alignCard !== null && state.style.blur.on && lastDescRef.current?.cards?.length) {
+        const zs = lastDescRef.current.cards.map(c => c.z ?? 0);
+        const minZ = Math.min(...zs);
+        const maxZ = Math.max(...zs);
+        const focus = maxZ - minZ > 0.001
+          ? Number(((zs[cardIdx] - minZ) / (maxZ - minZ)).toFixed(2))
+          : 0.5;
+        useProject.getState().set('style.blur.focus', focus);
+        useProject.getState().commit();
+      }
+      ui.setCanvasSelection({ kind: 'card', index: cardIdx });
+      ui.setRail('motion');
+      ui.setLeftTab('controls');
+      ui.setRightTab('visual');
+      ui.openSection('v-cards');
+      return;
+    }
+
+    ui.setCanvasSelection({ kind: 'camera' });
+    ui.setRightTab('visual');
+    ui.openSection('v-cam');
+  };
+
+  const handlePointerCancel = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    dragRef.current = null;
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+  };
+
+  const handleWheel = (e: React.WheelEvent<HTMLCanvasElement>) => {
+    const cam = useProject.getState().state.style.camera;
+    const nextZoom = Math.max(0.1, Math.min(6, Number((cam.zoom - e.deltaY * 0.0012).toFixed(2))));
+    useProject.getState().set('style.camera.zoom', nextZoom);
+    useProject.getState().commit();
+  };
+
+  const handleDragOver = (e: React.DragEvent<HTMLCanvasElement>) => {
+    if (
+      e.dataTransfer.types.includes('application/x-align-media') ||
+      e.dataTransfer.types.includes('Files')
+    ) {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'copy';
+    }
+  };
+
+  const handleDrop = async (e: React.DragEvent<HTMLCanvasElement>) => {
+    e.preventDefault();
+    const rect = e.currentTarget.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const nx = (e.clientX - rect.left) / rect.width;
+    const ny = (e.clientY - rect.top) / rect.height;
+
+    const state = useProject.getState().state;
+    const tpl = byId(state.templateId);
+    const hitCard = tpl.kind === 'surface' ? null : hitTestAlignCard(lastDescRef.current, nx, ny);
+    const sel = useUi.getState().canvasSelection;
+    const cardIndex = hitCard ?? (sel?.kind === 'card' ? sel.index : 0);
+
+    const mediaId = e.dataTransfer.getData('application/x-align-media');
+    if (mediaId) {
+      const item = state.media.images.find(m => m.id === mediaId);
+      if (!item) return;
+      useProject.getState().mutate(s => ({
+        ...s,
+        media: {
+          ...s.media,
+          pins: { ...(s.media.pins ?? {}), [cardIndex]: mediaId },
+        },
+      }));
+      useProject.getState().commit();
+      toast(`Pinned "${item.name}" to Card #${cardIndex + 1}`);
+      return;
+    }
+
+    if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+      const prevLen = useProject.getState().state.media.images.length;
+      const added = await addFiles(e.dataTransfer.files);
+      if (added > 0) {
+        const nextImages = useProject.getState().state.media.images;
+        const firstNew = nextImages[prevLen];
+        if (firstNew) {
+          useProject.getState().mutate(s => ({
+            ...s,
+            media: {
+              ...s.media,
+              pins: { ...(s.media.pins ?? {}), [cardIndex]: firstNew.id },
+            },
+          }));
+          useProject.getState().commit();
+          toast(`Pinned "${firstNew.name}" to Card #${cardIndex + 1}`);
+        }
+      }
+    }
+  };
+
+  const selectionLabel =
+    canvasSelection?.kind === 'camera'
+      ? 'Camera · Drag to orbit, Shift+drag to zoom'
+      : canvasSelection?.kind === 'card'
+        ? `Card #${canvasSelection.index + 1}`
+        : canvasSelection?.kind === 'title'
+          ? 'Title'
+          : canvasSelection?.kind === 'labels'
+            ? 'Corner Labels'
+            : canvasSelection?.kind === 'logo'
+              ? 'Logo'
+              : canvasSelection?.kind === 'solar-layer'
+                ? 'Solar Element'
+                : canvasSelection?.kind === 'overlay'
+                  ? 'Overlay Layer · Drag to move, corners to scale'
+                  : null;
+
   return (
     <>
-      <canvas ref={canvasRef} id="canvas" data-lost={lost ? '1' : undefined} />
+      <canvas
+        ref={canvasRef}
+        id="canvas"
+        data-lost={lost ? '1' : undefined}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerCancel}
+        onWheel={handleWheel}
+        onDragOver={handleDragOver}
+        onDrop={(e) => { void handleDrop(e); }}
+      />
+      <TransformOverlay />
+      {selectionLabel && (
+        <div className="stage-sel-pill">
+          {selectionLabel}
+        </div>
+      )}
       {(error || lost) && (
         <div style={overlayStyle} role="status">
           {error ? `The preview can't start: ${error}` : 'The graphics context was lost. Restoring…'}

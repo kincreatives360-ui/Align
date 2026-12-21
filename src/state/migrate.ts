@@ -34,6 +34,19 @@ function mergeStyle(unknown: unknown): ProjectState['style'] {
       if (key in target[group]) target[group][key] = value;
     }
   }
+  const rawFx = incoming.fx;
+  if (rawFx && typeof rawFx === 'object') {
+    if (rawFx.grainOn === undefined && Number(rawFx.grain ?? 0) > 0) base.fx.grainOn = true;
+    if (rawFx.vignetteOn === undefined && Number(rawFx.vignette ?? 0) !== 0) base.fx.vignetteOn = true;
+    if (rawFx.bloomOn === undefined && Number(rawFx.bloom ?? 0) > 0) base.fx.bloomOn = true;
+    if (rawFx.chromaOn === undefined && Number(rawFx.chroma ?? 0) !== 0) base.fx.chromaOn = true;
+    if (rawFx.contrastOn === undefined && rawFx.contrast !== undefined && Number(rawFx.contrast) !== 1) base.fx.contrastOn = true;
+    if (rawFx.saturationOn === undefined && rawFx.saturation !== undefined && Number(rawFx.saturation) !== 1) base.fx.saturationOn = true;
+    if (rawFx.exposureOn === undefined && rawFx.exposure !== undefined && Number(rawFx.exposure) !== 1) base.fx.exposureOn = true;
+  }
+  if (Array.isArray(incoming.overlays)) {
+    base.overlays = structuredClone(incoming.overlays as unknown as ProjectState['style']['overlays']);
+  }
   return base;
 }
 
@@ -71,7 +84,14 @@ function normalizeShot(
       ...(raw.composition ?? {}),
       distribution: { ...DEFAULT_COMPOSITION.distribution, ...(raw.composition?.distribution ?? {}) },
     },
-    media: { ...fresh.media, ...(raw.media ?? {}), images: raw.media?.images ?? [] },
+    media: {
+      ...fresh.media,
+      ...(raw.media ?? {}),
+      images: raw.media?.images ?? [],
+      pins: raw.media?.pins && typeof raw.media.pins === 'object' ? { ...raw.media.pins } : undefined,
+    },
+    keyframes: raw.keyframes && typeof raw.keyframes === 'object' ? structuredClone(raw.keyframes) : undefined,
+    easingCurve: Array.isArray(raw.easingCurve) && raw.easingCurve.length === 4 ? raw.easingCurve : undefined,
     timing: {
       trimIn: Math.max(0, Number(raw.timing?.trimIn) || 0),
       trimOut: Math.max(0, Number(raw.timing?.trimOut) || 0),
