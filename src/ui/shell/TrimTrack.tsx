@@ -5,6 +5,7 @@ import { useProject } from '../../state/store';
 import { useClock } from '../../state/clockStore';
 import { useUi } from '../../state/uiStore';
 import { sequenceTimeline, shotBaseDuration } from '../../engine/timing';
+import { getBeatMarkers, snapThresholdSec, snapTime } from '../../engine/timelineSnap';
 import { renderShotThumb } from '../../render/thumbnailManager';
 import { ResetIcon } from '../icons/ResetIcon';
 import { CheckIcon } from '../icons/CheckIcon';
@@ -67,12 +68,18 @@ export function TrimTrack({ shot }: Props) {
     const target = e.currentTarget;
     target.setPointerCapture(e.pointerId);
 
-    const updateFromClientX = (clientX: number) => {
+    const updateFromClientX = (clientX: number, shiftKey = false) => {
       const strip = stripRef.current;
       if (!strip) return;
       const rect = strip.getBoundingClientRect();
       const frac = Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width)));
-      const t = frac * baseDur;
+      let t = frac * baseDur;
+      if (useUi.getState().snapToGrid && !shiftKey) {
+        const grid: number[] = [];
+        for (let s = 0; s <= baseDur + 1e-4; s += 0.5) grid.push(Number(s.toFixed(3)));
+        for (const b of getBeatMarkers(useProject.getState().state.audio, baseDur)) grid.push(b);
+        t = snapTime(t, grid, snapThresholdSec(baseDur, rect.width));
+      }
       if (edge === 'in') {
         const nextIn = Math.max(0, Math.min(baseDur - trimOut - MIN_REMAINING, t));
         useProject.getState().updateShotTiming(shot.id, { trimIn: Number(nextIn.toFixed(2)) }, false);
@@ -82,7 +89,7 @@ export function TrimTrack({ shot }: Props) {
       }
     };
 
-    const move = (ev: PointerEvent) => updateFromClientX(ev.clientX);
+    const move = (ev: PointerEvent) => updateFromClientX(ev.clientX, ev.shiftKey);
     const up = () => {
       target.removeEventListener('pointermove', move);
       target.removeEventListener('pointerup', up);

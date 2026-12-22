@@ -1,5 +1,7 @@
 import { create } from 'zustand';
 import { useProject } from './store';
+import { useUi } from './uiStore';
+import { sequenceTimeline } from '../engine/timing';
 
 /**
  * The playhead.
@@ -31,7 +33,20 @@ export const useClock = create<ClockStore>((set, get) => ({
   playing: false,
 
   advance: dt => {
-    set({ t: get().t + dt });
+    const wa = useUi.getState().workArea;
+    let next = get().t + dt;
+    if (wa.enabled && (wa.in !== null || wa.out !== null)) {
+      const total = sequenceTimeline(useProject.getState().state.shots).totalDuration;
+      if (total > 0) {
+        const loopIn = Math.max(0, wa.in ?? 0);
+        const loopOut = Math.min(total, wa.out ?? total);
+        const span = loopOut - loopIn;
+        if (span > 0.1 && (next < loopIn || next >= loopOut)) {
+          next = loopIn + (((next - loopIn) % span + span) % span);
+        }
+      }
+    }
+    set({ t: next });
     markDirty();
   },
   seek: t => {
@@ -51,7 +66,9 @@ export const useClock = create<ClockStore>((set, get) => ({
     markDirty();
   },
   restart: () => {
-    set({ t: 0 });
+    const wa = useUi.getState().workArea;
+    const startT = wa.enabled && wa.in !== null ? wa.in : 0;
+    set({ t: startT });
     markDirty();
   },
 }));

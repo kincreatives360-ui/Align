@@ -17,6 +17,8 @@ import { isTextAnimation } from '../templates/textAnimations';
 import { getLogoElement } from '../brand/brand';
 import { applyShotKeyframes } from '../engine/keyframes';
 import { applyAudioBeatReact } from '../media/audio';
+import { evalCameraStops } from '../engine/layerAnimators';
+import { renderShotLayers } from '../engine/kineticLayerRenderer';
 
 /**
  * Produce the file for the current export settings.
@@ -64,7 +66,7 @@ function resolveExportStates(state: ProjectState, T: number) {
       })()
     : null;
 
-  return { resolved, primaryState, primaryTime, incState };
+  return { resolved, primaryState, primaryTime, primaryShot, primaryDur: primaryDuration, incState };
 }
 
 function makeAppLike(state: ProjectState, renderer: Renderer, logos: Map<string, HTMLImageElement>, textRenderer: TextAnimationRenderer): AppLike {
@@ -85,7 +87,20 @@ function makeAppLike(state: ProjectState, renderer: Renderer, logos: Map<string,
         : null;
     },
     drawExport: (T: number, W: number, H: number) => {
-      const { resolved, primaryState, primaryTime, incState } = resolveExportStates(state, T);
+      const { resolved, primaryState, primaryTime, primaryShot, primaryDur, incState } = resolveExportStates(state, T);
+      if (primaryShot?.cameraStops && primaryShot.cameraStops.length > 0) {
+        const normT = primaryDur > 0 ? primaryTime / primaryDur : 0;
+        const camInterp = evalCameraStops(
+          primaryShot.cameraStops,
+          primaryShot.cameraPathMode ?? 'spline',
+          normT,
+          primaryState.style.camera,
+        );
+        primaryState.style = {
+          ...primaryState.style,
+          camera: { ...primaryState.style.camera, ...camInterp },
+        };
+      }
       const desc = buildFrame(primaryState, primaryTime, W, H, { resBoost: 1.15 });
       syncLabels({ state: primaryState, logos, labelCanvas: null, renderer, textOverlay }, W, H, primaryTime);
       const primaryLayer = byId(primaryState.templateId).kind === 'surface'
@@ -128,6 +143,20 @@ function makeAppLike(state: ProjectState, renderer: Renderer, logos: Map<string,
       } else {
         renderer.render(desc, null, primaryLayer);
       }
+      if (primaryShot?.layers && primaryShot.layers.some(l => l.visible)) {
+        const composited = renderShotLayers(
+          primaryShot.layers,
+          renderer.canvas,
+          W,
+          H,
+          primaryTime,
+          primaryDur,
+          primaryState.media.images,
+        );
+        if (composited) {
+          renderer.drawFullCanvasOverlay(composited, W, H);
+        }
+      }
     },
     snapshot: (T: number, W: number, H: number, opts = {}) => {
       const bg = state.style.bg;
@@ -136,12 +165,26 @@ function makeAppLike(state: ProjectState, renderer: Renderer, logos: Map<string,
         // explicit opts.transparent === false overrides project background
         // opts.opaque forces opaque regardless
         bg.transparent = opts.opaque ? false : (opts.transparent === undefined ? wasTransparent : opts.transparent);
-        const { resolved, primaryState, primaryTime, incState } = resolveExportStates(state, T);
+        const { resolved, primaryState, primaryTime, primaryShot, primaryDur, incState } = resolveExportStates(state, T);
+        if (primaryShot?.cameraStops && primaryShot.cameraStops.length > 0) {
+          const normT = primaryDur > 0 ? primaryTime / primaryDur : 0;
+          const camInterp = evalCameraStops(
+            primaryShot.cameraStops,
+            primaryShot.cameraPathMode ?? 'spline',
+            normT,
+            primaryState.style.camera,
+          );
+          primaryState.style = {
+            ...primaryState.style,
+            camera: { ...primaryState.style.camera, ...camInterp },
+          };
+        }
         const desc = buildFrame(primaryState, primaryTime, W, H, { resBoost: 1.15 });
         syncLabels({ state: primaryState, logos, labelCanvas: null, renderer, textOverlay }, W, H, primaryTime);
         const primaryLayer = byId(primaryState.templateId).kind === 'surface'
           ? renderSurfaceFrame(primaryState, primaryTime, W, H)
           : null;
+        let imgData: ImageData;
         if (resolved?.incoming && resolved.transition && incState) {
           const toDesc = buildFrame(incState, resolved.incoming.localTime, W, H, { resBoost: 1.15 });
           const incomingLayer = byId(incState.templateId).kind === 'surface'
@@ -160,23 +203,46 @@ function makeAppLike(state: ProjectState, renderer: Renderer, logos: Map<string,
                 H,
                 tr.morphSpread ?? 0.45,
               );
-              return renderer.snapshot(morphFrame(desc, toDesc, resolved.transition.progress, tr), undefined, morphedLayer);
-            }
-            if (primaryLayer || incomingLayer) {
-              return renderer.snapshotTransition(desc, toDesc, {
+              imgData = renderer.snapshot(morphFrame(desc, toDesc, resolved.transition.progress, tr), undefined, morphedLayer);
+            } else if (primaryLayer || incomingLayer) {
+              imgData = renderer.snapshotTransition(desc, toDesc, {
                 ...tr,
                 kind: 'blur',
                 progress: resolved.transition.progress,
               }, undefined, primaryLayer, incomingLayer);
+            } else {
+              imgData = renderer.snapshot(morphFrame(desc, toDesc, resolved.transition.progress, tr));
             }
-            return renderer.snapshot(morphFrame(desc, toDesc, resolved.transition.progress, tr));
+          } else {
+            imgData = renderer.snapshotTransition(desc, toDesc, {
+              ...tr,
+              progress: resolved.transition.progress,
+            }, undefined, primaryLayer, incomingLayer);
           }
-          return renderer.snapshotTransition(desc, toDesc, {
-            ...tr,
-            progress: resolved.transition.progress,
-          }, undefined, primaryLayer, incomingLayer);
+        } else {
+          imgData = renderer.snapshot(desc, undefined, primaryLayer);
         }
-        return renderer.snapshot(desc, undefined, primaryLayer);
+        if (primaryShot?.layers && primaryShot.layers.some(l => l.visible) && typeof document !== 'undefined') {
+          const tmp = document.createElement('canvas');
+          tmp.width = W;
+          tmp.height = H;
+          const tCtx = tmp.getContext('2d');
+          if (tCtx) {
+            tCtx.putImageData(imgData, 0, 0);
+            const composited = renderShotLayers(
+              primaryShot.layers,
+              tmp,
+              W,
+              H,
+              primaryTime,
+              primaryDur,
+              primaryState.media.images,
+            );
+            const cCtx = composited?.getContext('2d');
+            if (cCtx) return cCtx.getImageData(0, 0, W, H);
+          }
+        }
+        return imgData;
       } finally {
         bg.transparent = wasTransparent;
       }

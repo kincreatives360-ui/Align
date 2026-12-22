@@ -26,6 +26,9 @@ import { isTextAnimation } from '../../templates/textAnimations';
 import { shotEffectiveDuration } from '../../engine/timing';
 import { syncAudioPlayback, applyAudioBeatReact } from '../../media/audio';
 import { applyShotKeyframes } from '../../engine/keyframes';
+import { evalCameraStops } from '../../engine/layerAnimators';
+import { renderShotLayers } from '../../engine/kineticLayerRenderer';
+import { syncProceduralSfx } from '../../media/sfxEngine';
 import { addFiles } from '../../media/ingest';
 import { toast } from '../../state/toastStore';
 import { TransformOverlay } from './TransformOverlay';
@@ -229,6 +232,25 @@ export function StageCanvas() {
           ? applyShotKeyframes(rawPrimary, primaryShot, primaryTime, primaryDuration)
           : rawPrimary;
         const primaryState = applyAudioBeatReact(keyframedPrimary, t);
+        if (primaryShot?.cameraStops && primaryShot.cameraStops.length > 0) {
+          const normT = primaryDuration > 0 ? primaryTime / primaryDuration : 0;
+          const camInterp = evalCameraStops(
+            primaryShot.cameraStops,
+            primaryShot.cameraPathMode ?? 'spline',
+            normT,
+            primaryState.style.camera,
+          );
+          primaryState.style = {
+            ...primaryState.style,
+            camera: { ...primaryState.style.camera, ...camInterp },
+          };
+        }
+        syncProceduralSfx(
+          store.state.sfx,
+          primaryTime,
+          clockState.playing,
+          Boolean(primaryShot?.layers?.some(l => l.visible && l.animators.length > 0)),
+        );
 
         const desc = buildFrame(primaryState, primaryTime, cssW, cssH);
         desc.W = pw;
@@ -328,6 +350,20 @@ export function StageCanvas() {
               }
             } else {
               renderer.render(desc, null, primaryLayer);
+            }
+            if (primaryShot?.layers && primaryShot.layers.some(l => l.visible)) {
+              const composited = renderShotLayers(
+                primaryShot.layers,
+                renderer.canvas,
+                pw,
+                ph,
+                primaryTime,
+                primaryDuration,
+                primaryState.media.images,
+              );
+              if (composited) {
+                renderer.drawFullCanvasOverlay(composited, pw, ph);
+              }
             }
           }
         };

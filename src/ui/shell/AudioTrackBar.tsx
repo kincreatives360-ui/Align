@@ -1,6 +1,7 @@
 import { useProject } from '../../state/store';
 import { useClock } from '../../state/clockStore';
 import { syncAudioPlayback } from '../../media/audio';
+import { CloseIcon } from '../icons/CloseIcon';
 import { Switch } from '../controls/Toggle';
 
 interface Props {
@@ -95,7 +96,7 @@ export function AudioTrackBar({ totalDuration }: Props) {
             useProject.getState().commit();
           }}
         >
-          ×
+          <CloseIcon size={12} />
         </button>
       </div>
 

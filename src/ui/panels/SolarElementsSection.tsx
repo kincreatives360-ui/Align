@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useProject } from '../../state/store';
 import { useUi } from '../../state/uiStore';
 import { byId } from '../../templates/registry';
+import { CloseIcon } from '../icons/CloseIcon';
 import {
   applyAlignParamsToDef,
   getMediaImagePool,
@@ -252,7 +253,7 @@ export function SolarElementsSection() {
                     removeLayer(layer.id);
                   }}
                 >
-                  ×
+                  <CloseIcon size={11} />
                 </button>
               </div>
 

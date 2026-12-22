@@ -167,7 +167,30 @@ export type CardMaterial =
   | 'crt'
   | 'ceramic'
   | 'risograph'
-  | 'mercury';
+  | 'mercury'
+  | 'liquid-chrome'
+  | 'holographic-foil'
+  | 'grass'
+  | 'wildflowers'
+  | 'neon'
+  | 'neon-sign'
+  | 'inflated'
+  | 'balloon'
+  | 'vinyl-toy'
+  | 'clay'
+  | 'fluffy'
+  | 'jelly'
+  | 'cloud'
+  | 'cotton-candy'
+  | 'pearls'
+  | 'cross-stitch'
+  | 'charcoal'
+  | 'pencil'
+  | 'particles'
+  | 'fireflies'
+  | 'acid-blur'
+  | 'fire'
+  | 'ice';
 export type TitleAnim = 'fade' | 'rise' | 'pop' | 'type' | 'slide'
   | 'cursor-scramble' | 'proofread' | 'telegram' | 'loupe' | 'overtype' | 'autocomplete'
   | 'multi-cursor' | 'swipe' | 't9' | 'find-all' | 'collaborators' | 'live-captions'
@@ -428,6 +451,307 @@ export interface ShotTransition {
   morphSpread?: number;
 }
 
+/* ------------------------------------------------------------------ */
+/* Per-Shot Layers, Modular Animators, Shaders, Camera Stops & SFX    */
+/* ------------------------------------------------------------------ */
+
+export type LayerKind = 'text' | 'shape' | 'style' | 'shader' | 'media';
+
+export interface StyleStackEntry {
+  id: string;
+  isRecipe?: boolean;
+  isLookSection?: boolean;
+  intensity: number;
+  speed: number;
+  params: Record<string, ParamValue>;
+}
+
+export type LayerBlendMode =
+  | 'normal'
+  | 'darken'
+  | 'multiply'
+  | 'color-burn'
+  | 'lighten'
+  | 'screen'
+  | 'color-dodge'
+  | 'overlay'
+  | 'soft-light'
+  | 'hard-light'
+  | 'difference'
+  | 'exclusion'
+  | 'hue'
+  | 'saturation'
+  | 'color'
+  | 'luminosity';
+
+export type AnimatorCategory =
+  | 'layout'
+  | 'transform'
+  | 'appearance'
+  | 'reveal'
+  | 'frame'
+  | 'type'
+  | 'noise';
+
+export type AnimatorSelector =
+  | 'wave'
+  | 'random'
+  | 'once'
+  | 'pulse'
+  | 'wiggle'
+  | 'music'
+  | 'constant';
+
+export type AnimatorSplit = 'letters' | 'words' | 'lines' | 'whole';
+
+export type AnimatorEasing =
+  | 'linear'
+  | 'ease'
+  | 'ease-in'
+  | 'ease-out'
+  | 'ease-in-out'
+  | 'sine-in-out'
+  | 'quad-out'
+  | 'cubic-out'
+  | 'cubic-in-out'
+  | 'quart-out'
+  | 'quint-out'
+  | 'expo-out'
+  | 'circ-out'
+  | 'back-out'
+  | 'bounce-out'
+  | 'elastic-out'
+  | 'spring-soft'
+  | 'spring-bouncy'
+  | 'spring-wobbly';
+
+export interface LayerAnimator {
+  id: string;
+  on: boolean;
+  category: AnimatorCategory;
+  /** e.g. 'move', 'scale', 'rotate', 'skew', 'blur', 'fade', 'glow', 'scramble', 'typewriter', 'axis', 'tracking', 'wiggle', 'boil' */
+  type: string;
+  selector: AnimatorSelector;
+  split: AnimatorSplit;
+  easing: AnimatorEasing;
+  /** Primary strength/amount (0..2) */
+  amount: number;
+  /** Secondary axis/parameter (e.g. X/Y/angle/hue) */
+  amountY?: number;
+  period: number;
+  speed: number;
+  phase: number;
+  blendIn: number;
+  blendOut: number;
+  invert?: boolean;
+  /** 0 = smooth 60fps; > 0 = stop-motion frame rate (e.g. 8, 12, 15) */
+  stopMotionFps?: number;
+  /** Variable font axis tag when type === 'axis' (e.g. 'wght', 'opsz', 'wdth') */
+  axisTag?: string;
+}
+
+export interface RepeaterConfig {
+  on: boolean;
+  copies: number;
+  distribution: 'stack' | 'centered' | 'grid';
+  offsetX: number;
+  offsetY: number;
+  scaleStep: number;
+  rotateStep: number;
+  skewStep: number;
+  fadeStep: number;
+  delaySpread: number;
+  mirror: 'none' | 'alternate';
+  copyColors?: string[];
+}
+
+export interface MovementConfig {
+  path: 'none' | 'circle' | 'bounce' | 's-curve';
+  turnsPerSec: number;
+  radius: number;
+  phase: number;
+  turnAlongPath?: boolean;
+}
+
+export type ShapeKind =
+  | 'rectangle'
+  | 'capsule'
+  | 'circle'
+  | 'triangle'
+  | 'diamond'
+  | 'pentagon'
+  | 'hexagon'
+  | 'star';
+
+export interface LayerDecorations {
+  outline?: { on: boolean; width: number; color: string; opacity: number; position: 'outside' | 'center' | 'inside' };
+  shadow?: { on: boolean; offsetX: number; offsetY: number; blur: number; color: string; opacity: number };
+  bgBlur?: { on: boolean; blur: number; tintOpacity: number };
+}
+
+export interface WordCyclerConfig {
+  on: boolean;
+  preset: string;
+  words: string[];
+  hold: number;
+  transition: number;
+}
+
+export interface TextPathConfig {
+  type: 'none' | 'wave' | 'serpentine' | 'frame' | 'arc';
+  amplitude: number;
+  frequency: number;
+  offset: number;
+}
+
+export interface TextDeformConfig {
+  type: 'none' | 'flag' | 'arc' | 'wedge' | 'barrel' | 'drip' | 'arch' | 'shear';
+  amount: number;
+  speed: number;
+}
+
+export interface Text3DConfig {
+  type: 'none' | 'ring' | 'sphere' | 'helix' | 'twisted-bar' | 'stack' | 'cube' | 'sheet';
+  tiltX: number;
+  tiltY: number;
+  speed: number;
+  depthTint: number;
+}
+
+export interface SelectionAnnotConfig {
+  type:
+    | 'none'
+    | 'frame-select'
+    | 'phone-select'
+    | 'marker'
+    | 'corners-select'
+    | 'marching-ants'
+    | 'invert-select'
+    | 'transform-select'
+    | 'caret-select'
+    | 'circle-it'
+    | 'hand-underline'
+    | 'scribble-out'
+    | 'hand-box'
+    | 'brackets'
+    | 'spotlight'
+    | 'vector-scan';
+  color: string;
+  thickness: number;
+  progress: number;
+}
+
+export interface ShaderRegion {
+  /** Normalized 0..1 center X/Y and width/height */
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  radius: number;
+  softEdge: number;
+}
+
+export interface ShotLayer {
+  id: string;
+  name: string;
+  kind: LayerKind;
+  visible: boolean;
+  opacity: number;
+  blendMode: LayerBlendMode;
+  /** Normalized timeline window [0..1] within the shot */
+  start: number;
+  end: number;
+  /** Normalized offset (-0.5..0.5) */
+  x: number;
+  y: number;
+  scale: number;
+  rotation: number;
+  flipX?: boolean;
+  flipY?: boolean;
+  material?: CardMaterial;
+  animators: LayerAnimator[];
+  repeater?: RepeaterConfig;
+  movement?: MovementConfig;
+  decorations?: LayerDecorations;
+
+  // Text layer payload
+  text?: {
+    content: string;
+    font: string;
+    size: number;
+    weight: number;
+    lineHeight: number;
+    letterSpacing: number;
+    align: 'left' | 'center' | 'right';
+    color: string;
+    colorEnd?: string;
+    gradient?: boolean;
+    gradientAngle?: number;
+    axes?: Record<string, number>;
+    cycler?: WordCyclerConfig;
+    path?: TextPathConfig;
+    deform?: TextDeformConfig;
+    shape3d?: Text3DConfig;
+    selection?: SelectionAnnotConfig;
+    marquee?: 'none' | 'ticker' | 'credits';
+    /** Applied text preset id from TEXT_PRESETS and its parameter values. */
+    presetId?: string;
+    presetParams?: Record<string, ParamValue>;
+  };
+
+  // Shape layer payload
+  shape?: {
+    kind: ShapeKind;
+    width: number;
+    height: number;
+    cornerRadius: number;
+    color: string;
+    colorEnd?: string;
+    gradient?: boolean;
+  };
+
+  // Shader / Style Adjustment layer payload
+  shader?: {
+    /** Either a style/shader id (58 styles) or recipe id (40 recipes) */
+    id: string;
+    isRecipe?: boolean;
+    intensity: number;
+    speed: number;
+    params: Record<string, ParamValue>;
+    region?: ShaderRegion;
+  };
+  /** Multi-style adjustment stack (supports stacking multiple styles & look sections on one layer). */
+  styles?: StyleStackEntry[];
+
+  // Media layer payload
+  media?: {
+    mediaId: string;
+    fit: 'cover' | 'contain';
+    cornerRadius: number;
+  };
+}
+
+export interface CameraStop {
+  id: string;
+  /** Normalized time 0..1 */
+  time: number;
+  orbit: number;
+  tilt: number;
+  zoom: number;
+  fov: number;
+  shake?: number;
+}
+
+export type CameraPathMode = 'straight' | 'arc' | 'spline';
+
+export interface SfxSettings {
+  enabled: boolean;
+  preset: 'auto' | 'click' | 'whoosh' | 'pop' | 'mechanical';
+  volume: number;
+  pitch: number;
+  duckingDb: number;
+}
+
 export interface ShotState {
   id: string;
   name: string;
@@ -445,6 +769,11 @@ export interface ShotState {
   keyframes?: Record<string, Keyframe[]>;
   /** Optional custom cubic-bezier [x1, y1, x2, y2] for keyframe interpolation. */
   easingCurve?: [number, number, number, number];
+  /** Per-shot composited layers (text, vector shapes, shaders/recipes, media). */
+  layers?: ShotLayer[];
+  /** Multi-stop camera path keyframes. */
+  cameraStops?: CameraStop[];
+  cameraPathMode?: CameraPathMode;
 }
 
 export interface ProjectState {
@@ -456,6 +785,8 @@ export interface ProjectState {
   activeShotId: string;
   /** Optional timeline audio track with beat-sync settings. */
   audio?: AudioTrackState | null;
+  /** Procedural motion SFX and audio ducking settings. */
+  sfx?: SfxSettings;
   templateId: string;
   /** Values for the active template's parameters, keyed by param key. */
   params: Record<string, ParamValue>;

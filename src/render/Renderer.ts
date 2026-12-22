@@ -484,6 +484,16 @@ export class Renderer {
     gl.bindVertexArray(null);
   }
 
+  /** Composite a full-frame 2D canvas (per-shot layers & shaders) onto the active framebuffer. */
+  drawFullCanvasOverlay(overlay: HTMLCanvasElement, W: number, H: number): void {
+    const gl = this.gl;
+    if (gl.isContextLost()) return;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, W, H);
+    gl.disable(gl.BLEND);
+    this.drawLayerCanvas(overlay, W, H);
+  }
+
   drawCards(desc: FrameDescriptor, entries: FaceEntry[]): void {
     const gl = this.gl;
     const { W, H } = desc;

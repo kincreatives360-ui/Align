@@ -41,6 +41,7 @@ interface ProjectStore {
   reorderShots: (fromIndex: number, toIndex: number) => void;
   splitShot: (shotId: string, splitAtLocalTime: number, baseDuration: number) => void;
   updateShotTiming: (shotId: string, timing: Partial<ShotTiming>, commitHistory?: boolean) => void;
+  updateShotSpeed: (shotId: string, speed: number, commitHistory?: boolean) => void;
   updateTransition: (shotId: string, transition: Partial<ShotTransition>, commitHistory?: boolean) => void;
 
   undo: () => void;
@@ -229,6 +230,23 @@ export const useProject = create<ProjectStore>((set, get) => ({
     };
     const shots = cur.shots.slice();
     shots[idx] = { ...prev, timing: nextTiming };
+    const next = syncActiveShotToRoot({ ...cur, shots });
+    if (commitHistory) {
+      get().replace(next);
+    } else {
+      set({ state: next, rev: get().rev + 1, dirty: true });
+      persist(next);
+    }
+  },
+
+  updateShotSpeed: (shotId, speed, commitHistory = true) => {
+    const cur = get().state;
+    const idx = cur.shots.findIndex(s => s.id === shotId);
+    if (idx < 0) return;
+    const clamped = Math.max(0.25, Math.min(4, Number(speed.toFixed(2))));
+    const prev = cur.shots[idx];
+    const shots = cur.shots.slice();
+    shots[idx] = { ...prev, animation: { ...prev.animation, speed: clamped } };
     const next = syncActiveShotToRoot({ ...cur, shots });
     if (commitHistory) {
       get().replace(next);

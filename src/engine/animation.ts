@@ -7,10 +7,11 @@ export function isPreviewFrameDue(lastDrawAt: number, now: number, fps: number, 
   return urgent || !Number.isFinite(lastDrawAt) || now - lastDrawAt >= 1000 / Math.max(1, fps);
 }
 
-/** Duration of a complete forward (or forward/reverse) cycle. */
+/** Duration of a complete forward (or forward/reverse) cycle, scaled by playback speed. */
 export function animationLoopDuration(templateDuration: number, animation: AnimationState): number {
   const base = Math.max(0.5, animation.duration > 0 ? animation.duration : templateDuration);
-  return base * (animation.alternate ? 2 : 1);
+  const speed = Math.max(0.05, animation.speed || 1);
+  return Math.max(0.2, (base * (animation.alternate ? 2 : 1)) / speed);
 }
 
 /** Resolve the shared motion settings into a stable, periodic phase. */

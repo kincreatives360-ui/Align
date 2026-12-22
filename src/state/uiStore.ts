@@ -18,11 +18,19 @@ export type CanvasSelection =
 
 interface UiStore {
   /** Which left-hand rail button is active. */
-  rail: 'motion' | 'media' | 'text' | 'project';
+  rail: 'motion' | 'text' | 'styles' | 'materials' | 'media' | 'project';
+  /** Whether the left panel is expanded. */
+  leftOpen: boolean;
+  /** Left panel width in px (desktop). */
+  leftWidth: number;
   /** Sub-tab inside the Motion rail section. */
   leftTab: 'templates' | 'controls';
   /** Which right-hand inspector tab is showing. */
   rightTab: 'visual' | 'export';
+  /** Whether the right panel is expanded. */
+  rightOpen: boolean;
+  /** Right panel width in px (desktop). */
+  rightWidth: number;
   /** Thirds grid over the canvas. Preview only, never exported. */
   guides: boolean;
   /** Template browser search box. */
@@ -37,8 +45,18 @@ interface UiStore {
   transitionShotId: string | null;
   /** Horizontal timeline zoom factor (1 = fit to width). */
   timelineZoom: number;
+  /** Whether the timeline is collapsed to a compact 1-row transport bar. */
+  timelineCollapsed: boolean;
+  /** Whether per-shot layer sub-tracks are expanded in the timeline. */
+  timelineLayersOpen: boolean;
+  /** Currently selected ShotLayer id across Timeline and LayersPanel. */
+  selectedLayerId: string | null;
   /** Whether scrubbing the playhead auto-selects the shot under the playhead. */
   followPlayhead: boolean;
+  /** Whether timeline drags snap to grid, shot edges, and audio beats. */
+  snapToGrid: boolean;
+  /** Temporary In/Out playback loop region on the timeline. */
+  workArea: { in: number | null; out: number | null; enabled: boolean };
   /** User-saved custom colour swatches (persisted in localStorage). */
   customPalette: string[];
   /** Currently selected on-canvas element (preview only, never exported). */
@@ -49,8 +67,14 @@ interface UiStore {
   mobileDrawerOpen: boolean;
 
   setRail: (rail: UiStore['rail']) => void;
+  toggleRailSection: (rail: UiStore['rail']) => void;
+  setLeftOpen: (open: boolean) => void;
+  setLeftWidth: (width: number) => void;
   setLeftTab: (tab: UiStore['leftTab']) => void;
   setRightTab: (tab: UiStore['rightTab']) => void;
+  toggleRightSection: (tab: UiStore['rightTab']) => void;
+  setRightOpen: (open: boolean) => void;
+  setRightWidth: (width: number) => void;
   setMobileTab: (tab: UiStore['mobileTab']) => void;
   setMobileDrawerOpen: (open: boolean) => void;
   toggleGuides: () => void;
@@ -63,7 +87,15 @@ interface UiStore {
   closeTrim: () => void;
   openTransition: (shotId: string | null) => void;
   setTimelineZoom: (zoom: number) => void;
+  toggleTimelineCollapsed: () => void;
+  toggleTimelineLayers: () => void;
+  setSelectedLayerId: (id: string | null) => void;
   toggleFollowPlayhead: () => void;
+  toggleSnapToGrid: () => void;
+  setWorkIn: (t: number) => void;
+  setWorkOut: (t: number) => void;
+  toggleWorkArea: () => void;
+  clearWorkArea: () => void;
   addPaletteColor: (hex: string) => void;
   removePaletteColor: (hex: string) => void;
 }
@@ -87,10 +119,39 @@ function savePalette(palette: string[]): void {
   } catch { /* ignore */ }
 }
 
+export const DEFAULT_LEFT_WIDTH = 292;
+export const DEFAULT_RIGHT_WIDTH = 316;
+
+function loadPanelWidths(): { left: number; right: number } {
+  try {
+    const raw = localStorage.getItem('ac-panel-widths');
+    if (raw) {
+      const p = JSON.parse(raw);
+      return {
+        left: typeof p.left === 'number' ? Math.max(220, Math.min(480, p.left)) : DEFAULT_LEFT_WIDTH,
+        right: typeof p.right === 'number' ? Math.max(240, Math.min(520, p.right)) : DEFAULT_RIGHT_WIDTH,
+      };
+    }
+  } catch { /* ignore */ }
+  return { left: DEFAULT_LEFT_WIDTH, right: DEFAULT_RIGHT_WIDTH };
+}
+
+function savePanelWidths(left: number, right: number): void {
+  try {
+    localStorage.setItem('ac-panel-widths', JSON.stringify({ left, right }));
+  } catch { /* ignore */ }
+}
+
+const initialWidths = loadPanelWidths();
+
 export const useUi = create<UiStore>(set => ({
   rail: 'motion',
+  leftOpen: true,
+  leftWidth: initialWidths.left,
   leftTab: 'templates',
   rightTab: 'visual',
+  rightOpen: true,
+  rightWidth: initialWidths.right,
   guides: false,
   search: '',
   openCats: {},
@@ -98,15 +159,42 @@ export const useUi = create<UiStore>(set => ({
   trimShotId: null,
   transitionShotId: null,
   timelineZoom: 1,
+  timelineCollapsed: false,
+  timelineLayersOpen: false,
+  selectedLayerId: null,
   followPlayhead: true,
+  snapToGrid: true,
+  workArea: { in: null, out: null, enabled: false },
   customPalette: loadPalette(),
   canvasSelection: null,
   mobileTab: 'templates',
   mobileDrawerOpen: true,
 
-  setRail: rail => set({ rail }),
+  setRail: rail => set({ rail, leftOpen: true }),
+  toggleRailSection: rail =>
+    set(s => (s.leftOpen && s.rail === rail ? { leftOpen: false } : { rail, leftOpen: true })),
+  setLeftOpen: leftOpen => set({ leftOpen }),
+  setLeftWidth: w =>
+    set(s => {
+      const leftWidth = Math.max(220, Math.min(480, Math.round(w)));
+      savePanelWidths(leftWidth, s.rightWidth);
+      return { leftWidth };
+    }),
   setLeftTab: leftTab => set({ leftTab }),
-  setRightTab: rightTab => set({ rightTab, transitionShotId: null }),
+  setRightTab: rightTab => set({ rightTab, rightOpen: true, transitionShotId: null }),
+  toggleRightSection: tab =>
+    set(s =>
+      s.rightOpen && s.rightTab === tab && !s.transitionShotId
+        ? { rightOpen: false }
+        : { rightTab: tab, rightOpen: true, transitionShotId: null },
+    ),
+  setRightOpen: rightOpen => set({ rightOpen }),
+  setRightWidth: w =>
+    set(s => {
+      const rightWidth = Math.max(240, Math.min(520, Math.round(w)));
+      savePanelWidths(s.leftWidth, rightWidth);
+      return { rightWidth };
+    }),
   setMobileTab: mobileTab => set({ mobileTab, mobileDrawerOpen: true }),
   setMobileDrawerOpen: mobileDrawerOpen => set({ mobileDrawerOpen }),
   toggleGuides: () => set(s => ({ guides: !s.guides })),
@@ -125,9 +213,28 @@ export const useUi = create<UiStore>(set => ({
   setCanvasSelection: canvasSelection => set({ canvasSelection }),
   openTrim: trimShotId => set({ trimShotId }),
   closeTrim: () => set({ trimShotId: null }),
-  openTransition: transitionShotId => set({ transitionShotId }),
+  openTransition: transitionShotId => set(s => ({ transitionShotId, rightOpen: transitionShotId ? true : s.rightOpen })),
   setTimelineZoom: zoom => set({ timelineZoom: Math.max(1, Math.min(6, zoom)) }),
+  toggleTimelineCollapsed: () => set(s => ({ timelineCollapsed: !s.timelineCollapsed })),
+  toggleTimelineLayers: () => set(s => ({ timelineLayersOpen: !s.timelineLayersOpen })),
+  setSelectedLayerId: selectedLayerId => set({ selectedLayerId }),
   toggleFollowPlayhead: () => set(s => ({ followPlayhead: !s.followPlayhead })),
+  toggleSnapToGrid: () => set(s => ({ snapToGrid: !s.snapToGrid })),
+  setWorkIn: t =>
+    set(s => {
+      const clean = Math.max(0, Number(t.toFixed(2)));
+      const out = s.workArea.out !== null && s.workArea.out > clean + 0.1 ? s.workArea.out : null;
+      return { workArea: { in: clean, out, enabled: true } };
+    }),
+  setWorkOut: t =>
+    set(s => {
+      const clean = Math.max(0.1, Number(t.toFixed(2)));
+      const inPt = s.workArea.in !== null && s.workArea.in < clean - 0.1 ? s.workArea.in : null;
+      return { workArea: { in: inPt, out: clean, enabled: true } };
+    }),
+  toggleWorkArea: () =>
+    set(s => ({ workArea: { ...s.workArea, enabled: !s.workArea.enabled } })),
+  clearWorkArea: () => set({ workArea: { in: null, out: null, enabled: false } }),
   addPaletteColor: hex =>
     set(s => {
       const norm = hex.toLowerCase();

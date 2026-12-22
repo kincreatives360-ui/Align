@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useProject } from '../../state/store';
+import { CloseIcon } from '../icons/CloseIcon';
 import { useClock } from '../../state/clockStore';
 import { getActiveShot } from '../../state/shots';
 import { getPath } from '../../state/path';
@@ -143,7 +144,7 @@ export function KeyframesSection() {
                 aria-label={`Delete keyframe at ${Math.round(kf.time * 100)}%`}
                 onClick={() => removeKeyframe(kf.time)}
               >
-                ×
+                <CloseIcon size={11} />
               </button>
             </div>
           ))}

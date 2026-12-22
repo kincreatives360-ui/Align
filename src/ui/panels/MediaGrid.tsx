@@ -1,6 +1,7 @@
 import { useProject } from '../../state/store';
 import { MediaItemCard } from './MediaItemCard';
 import { useDragReorder } from '../../hooks/useDragReorder';
+import { CloseIcon } from '../icons/CloseIcon';
 
 const EMPTY_PINS: Record<number, string> = {};
 
@@ -68,7 +69,7 @@ export function MediaGrid() {
                       commit();
                     }}
                   >
-                    ×
+                    <CloseIcon size={11} />
                   </button>
                 </span>
               );

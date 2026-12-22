@@ -43,6 +43,12 @@ describe('shared animation timing', () => {
     expect(isPreviewFrameDue(1000, 1001, 30, true)).toBe(true);
   });
 
+  it('scales loop duration inversely with animation speed', () => {
+    const base = newProject().animation;
+    expect(animationLoopDuration(10, { ...base, speed: 2 })).toBe(5);
+    expect(animationLoopDuration(10, { ...base, speed: 0.5 })).toBe(20);
+  });
+
   it('fills shared animation and composition defaults when migrating existing projects', () => {
     const oldProject = { ...newProject(), animation: undefined, composition: undefined };
     const migrated = migrate(oldProject);

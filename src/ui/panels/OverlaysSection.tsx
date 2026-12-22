@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useProject } from '../../state/store';
 import { useUi } from '../../state/uiStore';
 import { loadBrand } from '../../brand/brand';
+import { CloseIcon } from '../icons/CloseIcon';
 import type {
   OverlayAnchor,
   OverlayAnim,
@@ -174,7 +175,7 @@ export function OverlaysSection() {
                       updateOverlays(list => list.filter(x => x.id !== ov.id), true);
                     }}
                   >
-                    ×
+                    <CloseIcon size={11} />
                   </button>
                 </div>
               );

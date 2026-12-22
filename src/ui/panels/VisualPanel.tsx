@@ -2,8 +2,9 @@ import { useState } from 'react';
 import { useProject } from '../../state/store';
 import { getPath, setPath } from '../../state/path';
 import { sectionModified, type ControlSection } from '../../state/controls';
-import { BASE_SECTIONS, STYLES_SECTIONS } from './sections';
+import { BASE_SECTIONS } from './sections';
 import { PRESET_KEYS, STYLE_PRESETS, presetBg } from '../presets';
+import { CloseIcon } from '../icons/CloseIcon';
 import { loadCustomLooks, saveCustomLook, deleteCustomLook, type CustomLook } from '../../state/customLooks';
 import { Section } from '../controls/Section';
 import { ControlRenderer } from '../controls/ControlRenderer';
@@ -135,8 +136,6 @@ export function VisualPanel() {
     );
   };
 
-  const stylesModified = STYLES_SECTIONS.some(s => sectionModified(s, state));
-
   return (
     <>
       <div className="look-section">
@@ -205,7 +204,7 @@ export function VisualPanel() {
                   aria-label={`Delete look ${look.name}`}
                   onClick={() => setCustomLooks(deleteCustomLook(look.id))}
                 >
-                  ×
+                  <CloseIcon size={11} />
                 </button>
               </div>
             ))}
@@ -214,30 +213,6 @@ export function VisualPanel() {
       </div>
 
       {BASE_SECTIONS.map(renderSection)}
-
-      <Section
-        id="v-styles"
-        title="Styles"
-        subtitle="Shadow, glass & effects"
-        flat
-        modified={stylesModified}
-        onReset={() => {
-          useProject.getState().mutate(s => {
-            let next = s;
-            for (const sec of STYLES_SECTIONS) {
-              for (const control of sec.controls) {
-                if (control.type === 'header') continue;
-                next = setPath(next, control.path, control.def);
-              }
-              if (sec.togglePath) next = setPath(next, sec.togglePath, false);
-            }
-            return next;
-          });
-          useProject.getState().commit();
-        }}
-      >
-        {STYLES_SECTIONS.map(renderSection)}
-      </Section>
     </>
   );
 }
