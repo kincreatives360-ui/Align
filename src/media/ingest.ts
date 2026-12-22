@@ -3,9 +3,22 @@ import { useProject } from '../state/store';
 import { register } from '../state/mediaRegistry';
 import { putUrl } from './objectUrls';
 import { putMedia } from './store';
+import { unzipSync } from 'fflate';
 
 const IMAGE = /^image\//;
 const VIDEO = /^video\//;
+const EXT_MIME: Record<string, string> = {
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  webp: 'image/webp',
+  gif: 'image/gif',
+  avif: 'image/avif',
+  svg: 'image/svg+xml',
+  mp4: 'video/mp4',
+  webm: 'video/webm',
+  mov: 'video/quicktime',
+};
 const nextId = () => `m-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
 /** Read a file's pixel size without decoding the whole thing into the page. */
@@ -38,15 +51,47 @@ function classify(file: File): 'image' | 'video' | null {
   return null;
 }
 
+async function expandZipFiles(files: Iterable<File>): Promise<File[]> {
+  const expanded: File[] = [];
+  for (const file of files) {
+    const isZip =
+      file.name.toLowerCase().endsWith('.zip') ||
+      file.type === 'application/zip' ||
+      file.type === 'application/x-zip-compressed';
+    if (!isZip) {
+      expanded.push(file);
+      continue;
+    }
+    try {
+      const entries = unzipSync(new Uint8Array(await file.arrayBuffer()));
+      const names = Object.keys(entries).sort();
+      for (const name of names) {
+        if (name.endsWith('/') || name.includes('__MACOSX/')) continue;
+        const base = name.split('/').pop() ?? name;
+        if (!base || base.startsWith('.')) continue;
+        const ext = base.split('.').pop()?.toLowerCase() ?? '';
+        const mime = EXT_MIME[ext];
+        if (!mime) continue;
+        const data = entries[name];
+        expanded.push(new File([data.slice()], base, { type: mime }));
+      }
+    } catch {
+      /* skip invalid zip */
+    }
+  }
+  return expanded;
+}
+
 /**
- * Turn dropped or picked files into media items and append them in order.
- * Anything we cannot read is skipped with a toast rather than breaking the
- * whole batch.
+ * Turn dropped or picked files (including .zip archives) into media items and
+ * append them in order. Anything we cannot read is skipped rather than breaking
+ * the whole batch.
  */
 export async function addFiles(files: Iterable<File>): Promise<number> {
   const accepted: MediaItem[] = [];
+  const flatFiles = await expandZipFiles(files);
 
-  for (const file of files) {
+  for (const file of flatFiles) {
     const kind = classify(file);
     if (!kind) continue;
 

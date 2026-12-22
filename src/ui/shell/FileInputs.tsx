@@ -15,7 +15,7 @@ export function FileInputs() {
         ref={imagesRef}
         type="file"
         id="fileImgs"
-        accept="image/*,video/*"
+        accept="image/*,video/*,.zip,application/zip"
         multiple
         hidden
         onChange={async e => {

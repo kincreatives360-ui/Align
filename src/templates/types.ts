@@ -104,6 +104,17 @@ export interface CardPose {
 
 export type P = Record<string, ParamValue>;
 
+export interface TemplateMeta {
+  /** Searchable topic, style, and motion keywords. */
+  tags?: string[];
+  /** Primary motion archetype (e.g. 'orbit', 'cascade', 'physics', 'wipe'). */
+  motion?: string;
+  /** Visual mood or aesthetic (e.g. 'minimal', 'editorial', 'glass', 'kinetic'). */
+  mood?: string;
+  /** Spatial arrangement (e.g. 'grid', 'ring', 'tunnel', 'stack'). */
+  layout?: string;
+}
+
 /** A recipe that turns (card index, params, phase) into a pose. */
 export interface Template {
   id: string;
@@ -112,6 +123,10 @@ export interface Template {
   desc?: string;
   isNew?: boolean;
   pro?: boolean;
+  /** Optional explicit search tags. */
+  tags?: string[];
+  /** Optional structured metadata for indexing & search. */
+  meta?: TemplateMeta;
 
   /** Default card count. */
   n: number;

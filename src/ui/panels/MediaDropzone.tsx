@@ -11,7 +11,7 @@ export function MediaDropzone() {
     <button type="button" className="dropzone" onClick={openPicker}>
       <div className="drop-row">
         <PlusIcon />
-        <span>Add images or videos</span>
+        <span>Add images, videos, or ZIP</span>
       </div>
       <div className="hint drop-hint">
         Drop files anywhere, or click to choose

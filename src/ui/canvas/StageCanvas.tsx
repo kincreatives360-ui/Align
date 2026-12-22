@@ -113,7 +113,6 @@ export function StageCanvas() {
     tilt0: number;
     zoom0: number;
   } | null>(null);
-  const canvasSelection = useUi(s => s.canvasSelection);
   const [error, setError] = useState<string | null>(null);
   const [lost, setLost] = useState(false);
 
@@ -594,23 +593,6 @@ export function StageCanvas() {
     }
   };
 
-  const selectionLabel =
-    canvasSelection?.kind === 'camera'
-      ? 'Camera · Drag to orbit, Shift+drag to zoom'
-      : canvasSelection?.kind === 'card'
-        ? `Card #${canvasSelection.index + 1}`
-        : canvasSelection?.kind === 'title'
-          ? 'Title'
-          : canvasSelection?.kind === 'labels'
-            ? 'Corner Labels'
-            : canvasSelection?.kind === 'logo'
-              ? 'Logo'
-              : canvasSelection?.kind === 'solar-layer'
-                ? 'Solar Element'
-                : canvasSelection?.kind === 'overlay'
-                  ? 'Overlay Layer · Drag to move, corners to scale'
-                  : null;
-
   return (
     <>
       <canvas
@@ -626,11 +608,6 @@ export function StageCanvas() {
         onDrop={(e) => { void handleDrop(e); }}
       />
       <TransformOverlay />
-      {selectionLabel && (
-        <div className="stage-sel-pill">
-          {selectionLabel}
-        </div>
-      )}
       {(error || lost) && (
         <div style={overlayStyle} role="status">
           {error ? `The preview can't start: ${error}` : 'The graphics context was lost. Restoring…'}

@@ -105,7 +105,6 @@ svg{display:block}
 .canvas-wrap{position:relative;box-shadow:0 0 0 1px var(--line);border-radius:4px;overflow:hidden;background:
   repeating-conic-gradient(var(--checker1) 0 25%, var(--checker2) 0 50%) 50% / 18px 18px}
 .canvas-wrap canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
-.stage-sel-pill{position:absolute;top:10px;left:50%;transform:translateX(-50%);padding:3px 10px;border-radius:999px;background:var(--panel);color:var(--text);font-size:11px;font-weight:500;pointer-events:none;border:1px solid var(--line);box-shadow:var(--shadow);z-index:4}
 .safe{position:absolute;inset:0;pointer-events:none;display:none}
 .safe.on{display:block}
 .safe::before,.safe::after{content:"";position:absolute;inset:0;background:
@@ -643,7 +642,9 @@ svg{display:block}
 .order-flex{flex:1}
 .search-empty{padding:8px 4px}
 .cat-h-static{cursor:default}
-.tpl-filters{display:flex;flex-wrap:wrap;gap:4px;padding:0 2px 6px}
+.tpl-filter-bar{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:0 2px 6px}
+.tpl-filters{display:flex;flex-wrap:wrap;gap:4px}
+.tpl-count{font-size:11px;font-weight:500;color:var(--dim);white-space:nowrap;font-variant-numeric:tabular-nums}
 .modal-actions{display:flex;gap:8px;justify-content:flex-end}
 .shortcuts-table tr:last-child td{border-bottom:0}
 .shortcuts-table .keys{width:1%;white-space:nowrap;color:var(--dim)}
@@ -747,3 +748,16 @@ svg{display:block}
 .batch-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-top:6px}
 .batch-pill{font:600 11px "JetBrains Mono",monospace;padding:5px 4px;border-radius:6px;border:1px solid var(--line);background:var(--panel2);color:var(--dim);cursor:pointer}
 .batch-pill.on{background:var(--accent);color:var(--accentInk);border-color:var(--accent)}
+
+/* Project search & recovery snapshots */
+.proj-toolbar{display:flex;gap:6px;align-items:center;margin-top:6px}
+.proj-search{flex:1;min-width:0}
+.rec-list{display:flex;flex-direction:column;gap:5px;margin-top:6px}
+.rec-item{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:8px;background:var(--panel2);border:1px solid var(--line)}
+.rec-meta{flex:1;min-width:0}
+.rec-name{font-size:12px;font-weight:600;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* Audio frequency bands */
+.audio-bands{display:inline-flex;gap:2px;background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:1px}
+.audio-band{background:none;border:0;border-radius:5px;color:var(--dim);font-size:11px;padding:2px 6px;cursor:pointer}
+.audio-band.on{background:var(--accent);color:var(--accentInk)}

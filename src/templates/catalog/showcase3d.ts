@@ -1,7 +1,7 @@
 import type { Env, P, Template } from '../types';
 import { ab, clamp01, ease, lerp, M, num, rel, RX, RY, RZ, str, stepU, stripFill, TAU, T, wrap } from '../kit';
 import { adaptReferenceControls } from '../referenceControls';
-import type { ReferenceControl, ReferenceRangeControl, ReferenceSegmentControl, ReferenceSelectControl } from '../referenceControls';
+import type { ReferenceControl, ReferenceRangeControl, ReferenceSegmentControl, ReferenceSelectControl, ReferenceToggleControl } from '../referenceControls';
 
 const PI = Math.PI;
 const range = (key: string, label: string, min: number, max: number, def: number, step = 0.01, extra: Partial<ReferenceRangeControl> = {}): ReferenceRangeControl => ({
@@ -12,6 +12,7 @@ const off = (key: string, label: string, max: number, extra: Partial<ReferenceRa
 const group = (name: string): ReferenceControl => ({ group: name });
 const segment = (key: string, label: string, options: Record<string, string>, def: string): ReferenceSegmentControl => ({ key, label, type: 'seg', options, def });
 const select = (key: string, label: string, options: Record<string, string>, def: string): ReferenceSelectControl => ({ key, label, type: 'select', options, def });
+const toggle = (key: string, label: string, def: boolean): ReferenceToggleControl => ({ key, label, type: 'toggle', def });
 const params = (controls: ReferenceControl[]) => adaptReferenceControls(controls);
 const sstep = (a: number, b: number, value: number): number => {
   const t = clamp01((value - a) / (b - a));
@@ -291,8 +292,8 @@ export const SHOWCASE3D_TEMPLATES: Template[] = [
     desc: 'Photos on a drum that flips forward one card at a time.',
     mods: { poseRy: -20 },
     params: params([
-      group('Layout'), range('gap', 'Gap', 0, 0.8, 0.05), range('drum', 'Drum size', 0.6, 2, 1, 0.01, { unit: '\u00d7' }), range('tiltD', 'Drum tilt', -0.6, 0.6, 0), range('twist', 'Twist', -0.6, 0.6, 0), off('spiral', 'Spiral', 0.5),
-      group('Look'), range('dim', 'Back shade', 0, 1, 0.55), off('fadeBack', 'Back fade', 1), off('pop', 'Front pop', 0.4),
+      group('Layout'), range('gap', 'Gap', 0, 0.8, 0.05), range('drum', 'Drum size', 0.6, 2, 1, 0.01, { unit: '\u00d7' }), range('tiltD', 'Drum tilt', -0.6, 0.6, 0), range('twist', 'Twist', -0.6, 0.6, 0), off('spiral', 'Spiral', 0.5), toggle('soloCard', 'Solo card', false),
+      group('Look'), range('dim', 'Back shade', 0, 1, 0.55), off('fadeBack', 'Back fade', 1), off('pop', 'Front pop', 0.4), range('restCurl', 'Resting curl', 0, 0.6, 0),
     ]),
     fill: (_P, E) => {
       const res = stripFill(E, E.vx, E.w * (1 + num(_P.gap, 0.05)));

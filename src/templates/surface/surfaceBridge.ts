@@ -84,6 +84,33 @@ export function resolveSurfaceDefinition(
   return clone(baseDef);
 }
 
+function isSurfacePresetPending(
+  familyId: string,
+  presetName: string,
+  explicitFile?: string,
+): boolean {
+  const file = explicitFile ?? findPresetFile(familyId, presetName);
+  if (!file) return false;
+  const cacheKey = `${familyId}/${file}`;
+  return !jsonCache.has(cacheKey);
+}
+
+let pendingSurfaceCanvas: HTMLCanvasElement | null = null;
+function getEmptySurfaceLayer(W: number, H: number): HTMLCanvasElement | null {
+  if (typeof document === 'undefined') return null;
+  if (!pendingSurfaceCanvas) pendingSurfaceCanvas = document.createElement('canvas');
+  const w = Math.max(1, W);
+  const h = Math.max(1, H);
+  if (pendingSurfaceCanvas.width !== w || pendingSurfaceCanvas.height !== h) {
+    pendingSurfaceCanvas.width = w;
+    pendingSurfaceCanvas.height = h;
+  } else {
+    const ctx = pendingSurfaceCanvas.getContext('2d');
+    ctx?.clearRect(0, 0, w, h);
+  }
+  return pendingSurfaceCanvas;
+}
+
 /** Apply Align's `state.params` and `state.style` overrides onto a Surface `ComponentDefinition`. */
 export function applyAlignParamsToDef(
   def: ComponentDefinition,
@@ -432,6 +459,11 @@ export function renderSurfaceFrame(
     tpl.surface.file,
   );
   if (!rawDef) return null;
+
+  // Avoid flashing the family's base preset while the target preset JSON is still fetching.
+  if (isSurfacePresetPending(tpl.surface.familyId, tpl.name, tpl.surface.file)) {
+    return getEmptySurfaceLayer(W, H);
+  }
 
   const def = applyAlignParamsToDef(rawDef, state);
   const isThumb = Boolean(opts?.thumb);

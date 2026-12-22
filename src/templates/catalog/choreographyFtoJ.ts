@@ -1,6 +1,6 @@
 import type { Env, Template, CardPose } from '../types';
 import { adaptReferenceControls } from '../referenceControls';
-import type { ReferenceControl, ReferenceRangeControl, ReferenceSegmentControl } from '../referenceControls';
+import type { ReferenceControl, ReferenceRangeControl, ReferenceSegmentControl, ReferenceToggleControl } from '../referenceControls';
 import { ab, aim, clamp01, ease, fillSlots, frame3 as makeFrame3, lerp, M, P_EASE, rel, RX, RY, RZ, stepU, TAU, T, wrap, wrapFade } from '../kit';
 
 const PI = Math.PI;
@@ -20,6 +20,7 @@ const range = (key: string, label: string, min: number, max: number, def: number
 const whole = (key: string, label: string, min: number, max: number, def: number, extra: Partial<ReferenceRangeControl> = {}) => range(key, label, min, max, def, 1, extra);
 const off = (key: string, label: string, max: number, extra: Partial<ReferenceRangeControl> = {}) => range(key, label, 0, max, 0, 0.01, { off: true, ...extra });
 const seg = (key: string, label: string, options: Record<string, string>, def: string): ReferenceSegmentControl => ({ key, label, type: 'seg', options, def });
+const toggle = (key: string, label: string, def: boolean): ReferenceToggleControl => ({ key, label, type: 'toggle', def });
 const G = (group: string): ReferenceControl => ({ group });
 const NEW: Pick<Template, 'cat' | 'frame' | 'isNew'> = { cat: 'choreo', isNew: true, frame: '5:4' };
 const frame3 = (x: number, y: number, z: number, X: number[], Z: number[]) => makeFrame3(x, y, z, X as Vec, Z as Vec);
@@ -88,24 +89,28 @@ const CHOREO_F_TEMPLATES: Template[] = normalizeChoreo((() => {
   {...NEW, id: 'flicker', name: 'Flicker', n: 8, aspect: .8, cardH: 1.22, dur: 9, fov: 30,
     desc: 'Photos riffle past in place like a flip book, slow to a hold, then riffle on.',
     params: [G('Layout'), whole('beats', 'Holds', 1, 4, 2), whole('riffle', 'Cards per riffle', 3, 12, 6), range('stackDepth', 'Pile depth', 0, 1, .5), range('peek', 'Peek', 0, 1, .6),
-      G('Motion'), range('rest', 'Hold', .15, .8, .45), range('snap', 'Snap', 0, 1, .6, .01, {hint: 'riffles faster in the middle, landing gently'}), range('fold', 'Page fold', 0, 1, .55), range('flyIn', 'Fly past', 0, 1, .55),
+      G('Motion'), range('rest', 'Hold', .15, .8, .45), range('snap', 'Snap', 0, 1, .6, .01, {hint: 'riffles faster in the middle, landing gently'}), seg('pacing', 'Pacing', { eased: 'Eased', equal: 'Equal' }, 'eased'), range('fold', 'Page fold', 0, 1, .55), range('flyIn', 'Fly past', 0, 1, .55), range('driftAmt', 'Drift amount', 0, 1, 0), seg('driftDir', 'Drift direction', { up: 'Up', down: 'Down', left: 'Left', right: 'Right' }, 'up'),
       G('Look'), range('curl', 'Page curl', 0, 1.5, .8), range('pileShade', 'Pile shade', 0, .6, .3), off('motionBlur', 'Motion blur', 1)],
     // the slot ring is exactly one loop's worth of cards, so p = 1 lands on p = 0
     fill: (P, _E) => ({count: Math.round(P.beats) * Math.round(P.riffle)}),
     layout(i, P, E){
       const N = E.count, B = Math.round(P.beats), per = Math.round(P.riffle);
-      const u = flickU(E.p, P) % N, r0 = wrap(i - u, N), r = r0 > N - 1 ? r0 - N : r0;
+      const u = (String(P.pacing) === 'equal' ? E.p * N : flickU(E.p, P)) % N, r0 = wrap(i - u, N), r = r0 > N - 1 ? r0 - N : r0;
       const sp = Math.abs(flickU(E.p + .002, P) - flickU(E.p - .002, P)) / .004 / (B * per);
+      const dAmt = Number(P.driftAmt) || 0;
+      const dDir = String(P.driftDir || 'up');
+      const driftX = dAmt * (dDir === 'left' ? -1 : dDir === 'right' ? 1 : 0) * Math.sin(E.p * TAU) * .35;
+      const driftY = dAmt * (dDir === 'up' ? 1 : dDir === 'down' ? -1 : 0) * Math.sin(E.p * TAU) * .35;
       if (r < 0){
         // leaving: fold forward from the bottom edge, rise, curl and dissolve while flying toward the lens
         const t = -r, e = smoother(0, 1, t), h = E.h;
-        const m = M(T(0, -h / 2 + .06 * e, .9 * P.flyIn * e), RX(P.fold * 1.25 * e), T(0, h / 2, 0));
+        const m = M(T(driftX, -h / 2 + .06 * e + driftY, .9 * P.flyIn * e), RX(P.fold * 1.25 * e), T(0, h / 2, 0));
         return {m, s: 1 + .2 * P.flyIn * e, bendY: -P.curl * 1.6 * Math.sin(PI * Math.min(1, t * 1.2)), o: 1 - smoother(.15, .85, t), zBias: .03,
           blur: P.motionBlur * Math.min(1, sp * .15) * e, img: i % E.n};
       }
       // waiting: a short pile behind, each a touch higher and smaller; deepest ones fade in so none ever pops
       const vis = Math.min(5, N - 1.5), e = r, dz = -.18 * P.stackDepth * e - .02 * e, dy = .07 * P.peek * e;
-      return {x: 0, y: dy, z: dz, s: 1 - .025 * e, o: 1 - smoother(vis - 1.5, vis, e), bendY: -P.curl * .25 * clamp01(1 - e) * clamp01(sp * .2),
+      return {x: driftX, y: dy + driftY, z: dz, s: 1 - .025 * e, o: 1 - smoother(vis - 1.5, vis, e), bendY: -P.curl * .25 * clamp01(1 - e) * clamp01(sp * .2),
         b: 1 - P.pileShade * clamp01(e / 3), blur: P.motionBlur * Math.min(1, sp * .1) * clamp01(1 - e), img: i % E.n};
     }},
 
@@ -114,8 +119,8 @@ const CHOREO_F_TEMPLATES: Template[] = normalizeChoreo((() => {
   {...NEW, id: 'bent-marquee', name: 'Bent Marquee', n: 10, aspect: 1.25, cardH: .4, dur: 22, fov: 30,
     desc: 'Curved ribbons of photos wrap around unseen cylinders and cross at angles.',
     params: [G('Layout'), whole('bands', 'Ribbons', 1, 3, 2), range('cross', 'Cross angle', 0, 40, 16, 1, {unit: '°'}), range('radius', 'Cylinder size', .7, 2, 1, .01, {unit: '×'}), range('gap', 'Gap', 0, .5, .08),
-      range('spreadY', 'Ribbon spacing', 0, 1, .35),
-      G('Motion'), whole('laps', 'Turns', 1, 3, 1, {unit: '×'}), seg('flowDir', 'Direction', {alt: 'Opposite', same: 'Same'}, 'alt'), range('surgeM', 'Surge', 0, 1, .2),
+      range('spreadY', 'Ribbon spacing', 0, 1, .35), range('laneBow', 'Lane bow', -1, 1, 0), toggle('upright', 'Cards upright', false),
+      G('Motion'), whole('laps', 'Turns', 1, 3, 1, {unit: '×'}), seg('flowDir', 'Direction', {alt: 'Opposite', same: 'Same'}, 'alt'), range('surgeM', 'Surge', 0, 1, .2), range('bowBreathe', 'Bow breathing', 0, 1, 0),
       G('Look'), range('depthShade', 'Edge shade', 0, .6, .3), range('sideFade', 'Side fade', 0, 1, .7), off('edgeBlur', 'Edge blur', 1)],
     fill(P, E){ const R = Math.max(1.35, E.vx * 1.1) * P.radius, B = Math.round(P.bands), pitch = E.w * (1 + P.gap), per = Math.max(8, Math.floor(TAU * R / pitch));
       return {R, B, per, count: B * per}; },

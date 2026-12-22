@@ -5,6 +5,7 @@ import { Section } from '../controls/Section';
 import { ControlRenderer } from '../controls/ControlRenderer';
 import { SolarElementsSection } from './SolarElementsSection';
 import { KeyframesSection } from './KeyframesSection';
+import { CardBehaviorsSection } from './CardBehaviorsSection';
 import { getPath } from '../../state/path';
 import { setPath } from '../../state/path';
 import type { ControlDef } from '../../state/controls';
@@ -68,6 +69,7 @@ export function ControlsPanel() {
       ))}
 
       <KeyframesSection />
+      <CardBehaviorsSection />
 
       {hasModified && (
         <button

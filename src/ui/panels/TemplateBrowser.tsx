@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useDeferredValue, useMemo, useState } from 'react';
 import { useUi } from '../../state/uiStore';
 import { TEMPLATES } from '../../templates/registry';
+import { indexAllTemplates, matchesTemplateQuery } from '../../templates/metadata';
 import { SearchField } from './SearchField';
 import { CategoryList } from './CategoryList';
 import { SearchResults } from './SearchResults';
@@ -14,39 +15,51 @@ const FILTERS: { id: FilterId; label: string }[] = [
   { id: '3d', label: '3D' },
 ];
 
-/** Search box, quick filters, then one accordion per category with its templates inside. */
+/** Search box, quick filters, template counter, and category/search results. */
 export function TemplateBrowser() {
   const search = useUi(s => s.search);
+  const deferredSearch = useDeferredValue(search);
   const [filter, setFilter] = useState<FilterId>('all');
-  const trimmed = search.trim();
-  const lower = trimmed.toLowerCase();
+  const trimmed = deferredSearch.trim();
 
   const filtering = Boolean(trimmed) || filter !== 'all';
-  const results = filtering
-    ? TEMPLATES.filter(t => {
-        if (filter === 'new' && !t.isNew) return false;
-        if (filter === 'glass' && t.cat !== 'glass' && !t.style?.glass?.on && !t.style?.lens?.on) return false;
-        if (filter === '3d' && t.cat !== '3d' && t.cat !== 'sculpture' && t.cat !== 'ring') return false;
-        if (trimmed && !`${t.name} ${t.desc ?? ''}`.toLowerCase().includes(lower)) return false;
-        return true;
-      })
-    : [];
+
+  const results = useMemo(() => {
+    if (!filtering) return [];
+    indexAllTemplates();
+    return TEMPLATES.filter(t => {
+      if (filter === 'new' && !t.isNew) return false;
+      if (filter === 'glass' && t.cat !== 'glass' && !t.style?.glass?.on && !t.style?.lens?.on) return false;
+      if (filter === '3d' && t.cat !== '3d' && t.cat !== 'sculpture' && t.cat !== 'ring') return false;
+      if (trimmed && !matchesTemplateQuery(t, trimmed)) return false;
+      return true;
+    });
+  }, [filtering, filter, trimmed]);
+
+  const countLabel = filtering
+    ? `${results.length} / ${TEMPLATES.length}`
+    : `${TEMPLATES.length} templates`;
 
   return (
     <>
       <SearchField value={search} onChange={q => useUi.getState().setSearch(q)} />
-      <div className="chips tpl-filters" role="group" aria-label="Filter templates">
-        {FILTERS.map(f => (
-          <button
-            key={f.id}
-            type="button"
-            className={`chip${filter === f.id ? ' on' : ''}`}
-            aria-pressed={filter === f.id}
-            onClick={() => setFilter(f.id)}
-          >
-            {f.label}
-          </button>
-        ))}
+      <div className="tpl-filter-bar">
+        <div className="chips tpl-filters" role="group" aria-label="Filter templates">
+          {FILTERS.map(f => (
+            <button
+              key={f.id}
+              type="button"
+              className={`chip${filter === f.id ? ' on' : ''}`}
+              aria-pressed={filter === f.id}
+              onClick={() => setFilter(f.id)}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
+        <span className="tpl-count" aria-live="polite">
+          {countLabel}
+        </span>
       </div>
       {filtering ? <SearchResults items={results} /> : <CategoryList />}
     </>

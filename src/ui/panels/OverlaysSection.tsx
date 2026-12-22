@@ -69,9 +69,11 @@ function makeOverlay(kind: OverlayKind, count: number, fallbackLogoId: string): 
   };
 }
 
+const EMPTY_OVERLAYS: OverlayLayer[] = [];
+
 /** Multi-layer layout overlay stack: Text, Glass Pills, Vector Shapes, and Logos. */
 export function OverlaysSection() {
-  const overlays = useProject(s => s.state.style.overlays ?? []);
+  const overlays = useProject(s => s.state.style.overlays) ?? EMPTY_OVERLAYS;
   const defaultLogoId = useProject(s => s.state.style.logo.id);
   const mediaImages = useProject(s => s.state.media.images);
   const canvasSelection = useUi(s => s.canvasSelection);

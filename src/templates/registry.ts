@@ -17,6 +17,7 @@ import { CINEMATIC_TEMPLATES } from './catalog/cinematic';
 import { UNFOLD_TEMPLATES } from './catalog/unfold';
 import { TWIST_TEMPLATES } from './catalog/twist';
 import { DECK_TEMPLATES } from './catalog/deck';
+import { STUDIO_EXTRA_TEMPLATES } from './catalog/studioExtras';
 import { SURFACE_CATEGORIES, SURFACE_TEMPLATES } from './catalog/surface';
 
 export const LIQUID_LENS: Template = GLASS_TEMPLATES[0];
@@ -91,6 +92,7 @@ export const TEMPLATES: Template[] = [
   ...UNFOLD_TEMPLATES,
   ...TWIST_TEMPLATES,
   ...DECK_TEMPLATES,
+  ...STUDIO_EXTRA_TEMPLATES,
   ...SURFACE_TEMPLATES,
 ];
 

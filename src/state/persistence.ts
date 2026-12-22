@@ -1,5 +1,6 @@
 import type { ProjectState } from './types';
 import { putProject } from '../media/store';
+import { saveRecovery } from './recovery';
 
 const DRAFT_KEY = 'ac-draft';
 const SAVE_DELAY = 400;
@@ -7,6 +8,34 @@ const PROJECT_SAVE_DELAY = 1200;
 
 let timer: ReturnType<typeof setTimeout> | null = null;
 let projectTimer: ReturnType<typeof setTimeout> | null = null;
+let pendingDraft: ProjectState | null = null;
+
+function writeDraftNow(state: ProjectState): void {
+  try {
+    localStorage.setItem(DRAFT_KEY, JSON.stringify(state));
+    reportSave('saved');
+  } catch {
+    reportSave('error');
+  }
+}
+
+/** Flush any pending debounced draft save immediately (e.g. before page unload). */
+export function flushSave(): void {
+  if (timer !== null) {
+    clearTimeout(timer);
+    timer = null;
+  }
+  if (pendingDraft) {
+    const draft = pendingDraft;
+    pendingDraft = null;
+    writeDraftNow(draft);
+  }
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('beforeunload', flushSave);
+  window.addEventListener('pagehide', flushSave);
+}
 
 /**
  * Debounced write of the working draft to localStorage.
@@ -15,15 +44,13 @@ let projectTimer: ReturnType<typeof setTimeout> | null = null;
  * state every time the user stops touching things for 400ms.
  */
 export function scheduleSave(state: ProjectState): void {
+  pendingDraft = state;
   if (timer !== null) clearTimeout(timer);
   timer = setTimeout(() => {
     timer = null;
-    try {
-      localStorage.setItem(DRAFT_KEY, JSON.stringify(state));
-      reportSave('saved');
-    } catch {
-      reportSave('error');
-    }
+    const draft = pendingDraft;
+    pendingDraft = null;
+    if (draft) writeDraftNow(draft);
   }, SAVE_DELAY);
 }
 
@@ -44,6 +71,7 @@ export function scheduleProjectSave(state: ProjectState): void {
         updatedAt: Date.now(),
       };
       await putProject(project);
+      void saveRecovery(state, false);
       reportSave('saved');
     } catch {
       reportSave('error');

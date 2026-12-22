@@ -21,6 +21,34 @@ const CONTROLS: ValueControl[] = [
     ],
   },
   { type: 'range', path: 'style.anim.speed', label: 'Speed', min: 0.05, max: 8, step: 0.05, def: 1, format: 'multiplier' },
+  {
+    type: 'select',
+    path: 'style.anim.splitMode',
+    label: 'Split',
+    def: 'none',
+    options: [
+      { value: 'none', label: 'Whole title' },
+      { value: 'chars', label: 'Characters' },
+      { value: 'words', label: 'Words' },
+      { value: 'lines', label: 'Lines' },
+    ],
+  },
+  {
+    type: 'select',
+    path: 'style.anim.splitOrder',
+    label: 'Order',
+    def: 'forward',
+    options: [
+      { value: 'forward', label: 'Left to right' },
+      { value: 'reverse', label: 'Right to left' },
+      { value: 'center', label: 'Center out' },
+      { value: 'edges', label: 'Edges in' },
+      { value: 'random', label: 'Random' },
+    ],
+  },
+  { type: 'range', path: 'style.anim.stagger', label: 'Stagger', min: 0, max: 0.25, step: 0.005, def: 0.04, format: 'none' },
+  { type: 'range', path: 'style.anim.waveAmp', label: 'Wave', min: 0, max: 1, step: 0.05, def: 0, format: 'percent' },
+  { type: 'range', path: 'style.anim.skew', label: 'Skew', min: -30, max: 30, step: 1, def: 0, format: 'degrees' },
 ];
 
 export function AnimSection() {

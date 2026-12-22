@@ -36,6 +36,9 @@ export async function ingestAudioFile(file: File): Promise<AudioTrackState> {
   let peaks: number[] = Array.from({ length: PEAK_BARS }, (_, i) =>
     0.25 + 0.55 * Math.abs(Math.sin(i * 0.45)),
   );
+  let bass: number[] = peaks.slice();
+  let mid: number[] = peaks.map(v => v * 0.7);
+  let treble: number[] = peaks.map(v => v * 0.45);
 
   try {
     const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
@@ -46,19 +49,42 @@ export async function ingestAudioFile(file: File): Promise<AudioTrackState> {
       const ch = decoded.getChannelData(0);
       const blockSize = Math.max(1, Math.floor(ch.length / PEAK_BARS));
       const raw: number[] = [];
+      const rawBass: number[] = [];
+      const rawMid: number[] = [];
+      const rawTreb: number[] = [];
       let maxVal = 1e-4;
+      let lp = 0;
+      let bp = 0;
       for (let i = 0; i < PEAK_BARS; i++) {
         const start = i * blockSize;
         const end = Math.min(ch.length, start + blockSize);
         let sum = 0;
+        let bSum = 0;
+        let mSum = 0;
+        let tSum = 0;
         for (let j = start; j < end; j++) {
-          sum += ch[j] * ch[j];
+          const x = ch[j];
+          lp += 0.04 * (x - lp);
+          const hp = x - lp;
+          bp += 0.22 * (hp - bp);
+          const tr = hp - bp;
+          sum += x * x;
+          bSum += lp * lp;
+          mSum += bp * bp;
+          tSum += tr * tr;
         }
-        const rms = Math.sqrt(sum / Math.max(1, end - start));
+        const n = Math.max(1, end - start);
+        const rms = Math.sqrt(sum / n);
         raw.push(rms);
+        rawBass.push(Math.sqrt(bSum / n));
+        rawMid.push(Math.sqrt(mSum / n));
+        rawTreb.push(Math.sqrt(tSum / n));
         if (rms > maxVal) maxVal = rms;
       }
       peaks = raw.map(v => Number(Math.min(1, v / maxVal).toFixed(3)));
+      bass = rawBass.map(v => Number(Math.min(1, (v * 1.25) / maxVal).toFixed(3)));
+      mid = rawMid.map(v => Number(Math.min(1, (v * 1.45) / maxVal).toFixed(3)));
+      treble = rawTreb.map(v => Number(Math.min(1, (v * 1.9) / maxVal).toFixed(3)));
       void ctx.close().catch(() => {});
     }
   } catch {
@@ -90,6 +116,10 @@ export async function ingestAudioFile(file: File): Promise<AudioTrackState> {
     name: file.name,
     duration,
     peaks,
+    bass,
+    mid,
+    treble,
+    reactBand: 'bass',
     volume: 0.85,
     offset: 0,
     beatBpm: estimateBpm(peaks, duration),
@@ -154,13 +184,23 @@ export function audioPulseAt(track: AudioTrackState | null | undefined, t: numbe
   const local = t - (track.offset || 0);
   if (local < 0 || local > track.duration) return 0;
 
+  const band = track.reactBand ?? 'bass';
+  const series =
+    band === 'bass' && track.bass?.length
+      ? track.bass
+      : band === 'mid' && track.mid?.length
+        ? track.mid
+        : band === 'treble' && track.treble?.length
+          ? track.treble
+          : track.peaks;
+
   let env = 0;
-  if (track.peaks.length > 0) {
+  if (series.length > 0) {
     const idx = Math.min(
-      track.peaks.length - 1,
-      Math.max(0, Math.floor((local / track.duration) * track.peaks.length)),
+      series.length - 1,
+      Math.max(0, Math.floor((local / track.duration) * series.length)),
     );
-    env = track.peaks[idx] ?? 0;
+    env = series[idx] ?? 0;
   }
   const bpm = Math.max(40, Math.min(240, track.beatBpm || 120));
   const beatPhase = ((local * bpm) / 60) % 1;

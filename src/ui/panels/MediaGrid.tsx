@@ -2,10 +2,12 @@ import { useProject } from '../../state/store';
 import { MediaItemCard } from './MediaItemCard';
 import { useDragReorder } from '../../hooks/useDragReorder';
 
+const EMPTY_PINS: Record<number, string> = {};
+
 /** The 3-up grid of everything that has been added. */
 export function MediaGrid() {
   const images = useProject(s => s.state.media.images);
-  const pins = useProject(s => s.state.media.pins ?? {});
+  const pins = useProject(s => s.state.media.pins) ?? EMPTY_PINS;
   const set = useProject(s => s.set);
   const commit = useProject(s => s.commit);
 

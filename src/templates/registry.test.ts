@@ -32,6 +32,8 @@ const sourceCategories = {
     ['swap', 'Swap'],
     ['zoom-blur', 'Zoom Blur'],
     ['hero-strip', 'Hero Strip'],
+    ['droste-scale', 'Droste Scale'],
+    ['shape-wipe', 'Shape Wipe'],
   ],
   ring: [
     ['spiral', 'Spiral Collection'],
@@ -56,6 +58,7 @@ const sourceCategories = {
     ['tilted-orbit', 'Tilted Orbit'],
     ['orbit-lanes', 'Orbit Lanes'],
     ['orbit-gallery', 'Orbit Gallery'],
+    ['loop-track', 'Loop Track'],
   ],
   stack: [
     ['stack-shuffle', 'Stack Shuffle'],
@@ -78,6 +81,8 @@ const sourceCategories = {
     ['counter-cols', 'Counter Columns'],
     ['grid-zoom', 'Grid Zoom'],
     ['deal', 'Deal'],
+    ['bento-box', 'Bento Box'],
+    ['mosaic-tiles', 'Mosaic Tiles'],
   ],
   carousel: [
     ['glass-carousel', 'Glass Carousel'],
@@ -110,6 +115,7 @@ const sourceCategories = {
     ['corridor', 'Gallery Walk'],
     ['drift', 'Floating Gallery'],
     ['page-fan', 'Page Fan'],
+    ['corridor-tunnel', 'Corridor Tunnel'],
   ],
   glass: [
     ['lens-slider', 'Liquid Lens'],
@@ -147,6 +153,8 @@ const sourceCategories = {
     ['cradle', "Newton's Cradle"],
     ['ripples', 'Ripple Rings'],
     ['domino-run', 'Domino Run'],
+    ['spline-trail', 'Spline Trail'],
+    ['gravity-pile', 'Gravity Pile'],
   ],
   choreo: [
     ['revolving-door', 'Revolving Door'],
@@ -277,14 +285,14 @@ describe('template categories', () => {
   it('matches the reference template counts by category', () => {
     expect(CATEGORIES.map(category => [category.id, TEMPLATES.filter(template => template.cat === category.id).length])).toEqual([
       ['signature', 10],
-      ['transitions', 10],
+      ['transitions', 12],
       ['carousel', 17],
-      ['ring', 22],
-      ['stack', 20],
-      ['3d', 11],
+      ['ring', 23],
+      ['stack', 22],
+      ['3d', 12],
       ['glass', 4],
       ['gallery', 13],
-      ['kinetic', 14],
+      ['kinetic', 16],
       ['sculpture', 11],
       ['choreo', 40],
       ['cinematic', 13],
@@ -553,6 +561,8 @@ describe('template categories', () => {
       ['cradle', "Newton's Cradle", 5, 1, 0.36, 3.2, undefined, undefined, undefined],
       ['ripples', 'Ripple Rings', 17, 0.8, 0.26, 14, undefined, undefined, undefined],
       ['domino-run', 'Domino Run', 18, 0.64, 0.5, 8, undefined, undefined, undefined],
+      ['spline-trail', 'Spline Trail', 12, 0.8, 0.55, 12, undefined, undefined, undefined],
+      ['gravity-pile', 'Gravity Pile', 14, 0.8, 0.55, 8, undefined, undefined, undefined],
     ]);
 
     expect(values('pendulum')).toMatchObject({ pivot: 0.6, length: 0.6, lenRamp: 0, gap: 0.12, base: 14, stepN: 1, amp: 0.62, phase: 0, swingShade: 0.15, mblur: 0, poseRy: -52, poseRx: 10 });
@@ -619,10 +629,10 @@ describe('template categories', () => {
     const archivedIds = Object.values(sourceCategories).flatMap(category => category.map(([id]) => id));
     const catalogIds = TEMPLATES.filter(t => !t.cat.startsWith('surface-')).map(template => template.id);
 
-    expect(archivedIds).toHaveLength(225);
-    expect(new Set(archivedIds).size).toBe(225);
-    expect(catalogIds).toHaveLength(225);
-    expect(new Set(catalogIds).size).toBe(225);
+    expect(archivedIds).toHaveLength(233);
+    expect(new Set(archivedIds).size).toBe(233);
+    expect(catalogIds).toHaveLength(233);
+    expect(new Set(catalogIds).size).toBe(233);
     expect(catalogIds.sort()).toEqual([...archivedIds].sort());
     expect(CATEGORIES).toHaveLength(34);
     expect(new Set(TEMPLATES.map(template => template.cat))).toEqual(new Set(CATEGORIES.map(category => category.id)));

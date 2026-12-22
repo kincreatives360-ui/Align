@@ -3,7 +3,7 @@ import { Section } from '../controls/Section';
 import { Row } from '../controls/Row';
 import { Switch } from '../controls/Toggle';
 import { CopyIcon } from '../icons/CopyIcon';
-import { toast } from '../../state/toastStore';
+import { copyFramePng } from '../../export/copyPng';
 import { ExportRunButton } from './ExportRunButton';
 
 const FORMATS = [
@@ -83,19 +83,7 @@ export function ExportImageSettings() {
       <button
         type="button"
         className="ib panel-full-center mt-md"
-        onClick={async () => {
-          try {
-            const canvas = document.getElementById('canvas') as HTMLCanvasElement;
-            if (!canvas) throw new Error('Canvas not found');
-            const blob = await new Promise<Blob>((resolve, reject) => {
-              canvas.toBlob(b => b ? resolve(b) : reject(new Error('Failed to copy')), 'image/png');
-            });
-            await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
-            toast('Frame copied to clipboard');
-          } catch (e: any) {
-            toast(e?.message || 'Could not copy frame');
-          }
-        }}
+        onClick={() => { void copyFramePng(); }}
       >
         <CopyIcon /> Copy frame to clipboard
       </button>

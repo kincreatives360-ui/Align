@@ -173,6 +173,7 @@ import { hexToRgb } from './math';
 import { clipLength } from './timing';
 import { canvasContentBounds } from './composition';
 import { isTextAnimation } from '../templates/textAnimations';
+import { drawKineticTitle } from './kineticText';
 
 interface SyncLabelsApp {
   state: ProjectState;
@@ -267,12 +268,14 @@ export function syncLabels(app: SyncLabelsApp, W: number, H: number, T = 0): voi
   const kind = st.style.anim?.kind || 'rise';
   const v = an ? [0, 1, 2].map(k => Math.round(an(k) * 400) / 400) : [1, 1, 1];
   const overlayAnimTick = overlays.some(o => o.on && o.anim !== 'none') ? Math.round(T * 30) : 0;
+  const kineticActive = Boolean(st.style.anim?.on && (st.style.anim.splitMode ?? 'none') !== 'none' && Ti.on && Ti.text && !isTextAnimation(kind));
+  const kineticTick = kineticActive ? Math.round(T * 60) : 0;
   
   const bgColor = st.style.bg.c[0];
   const bgMode = st.style.bg.mode;
   const bgTransparent = st.style.bg.transparent;
   const content = canvasContentBounds(W, H, st.composition.padding);
-  const key = JSON.stringify([L, Ti, Lg, !!logo, v, kind, W, H, bgColor, bgMode, bgTransparent, content.scale, !!app.textOverlay, overlays, overlayAnimTick]);
+  const key = JSON.stringify([L, Ti, Lg, !!logo, v, kind, st.style.anim, W, H, bgColor, bgMode, bgTransparent, content.scale, !!app.textOverlay, overlays, overlayAnimTick, kineticTick]);
   
   const prevKey = labelKeyMap.get(app.renderer);
   if (key === prevKey && !app.textOverlay) return;
@@ -314,18 +317,22 @@ export function syncLabels(app: SyncLabelsApp, W: number, H: number, T = 0): voi
   const dark = luminance(hexToRgb(bgColor)) < 0.5 && !st.style.bg.transparent;
   const ink = L.color && L.color !== 'auto' ? L.color : dark ? 'rgba(255,255,255,.62)' : 'rgba(25,25,28,.78)';
   
-  if (Ti.on && Ti.text && v[1] > 0 && !isTextAnimation(kind)) {
-    x.save();
-    x.fillStyle = Ti.color || '#ffffff';
-    x.textAlign = 'center';
-    x.textBaseline = 'middle';
-    const tf = u * 0.075 * (Ti.size || 1);
-    const ty = content.y + content.height * (Ti.y ?? 0.5);
-    x.font = `${Ti.weight || 400} ${tf}px "${Ti.font || 'Inter'}"`;
-    if ('letterSpacing' in x) (x as any).letterSpacing = (-tf * 0.02) + 'px';
-    enter(v[1], content.x + content.width / 2, ty);
-    x.fillText(typed(Ti.text, v[1]), content.x + content.width / 2, ty);
-    x.restore();
+  if (Ti.on && Ti.text && !isTextAnimation(kind)) {
+    if (kineticActive) {
+      drawKineticTitle(x, Ti, st.style.anim, content, u, T, clipLength(st));
+    } else if (v[1] > 0) {
+      x.save();
+      x.fillStyle = Ti.color || '#ffffff';
+      x.textAlign = 'center';
+      x.textBaseline = 'middle';
+      const tf = u * 0.075 * (Ti.size || 1);
+      const ty = content.y + content.height * (Ti.y ?? 0.5);
+      x.font = `${Ti.weight || 400} ${tf}px "${Ti.font || 'Inter'}"`;
+      if ('letterSpacing' in x) (x as any).letterSpacing = (-tf * 0.02) + 'px';
+      enter(v[1], content.x + content.width / 2, ty);
+      x.fillText(typed(Ti.text, v[1]), content.x + content.width / 2, ty);
+      x.restore();
+    }
   }
   
   if (L.on && v[2] > 0) {

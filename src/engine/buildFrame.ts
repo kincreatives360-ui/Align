@@ -9,6 +9,7 @@ import { deterministicRnd } from './random';
 import { mat4, TAU, D2R, wrap, clamp01, ease, hexToRgb } from './math';
 import { animationCardOrder, animationCardPhase, animationEase, animationPhaseAt } from './animation';
 import { composeDistributionPose, distributionCardCount } from './composition';
+import { applyCardBehaviors } from './cardBehaviors';
 import {
   groupMatrix,
   bendFor,
@@ -289,8 +290,19 @@ export function buildFrame(
 
     // Displacement offset
     dz += disp.dz + waveResult.dz;
-    ay += disp.ay + waveResult.ay;
+    ay += disp.ay + waveResult.ay + (numOr(P.wobble, 0) ? Math.sin(p * TAU * 2 + k * 0.9) * numOr(P.wobble, 0) * 0.08 : 0);
     if (dz || ay) M0 = mat4.mul(mat4.translation(0, ay, dz), M0);
+
+    // Mirror alternating cards horizontally when mirrorMedia is enabled
+    if (P.mirrorMedia && k % 2 === 1) {
+      M0 = mat4.mul(M0, mat4.scaling(-1, 1, 1));
+    }
+
+    // Card entrance & exit 3D choreography
+    const beh = applyCardBehaviors(M0, k, n, T, durationRef(template, P), animation, o0, blur0);
+    M0 = beh.m;
+    o0 = beh.o0;
+    blur0 = beh.blur0;
 
     // Apply group matrix
     const m = G ? mat4.mul(G, M0) : M0;
@@ -309,6 +321,8 @@ export function buildFrame(
 
     // Bend
     const bend = bendFor(P, L, p, k);
+    const restCurl = numOr(P.restCurl, 0);
+    if (restCurl) bend.bend += restCurl;
 
     // Glare phase
     const glareP = L.glareP ?? (wrap(p, 1) * 2.8 - 0.8);
@@ -364,6 +378,17 @@ export function buildFrame(
       material: MATERIAL_INDEX[sc.material ?? 'none'] ?? 0,
       matTime: T,
     });
+  }
+
+  // Solo card focus mode: dim all cards behind the frontmost card
+  if (P.soloCard && desc.cards.length > 1) {
+    let best = 0;
+    for (let i = 1; i < desc.cards.length; i++) {
+      if (desc.cards[i].z > desc.cards[best].z) best = i;
+    }
+    for (let i = 0; i < desc.cards.length; i++) {
+      if (i !== best) desc.cards[i].opacity *= 0.12;
+    }
   }
 
   // Shadow
@@ -475,6 +500,17 @@ export function postDesc(style: any, phase: number, T: number, thumb: boolean): 
       uVibrance: (fx.saturationOn ?? (fx.saturation !== 1 || (fx.vibrance ?? 0) !== 0)) ? (fx.vibrance ?? 0) : 0,
       uExposure: (fx.exposureOn ?? (fx.exposure !== 1 || (fx.gamma ?? 1) !== 1)) ? fx.exposure : 1,
       uGamma: (fx.exposureOn ?? (fx.exposure !== 1 || (fx.gamma ?? 1) !== 1)) ? (fx.gamma ?? 1) : 1,
+      uHalftone: fx.halftoneOn ? (fx.halftone ?? 0.6) : 0,
+      uHalftoneSize: fx.halftoneSize ?? 8,
+      uScanlines: fx.scanlinesOn ? (fx.scanlines ?? 0.45) : 0,
+      uScanlinesDensity: fx.scanlinesDensity ?? 180,
+      uPosterize: fx.posterizeOn ? (fx.posterize ?? 6) : 0,
+      uPixelate: fx.pixelateOn ? (fx.pixelate ?? 8) : 0,
+      uHalation: fx.halationOn ? (fx.halation ?? 0.5) : 0,
+      uHalationThresh: fx.halationThresh ?? 0.65,
+      uGradMapMix: fx.gradientMapOn ? (fx.gradientMapMix ?? 0.75) : 0,
+      uGradMapA: hexToRgb(fx.gradientMapA ?? '#0b1026'),
+      uGradMapB: hexToRgb(fx.gradientMapB ?? '#ffd4a3'),
       uEdgeBlur: style.blur.on ? style.blur.edge : 0,
     },
   };

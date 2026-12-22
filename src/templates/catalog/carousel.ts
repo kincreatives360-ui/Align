@@ -4,7 +4,7 @@ import type { P, Env, CardPose } from '../types';
 import { TAU, ab, clamp01, rel, stripFill, wrapFade, num, str } from '../kit';
 import { glassCarouselCamera, glassCarouselLayout, orbMarqueeLayout, orbMarqueeFill, coverflowLayout, coverflowFill, feedLayout, feedFill, sliderLayout, sliderFill, arcWheelLayout, sidestackLayout, elevatorLayout, elevatorFill, imageRepeaterLayout, imageRepeaterFill, meltRowLayout, meltRowFill, glassStreamLayout, glassStreamFill, elasticLayout, elasticFill, paperRollLayout, paperRollFill } from '../layouts';
 import { adaptReferenceControls } from '../referenceControls';
-import type { ReferenceControl, ReferenceRangeControl, ReferenceSegmentControl } from '../referenceControls';
+import type { ReferenceControl, ReferenceRangeControl, ReferenceSegmentControl, ReferenceToggleControl } from '../referenceControls';
 
 const range = (key: string, label: string, min: number, max: number, def: number, step = 0.01, extra: Partial<ReferenceRangeControl> = {}): ReferenceRangeControl => ({
   key, label, type: 'range', min, max, step, def, ...extra,
@@ -13,6 +13,7 @@ const whole = (key: string, label: string, min: number, max: number, def: number
 const off = (key: string, label: string, max: number, extra: Partial<ReferenceRangeControl> = {}): ReferenceRangeControl => range(key, label, 0, max, 0, 0.01, { off: true, ...extra });
 const group = (name: string): ReferenceControl => ({ group: name });
 const segment = (key: string, label: string, options: Record<string, string>, def: string): ReferenceSegmentControl => ({ key, label, type: 'seg', options, def });
+const toggle = (key: string, label: string, def: boolean): ReferenceToggleControl => ({ key, label, type: 'toggle', def });
 const params = (controls: ReferenceControl[]) => adaptReferenceControls(controls);
 
 const sideGlass = (width: number, refraction: number, extra: Partial<StyleTree['glass']> = {}) => ({
@@ -167,8 +168,8 @@ export const CAROUSEL_TEMPLATES: Template[] = [
       ...sideGlass(0.1, 0.12, { stretch: 2.6, bulge: 0.1, dispersion: 0.8, soften: 0.08, highlight: 0.12, curve: 'wave' }),
     },
     params: params([
-      group('Layout'), range('gap', 'Gap', 0, 0.8, 0.3), range('arc', 'Arc', -1, 1, 0), off('dish', 'Depth curve', 1), off('sizeVar', 'Size rhythm', 0.6),
-      group('Motion'), off('wave', 'Wave', 1), off('roll', 'Roll', 1),
+      group('Layout'), range('gap', 'Gap', 0, 0.8, 0.3), range('arc', 'Arc', -1, 1, 0), off('dish', 'Depth curve', 1), off('sizeVar', 'Size rhythm', 0.6), toggle('upright', 'Cards upright', false),
+      group('Motion'), off('wave', 'Wave', 1), off('roll', 'Roll', 1), off('bowBreathe', 'Bow breathing', 0.4),
       group('Look'), off('pop', 'Centre scale', 0.6), off('edgeShade', 'Edge shade', 0.8), off('edgeBlur', 'Edge blur', 1),
     ]),
     fill: orbMarqueeFill,
@@ -180,7 +181,7 @@ export const CAROUSEL_TEMPLATES: Template[] = [
     style: sideGlass(0.22, 0.55),
     params: params([
       group('Layout'), range('angle', 'Side angle', 0, 1.4, 0.95), range('gap', 'Gap', 0, 0.8, 0.3), range('sideOffset', 'Side offset', 0.3, 1.2, 0.66), range('sideDepth', 'Side depth', 0, 2.5, 0.9),
-      range('stackDepth', 'Stack depth', 0, 0.4, 0.05), range('sideScale', 'Side scale', 0.6, 1.2, 1, 0.01, { unit: '×' }),
+      range('stackDepth', 'Stack depth', 0, 0.4, 0.05), range('sideScale', 'Side scale', 0.6, 1.2, 1, 0.01, { unit: '×' }), range('sideTurn', 'Side turn', 0, 1.5, 0), range('scaleFocus', 'Focus scale', 0, 0.6, 0),
       group('Motion'), range('lean', 'Lean in move', -1, 1, 0), off('hop', 'Hop', 1),
       group('Look'), off('sideShade', 'Side shade', 0.8), off('sideBlur', 'Side blur', 1),
     ]),
@@ -204,7 +205,7 @@ export const CAROUSEL_TEMPLATES: Template[] = [
     desc: 'A classic stepped slider with smaller, softer neighbours.',
     style: sideGlass(0.16, 0.5),
     params: params([
-      group('Layout'), range('gap', 'Gap', 0, 0.8, 0.1), range('sideScale', 'Side scale', 0.5, 1, 0.82), off('sideZ', 'Side depth', 1.5), range('sideTurn', 'Side rotation', -1, 1, 0), range('lift', 'Active lift', -1, 1, 0),
+      group('Layout'), range('gap', 'Gap', 0, 0.8, 0.1), range('sideScale', 'Side scale', 0.5, 1, 0.82), off('sideZ', 'Side depth', 1.5), range('sideTurn', 'Side rotation', -1, 1, 0), range('lift', 'Active lift', -1, 1, 0), range('hingeOffset', 'Hinge offset', -0.5, 0.5, 0), range('bladeTwist', 'Blade twist', -0.8, 0.8, 0), toggle('soloCard', 'Solo card', false),
       group('Motion'), range('slideArc', 'Slide arc', -1, 1, 0), range('sideRoll', 'Side roll', -1, 1, 0),
       group('Look'), off('pop', 'Active scale', 0.4), range('sideBlur', 'Side blur', 0, 1, 0.25), range('sideShade', 'Side shade', 0, 0.8, 0.15),
     ]),

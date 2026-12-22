@@ -9,6 +9,8 @@ import { getAllProjects, putProject, deleteProject, getMedia } from '../../media
 import { blobToDataURL } from '../../media/library';
 import { getUrl } from '../../media/objectUrls';
 import { migrate } from '../../state/migrate';
+import { restoreMedia } from '../../media/restore';
+import { listRecovery, onRecoveryChange, readRecovery, saveRecovery, type RecoveryEntry } from '../../state/recovery';
 import { useState, useEffect } from 'react';
 
 const FILE_ID = 'fileProj';
@@ -22,9 +24,13 @@ export function ProjectPanel() {
   const keepStyle = useProject(s => s.state.keepStyle);
   const [projects, setProjects] = useState<any[]>([]);
   const [showList, setShowList] = useState(false);
+  const [projSearch, setProjSearch] = useState('');
+  const [projSort, setProjSort] = useState<'recent' | 'name'>('recent');
+  const [recoveries, setRecoveries] = useState<RecoveryEntry[]>(() => listRecovery());
 
   useEffect(() => {
     loadProjects();
+    return onRecoveryChange(() => setRecoveries(listRecovery()));
   }, []);
 
   async function captureProjectThumb(): Promise<Blob | undefined> {
@@ -45,7 +51,7 @@ export function ProjectPanel() {
     try {
       const list = await getAllProjects();
       const formatted = list
-        .filter(p => p.id !== 'current')
+        .filter(p => p.id !== 'current' && !p.id.startsWith('recovery:'))
         .sort((a, b) => b.updatedAt - a.updatedAt)
         .map(p => ({
           ...p,
@@ -228,33 +234,106 @@ export function ProjectPanel() {
         </button>
 
         {showList && projects.length > 0 && (
-          <div className="proj-list">
-            {projects.map(p => (
-              <div key={p.id} className="proj-card">
-                {p.thumbUrl && (
-                  <img
-                    src={p.thumbUrl}
-                    alt=""
-                    className="proj-thumb"
-                  />
-                )}
-                <div className="proj-meta">
-                  <div className="proj-name">{p.name}</div>
-                  <div className="hint proj-sub">
-                    {new Date(p.updatedAt).toLocaleString()} · {p.data ? Math.round(p.data.length / 1024) : 0} KB
+          <>
+            <div className="proj-toolbar">
+              <input
+                className="txt proj-search"
+                type="search"
+                placeholder="Search projects…"
+                aria-label="Search saved projects"
+                value={projSearch}
+                onChange={e => setProjSearch(e.target.value)}
+              />
+              <button
+                type="button"
+                className="ib ghost sm"
+                onClick={() => setProjSort(s => (s === 'recent' ? 'name' : 'recent'))}
+                title="Toggle sort order"
+              >
+                {projSort === 'recent' ? 'Recent' : 'Name'}
+              </button>
+            </div>
+            <div className="proj-list">
+              {projects
+                .filter(p => !projSearch.trim() || String(p.name).toLowerCase().includes(projSearch.trim().toLowerCase()))
+                .sort((a, b) =>
+                  projSort === 'name'
+                    ? String(a.name).localeCompare(String(b.name))
+                    : b.updatedAt - a.updatedAt,
+                )
+                .map(p => (
+                  <div key={p.id} className="proj-card">
+                    {p.thumbUrl && (
+                      <img
+                        src={p.thumbUrl}
+                        alt=""
+                        className="proj-thumb"
+                      />
+                    )}
+                    <div className="proj-meta">
+                      <div className="proj-name">{p.name}</div>
+                      <div className="hint proj-sub">
+                        {new Date(p.updatedAt).toLocaleString()} · {p.data ? Math.round(p.data.length / 1024) : 0} KB
+                      </div>
+                    </div>
+                    <button type="button" className="ib ghost sm" onClick={() => openProjectFromList(p.data)}>Open</button>
+                    <button type="button" className="ib ghost sm" onClick={() => renameProject(p)}>Rename</button>
+                    <button type="button" className="ib ghost sm" onClick={() => duplicateProject(p)}>Duplicate</button>
+                    <button type="button" className="ib ghost sm proj-del" onClick={() => deleteProjectItem(p)}>Delete</button>
                   </div>
-                </div>
-                <button type="button" className="ib ghost sm" onClick={() => openProjectFromList(p.data)}>Open</button>
-                <button type="button" className="ib ghost sm" onClick={() => renameProject(p)}>Rename</button>
-                <button type="button" className="ib ghost sm" onClick={() => duplicateProject(p)}>Duplicate</button>
-                <button type="button" className="ib ghost sm proj-del" onClick={() => deleteProjectItem(p)}>Delete</button>
-              </div>
-            ))}
-          </div>
+                ))}
+            </div>
+          </>
         )}
 
         {showList && projects.length === 0 && (
           <p className="hint proj-empty">No saved projects yet</p>
+        )}
+      </Section>
+
+      <Section id="p-recovery" title="Recovery Snapshots" subtitle="Auto-saved checkpoints" flat>
+        <button
+          type="button"
+          className="ib panel-full"
+          onClick={async () => {
+            await saveRecovery(useProject.getState().state, true);
+            toast('Recovery checkpoint saved');
+          }}
+        >
+          + Save checkpoint
+        </button>
+        {recoveries.length === 0 ? (
+          <p className="hint proj-empty">No recovery checkpoints yet</p>
+        ) : (
+          <div className="rec-list">
+            {recoveries.map(entry => (
+              <div key={entry.id} className="rec-item">
+                <div className="rec-meta">
+                  <div className="rec-name">{entry.name}</div>
+                  <div className="hint">
+                    {new Date(entry.createdAt).toLocaleTimeString()} · {entry.shots} shot{entry.shots === 1 ? '' : 's'}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="ib ghost sm"
+                  onClick={async () => {
+                    try {
+                      const raw = await readRecovery(entry);
+                      const next = migrate(raw);
+                      const { kept } = await restoreMedia(next);
+                      useProject.getState().replace({ ...next, media: { ...next.media, images: kept } });
+                      toast(`Restored checkpoint "${entry.name}"`);
+                    } catch {
+                      toast('Could not restore checkpoint', 'error');
+                    }
+                  }}
+                >
+                  Restore
+                </button>
+              </div>
+            ))}
+          </div>
         )}
       </Section>
 

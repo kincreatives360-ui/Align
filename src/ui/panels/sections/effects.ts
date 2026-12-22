@@ -80,12 +80,83 @@ export const exposureSection: ControlSection = {
   ],
 };
 
+export const halftoneSection: ControlSection = {
+  id: 'v-halftone',
+  title: 'Halftone',
+  subtitle: 'Print dot screen',
+  togglePath: 'style.fx.halftoneOn',
+  controls: [
+    { type: 'range', path: 'style.fx.halftone', label: 'Amount', min: 0, max: 1, step: 0.01, def: 0.6, format: 'percent' },
+    { type: 'range', path: 'style.fx.halftoneSize', label: 'Dot size', min: 3, max: 24, step: 1, def: 8, format: 'none' },
+  ],
+};
+
+export const scanlinesSection: ControlSection = {
+  id: 'v-scanlines',
+  title: 'Scanlines',
+  subtitle: 'CRT horizontal lines',
+  togglePath: 'style.fx.scanlinesOn',
+  controls: [
+    { type: 'range', path: 'style.fx.scanlines', label: 'Amount', min: 0, max: 1, step: 0.01, def: 0.45, format: 'percent' },
+    { type: 'range', path: 'style.fx.scanlinesDensity', label: 'Density', min: 40, max: 420, step: 10, def: 180, format: 'none' },
+  ],
+};
+
+export const posterizeSection: ControlSection = {
+  id: 'v-posterize',
+  title: 'Posterize',
+  subtitle: 'Quantized tonal steps',
+  togglePath: 'style.fx.posterizeOn',
+  controls: [
+    { type: 'range', path: 'style.fx.posterize', label: 'Levels', min: 2, max: 24, step: 1, def: 6, format: 'none' },
+  ],
+};
+
+export const pixelateSection: ControlSection = {
+  id: 'v-pixelate',
+  title: 'Pixelate',
+  subtitle: 'Pixel mosaic',
+  togglePath: 'style.fx.pixelateOn',
+  controls: [
+    { type: 'range', path: 'style.fx.pixelate', label: 'Size', min: 2, max: 48, step: 1, def: 8, format: 'none' },
+  ],
+};
+
+export const halationSection: ControlSection = {
+  id: 'v-halation',
+  title: 'Halation',
+  subtitle: 'Warm film highlight glow',
+  togglePath: 'style.fx.halationOn',
+  controls: [
+    { type: 'range', path: 'style.fx.halation', label: 'Amount', min: 0, max: 2, step: 0.01, def: 0.5, format: 'percent' },
+    { type: 'range', path: 'style.fx.halationThresh', label: 'Threshold', min: 0.1, max: 1, step: 0.01, def: 0.65, format: 'percent' },
+  ],
+};
+
+export const gradientMapSection: ControlSection = {
+  id: 'v-gradmap',
+  title: 'Gradient Map',
+  subtitle: 'Duotone colour grade',
+  togglePath: 'style.fx.gradientMapOn',
+  controls: [
+    { type: 'color', path: 'style.fx.gradientMapA', label: 'Shadows', def: '#0b1026' },
+    { type: 'color', path: 'style.fx.gradientMapB', label: 'Highlights', def: '#ffd4a3' },
+    { type: 'range', path: 'style.fx.gradientMapMix', label: 'Mix', min: 0, max: 1, step: 0.01, def: 0.75, format: 'percent' },
+  ],
+};
+
 export const EFFECT_SECTIONS: ControlSection[] = [
   grainSection,
   vignetteSection,
   bloomSection,
+  halationSection,
   chromaSection,
   contrastSection,
   saturationSection,
   exposureSection,
+  gradientMapSection,
+  halftoneSection,
+  scanlinesSection,
+  posterizeSection,
+  pixelateSection,
 ];

@@ -65,6 +65,25 @@ export function AudioTrackBar({ totalDuration }: Props) {
             onChange={next => updateAudio({ beatReact: next ? 1 : 0 })}
           />
         </div>
+        <div className="audio-bands" role="group" aria-label="Frequency band">
+          {(
+            [
+              { id: 'full', label: 'Full' },
+              { id: 'bass', label: 'Bass' },
+              { id: 'mid', label: 'Mid' },
+              { id: 'treble', label: 'High' },
+            ] as const
+          ).map(b => (
+            <button
+              key={b.id}
+              type="button"
+              className={`audio-band${(audio.reactBand ?? 'bass') === b.id ? ' on' : ''}`}
+              onClick={() => updateAudio({ reactBand: b.id })}
+            >
+              {b.label}
+            </button>
+          ))}
+        </div>
         <button
           type="button"
           className="ib ghost audio-del"
@@ -95,7 +114,15 @@ export function AudioTrackBar({ totalDuration }: Props) {
           useClock.getState().seek(frac * spanDuration);
         }}
       >
-        {audio.peaks.map((peak, idx) => (
+        {(
+          (audio.reactBand === 'bass' && audio.bass?.length)
+            ? audio.bass
+            : (audio.reactBand === 'mid' && audio.mid?.length)
+              ? audio.mid
+              : (audio.reactBand === 'treble' && audio.treble?.length)
+                ? audio.treble
+                : audio.peaks
+        ).map((peak, idx) => (
           <span
             key={idx}
             className="audio-peak"

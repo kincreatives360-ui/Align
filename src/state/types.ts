@@ -41,6 +41,14 @@ export interface AnimationState {
   easingCurve: string;
   inOut: boolean;
   previewFps: 15 | 25 | 30 | 60 | 120;
+  entrancePreset?: string;
+  entranceDuration?: number;
+  entranceStagger?: number;
+  entranceOrder?: 'forward' | 'reverse' | 'center-out' | 'random';
+  exitPreset?: string;
+  exitDuration?: number;
+  exitStagger?: number;
+  exitOrder?: 'forward' | 'reverse' | 'center-out' | 'random';
 }
 
 export interface DistributionState {
@@ -166,6 +174,9 @@ export type TitleAnim = 'fade' | 'rise' | 'pop' | 'type' | 'slide'
   | 'voice-note' | 'speed-reader' | 'screen-reader' | 'filament' | 'photocopy' | 'photon' | 'caustics';
 export type LogoPos = 'tl' | 'tr' | 'center' | 'bl' | 'br';
 
+export type KineticSplitMode = 'none' | 'chars' | 'words' | 'lines';
+export type KineticSplitOrder = 'forward' | 'reverse' | 'center' | 'edges' | 'random';
+
 export interface StyleTree {
   card: {
     radius: number;
@@ -261,6 +272,23 @@ export interface StyleTree {
     exposureOn?: boolean;
     exposure: number;
     gamma?: number;
+    halftoneOn?: boolean;
+    halftone?: number;
+    halftoneSize?: number;
+    scanlinesOn?: boolean;
+    scanlines?: number;
+    scanlinesDensity?: number;
+    posterizeOn?: boolean;
+    posterize?: number;
+    pixelateOn?: boolean;
+    pixelate?: number;
+    halationOn?: boolean;
+    halation?: number;
+    halationThresh?: number;
+    gradientMapOn?: boolean;
+    gradientMapA?: string;
+    gradientMapB?: string;
+    gradientMapMix?: number;
   };
   camera: { fov: number; zoom: number; orbit: number; tilt: number; drift: number };
   title: {
@@ -284,7 +312,18 @@ export interface StyleTree {
     font: string;
   };
   logo: { on: boolean; id: string; pos: LogoPos; size: number; opacity: number };
-  anim: { on: boolean; kind: TitleAnim; speed: number; at: number; dur: number };
+  anim: {
+    on: boolean;
+    kind: TitleAnim;
+    speed: number;
+    at: number;
+    dur: number;
+    splitMode?: KineticSplitMode;
+    splitOrder?: KineticSplitOrder;
+    stagger?: number;
+    waveAmp?: number;
+    skew?: number;
+  };
   /** Multi-layer layout overlay stack (text, glass pills, shapes, logos). */
   overlays?: OverlayLayer[];
 }
@@ -362,6 +401,11 @@ export interface AudioTrackState {
   duration: number;
   /** Normalized RMS amplitude peaks (0..1) for waveform rendering & beat pulse. */
   peaks: number[];
+  /** Optional 3-band FFT-like envelopes (0..1) for bass, mid, and treble reactivity. */
+  bass?: number[];
+  mid?: number[];
+  treble?: number[];
+  reactBand?: 'full' | 'bass' | 'mid' | 'treble';
   volume: number;
   offset: number;
   beatBpm: number;

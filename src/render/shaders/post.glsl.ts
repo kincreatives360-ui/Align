@@ -12,6 +12,8 @@ uniform float uLensOn; uniform int uLensMode;
 uniform vec2 uLensC, uLensS; uniform float uLensR, uLensRef, uLensFrost, uLensDisp, uLensBevel, uLensHi, uLensMag, uLensShadow, uLensTintA;
 uniform vec3 uLensTint;
 uniform float uGrain, uGrainSize, uGrainAnim, uVig, uVigSoft, uVigRad, uBloom, uBloomThresh, uBloomSpread, uChroma, uChromaAng, uContrast, uContrastPivot, uSat, uVibrance, uEdgeBlur, uExposure, uGamma;
+uniform float uHalftone, uHalftoneSize, uScanlines, uScanlinesDensity, uPosterize, uPixelate, uHalation, uHalationThresh, uGradMapMix;
+uniform vec3 uGradMapA, uGradMapB;
 out vec4 o;
 ${COMMON}
 float prof(float t, float along){
@@ -106,6 +108,10 @@ void main(){
   // (wavelengths shuffled by the golden ratio), since per-pixel jitter there reads as grain; a short spread
   // with no smear (lens, card stretch) keeps jittered taps
   vec2 D = (offR - offB) * .5 + sd2 + ca + (uv - .5) * (scale - 1.) * uED * .3, base = uv0 + offG;
+  if (uPixelate > 1.5){
+    vec2 pStep = vec2(uPixelate) / uRes;
+    base = (floor(base / pStep) + .5) * pStep;
+  }
   float sm = length(smear * uRes), dp = length(D * uRes);
   if (sm + dp > .75){
     bool smr = sm > .5;
@@ -131,6 +137,12 @@ void main(){
     vec3 b1 = textureLod(uScene, uv, s1).rgb, b2 = textureLod(uScene, uv, s2).rgb;
     col += (max(b1 - (uBloomThresh + .05), 0.) * .7 + max(b2 - max(0., uBloomThresh - .05), 0.) * .9) * uBloom;
   }
+  if (uHalation > 0.){
+    vec3 h1 = textureLod(uScene, uv, 2.2).rgb;
+    vec3 h2 = textureLod(uScene, uv, 3.8).rgb;
+    float hl = max(0., dot(h1 * .5 + h2 * .5, vec3(.299, .587, .114)) - uHalationThresh);
+    col += hl * vec3(1.0, 0.34, 0.12) * uHalation * 1.4;
+  }
   col *= uExposure;
   if (abs(uGamma - 1.) > 0.001) {
     col = pow(max(col, vec3(0.)), vec3(1. / max(0.2, uGamma)));
@@ -142,6 +154,25 @@ void main(){
     float mx = max(col.r, max(col.g, col.b)), mn = min(col.r, min(col.g, col.b));
     float vibAmt = (1. - (mx - mn)) * uVibrance;
     col = mix(vec3(l), col, 1. + vibAmt);
+  }
+  if (uGradMapMix > 0.){
+    float gluma = clamp(dot(col, vec3(.299, .587, .114)), 0., 1.);
+    col = mix(col, mix(uGradMapA, uGradMapB, smoothstep(.05, .95, gluma)), uGradMapMix);
+  }
+  if (uPosterize > 1.5){
+    float lvls = max(2., uPosterize);
+    col = floor(col * lvls + .5) / lvls;
+  }
+  if (uHalftone > 0.){
+    float cellPx = max(3., uHalftoneSize);
+    vec2 cell = fract(gl_FragCoord.xy / cellPx) - .5;
+    float hluma = clamp(dot(col, vec3(.299, .587, .114)), 0., 1.);
+    float dotMask = smoothstep(.55 - hluma * .48, .42 - hluma * .48, length(cell));
+    col = mix(col, col * (.35 + .85 * dotMask), uHalftone);
+  }
+  if (uScanlines > 0.){
+    float sl = .5 + .5 * sin(uv.y * uScanlinesDensity * 6.28318);
+    col *= 1. - uScanlines * .45 * sl;
   }
   vec2 vp = (uv - .5) * vec2(asp, 1.);
   float vigD = length(vp) / max(asp, 1.) * 1.35;
