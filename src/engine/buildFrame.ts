@@ -6,8 +6,9 @@ import { clipInfo, durationRef, numOr } from './timing';
 import { faceFor, mediaPicker } from '../media/mediaSource';
 import { buildCamera, computeViewExtents } from './camera';
 import { deterministicRnd } from './random';
-import { mat4, TAU, D2R, wrap, clamp01, ease, hexToRgb } from './math';
-import { animationCardOrder, animationCardPhase, animationEase, animationPhaseAt } from './animation';
+import { mat4, TAU, D2R, wrap, clamp01, hexToRgb } from './math';
+import { safeEase } from './safeEase';
+import { animationCardOrder, animationCardPhase, animationPhaseAt } from './animation';
 import { composeDistributionPose, distributionCardCount } from './composition';
 import { applyCardBehaviors } from './cardBehaviors';
 import {
@@ -109,10 +110,11 @@ export function buildFrame(
   if (!template.step && P.motion === 'stepped') {
     const k = Math.round(numOr(P.steps, n)) || n;
     const hold = numOr(P.hold, 0.5);
-    const ez = ease[(P.ease as keyof typeof ease) || 'inOutQuint'] || ease.inOutQuint;
+    const f = p * k - Math.floor(p * k);
+    const easeName = String(P.ease || 'inOutQuint');
+    const ez = safeEase(easeName)(clamp01((f - hold) / Math.max(1e-3, 1 - hold)));
     const c = p * k;
-    const f = c - Math.floor(c);
-    p = wrap((Math.floor(c) + ez(clamp01((f - hold) / Math.max(1e-3, 1 - hold)))) / k, 1);
+    p = wrap((Math.floor(c) + ez) / k, 1);
   }
 
   // Background
@@ -143,11 +145,8 @@ export function buildFrame(
     vx: baseExtents.vx,
     vy: baseExtents.vy,
     rnd,
-    ez: (value: number) => animationEase(
-      value,
-      animation,
-      ease[(P.ease as keyof typeof ease) || 'inOutQuint'] || ease.inOutQuint,
-    ),
+    easing: safeEase(String(P.ease || 'inOutQuint')),
+    ez: safeEase(String(P.ease || 'inOutQuint')),
     hold: numOr(P.hold, 0.5),
     mb: n,
     m: n,

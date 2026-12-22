@@ -1,8 +1,6 @@
+import { VIEWPORT_PADDING_X, VIEWPORT_PADDING_Y } from '../../utils/constants';
 import { useEffect, useRef, useState } from 'react';
 import type { RefObject } from 'react';
-
-const PAD_X = 56; // .view horizontal padding, 28px a side
-const PAD_Y = 140; // .view vertical padding, 70px top and bottom
 
 export interface Box {
   width: number;
@@ -27,8 +25,8 @@ export function useFitBox(ratio: number): [RefObject<HTMLDivElement | null>, Box
 
     const measure = () => {
       const rect = el.getBoundingClientRect();
-      const availW = Math.max(1, rect.width - PAD_X);
-      const availH = Math.max(1, rect.height - PAD_Y);
+      const availW = Math.max(1, rect.width - VIEWPORT_PADDING_X);
+      const availH = Math.max(1, rect.height - VIEWPORT_PADDING_Y);
 
       let width = availW;
       let height = width / ratio;

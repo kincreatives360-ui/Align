@@ -25,7 +25,7 @@ export function BuiltinPhotosPreview() {
           <div key={p.id} className="mitem builtin-thumb">
             <img
               src={p.src}
-              alt=""
+              alt={`Built-in photo ${p.id.replace('photo-', '')}`}
               loading="lazy"
               decoding="async"
             />

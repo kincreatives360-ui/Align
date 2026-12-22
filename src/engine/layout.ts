@@ -1,5 +1,6 @@
 import type { CardPose, Env, P } from '../templates/types';
-import { mat4, TAU, D2R, clamp01, ease } from './math';
+import { mat4, TAU, D2R, clamp01 } from './math';
+import { safeEase } from './safeEase';
 
 /**
  * Layout utilities for computing per-card poses.
@@ -70,7 +71,7 @@ export function applyAnimIn(
   if (!num(P.animIn)) return { o0, blur0, ay: 0, dz: 0, local: null, sc0 };
 
   const anim = animOrder(P, n, E);
-  const aEase = ease[(String(P.animEase) as keyof typeof ease) || 'outQuint'] || ease.outQuint;
+  const aEase = safeEase(String(P.animEase) || 'outQuint');
   const e = aEase(clamp01((Tc - anim[k % n] * num(P.animStagger)) / Math.max(0.01, num(P.animDur))));
   const q = 1 - e;
   const st2 = String(P.animStyle);

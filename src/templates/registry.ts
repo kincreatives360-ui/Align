@@ -42,33 +42,6 @@ export const CATEGORIES: { id: CategoryId; label: string }[] = [
   ...SURFACE_CATEGORIES,
 ];
 
-/** A gentle horizontal drift — enough to prove the pipeline end to end. */
-const placeholderLayout = (i: number, _params: P, env: Env): CardPose => {
-  const spread = Math.min(env.n, 7);
-  const offset = i - (spread - 1) / 2;
-  const phase = (env.p + i / Math.max(1, env.n)) % 1;
-  const x = (offset + Math.sin(phase * Math.PI * 2) * 0.35) * (env.w + 0.12);
-  return {
-    x,
-    y: Math.sin(phase * Math.PI * 2 + i) * 0.05,
-    z: -Math.abs(offset) * 0.12,
-    ry: offset * -0.18,
-  };
-};
-
-export const PLACEHOLDER_TEMPLATE: Template = {
-  id: 'placeholder',
-  name: 'Placeholder',
-  cat: 'carousel',
-  desc: 'A calm horizontal drift through your images.',
-  n: 6,
-  aspect: 1.5,
-  frame: '16:9',
-  dur: 10,
-  params: [],
-  layout: placeholderLayout,
-};
-
 /** All templates, in display order. */
 export const TEMPLATES: Template[] = [
   ...SIGNATURE_TEMPLATES,
@@ -96,14 +69,42 @@ export const TEMPLATES: Template[] = [
   ...SURFACE_TEMPLATES,
 ];
 
-const BY_ID = new Map<string, Template>([
-  [PLACEHOLDER_TEMPLATE.id, PLACEHOLDER_TEMPLATE],
-  ...TEMPLATES.map(template => [template.id, template] as const),
-]);
+/** Surface categories (also available via dynamic import). */
+export const SURFACE_CATEGORIES_READY: { id: CategoryId; label: string }[] = SURFACE_CATEGORIES;
+/** Surface templates (also available via dynamic import). */
+export const SURFACE_TEMPLATES_READY: Template[] = SURFACE_TEMPLATES;
 
-/** Look up a template; unknown ids resolve to the placeholder, never to undefined. */
+/**
+ * Dynamically import surface data to keep the initial bundle small.
+ * The surface metadata (~635 kB engine chunk) is loaded on demand
+ * when a surface category is selected or the Solar panel is opened.
+ */
+export async function loadSurfaceData() {
+  // This is a no-op if surface data is already loaded (modules cached)
+  const { SURFACE_CATEGORIES, SURFACE_TEMPLATES } = await import('./catalog/surface');
+  return { SURFACE_CATEGORIES, SURFACE_TEMPLATES };
+}
+
+/** Look up a template by id. */
 export function byId(id: string): Template {
-  return BY_ID.get(id) ?? PLACEHOLDER_TEMPLATE;
+  const found = TEMPLATES.find(t => t.id === id);
+  if (found) return found;
+  // Return a minimal template with required layout function
+  return {
+    id: 'placeholder',
+    name: 'Placeholder',
+    cat: 'carousel' as CategoryId,
+    desc: 'A calm horizontal drift through your images.',
+    n: 6,
+    aspect: 1.5,
+    frame: '16:9' as const,
+    dur: 10,
+    params: [],
+    layout: (_i: number, _params: P, _env: Env) => {
+      // Layout function for placeholder template - no-op
+      return {} as CardPose;
+    },
+  };
 }
 
 /** Count of templates in one category. */

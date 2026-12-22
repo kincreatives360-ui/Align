@@ -1,5 +1,5 @@
 import type { AnimationState } from '../state/types';
-import { ease } from './math';
+import { safeEase } from './safeEase';
 
 const wrapPhase = (value: number, length: number) => ((value % length) + length) % length;
 
@@ -56,9 +56,12 @@ export function animationCardPhase(
 /** Blend a chosen curve with linear motion using the shared intensity setting. */
 export function animationEase(value: number, animation: AnimationState, fallback: (t: number) => number): number {
   const t = Math.max(0, Math.min(1, value));
-  const selected = animation.easingCurve === 'default'
-    ? fallback
-    : ease[animation.easingCurve as keyof typeof ease] ?? fallback;
+  let selected: (t: number) => number;
+  if (animation.easingCurve === 'default') {
+    selected = fallback;
+  } else {
+    selected = safeEase(animation.easingCurve);
+  }
   const eased = selected(t);
   const shaped = animation.inOut
     ? (t < 0.5 ? selected(t * 2) / 2 : 1 - selected((1 - t) * 2) / 2)

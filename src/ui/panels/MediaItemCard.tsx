@@ -44,7 +44,7 @@ export function MediaItemCard({ item, index, dragProps }: Props) {
       {...props}
     >
       {thumb ? (
-        <img src={thumb} alt="" />
+        <img src={thumb} alt={item.name} />
       ) : (
         <span className="miss">{item.name}</span>
       )}

@@ -502,7 +502,7 @@ svg{display:block}
   .toolbar{max-width:calc(100% - 16px);overflow-x:auto;scrollbar-width:none}
   .toolbar::-webkit-scrollbar{display:none}
   .toolbar .ib{height:36px;min-width:36px;flex:none}
-  .seg2 button,.seg3 button{width:36px;height:32px}
+  .seg2 button,.seg3 button{width:36px;height:36px}
   .rp>.tabs,.lp>.tabs{position:sticky;top:-12px;z-index:12;background:var(--panel);padding-block:4px}
 }
 @media (max-width: 560px){

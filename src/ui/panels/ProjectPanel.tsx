@@ -266,7 +266,7 @@ export function ProjectPanel() {
                     {p.thumbUrl && (
                       <img
                         src={p.thumbUrl}
-                        alt=""
+                        alt={p.name}
                         className="proj-thumb"
                       />
                     )}

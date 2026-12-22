@@ -216,7 +216,7 @@ export function BackgroundSectionControls() {
                   title="Use sample background"
                   onClick={() => setAndCommit('style.bg.image', src)}
                 >
-                  <img src={src} alt="" />
+                  <img src={src} alt={`Background sample: ${src}`} />
                 </button>
               ))}
             </div>
