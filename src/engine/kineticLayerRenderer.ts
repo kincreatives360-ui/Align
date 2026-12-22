@@ -509,22 +509,25 @@ export function renderShotLayers(
       continue;
     }
 
-    const instances = evalRepeaterInstances(layer.repeater);
-    for (const inst of instances) {
+    const instances = evalRepeaterInstances(layer.repeater, localTime);
+    for (let idx = instances.length - 1; idx >= 0; idx--) {
+      const inst = instances[idx];
       const tInst = Math.max(0, localTime + inst.timeOffset);
       const mov = evalMovementPath(layer.movement, tInst);
 
       ctx.save();
-      ctx.globalCompositeOperation = (layer.blendMode || 'normal') as GlobalCompositeOperation;
+      const rawBlend = inst.blendMode || layer.blendMode || 'normal';
+      const canvasBlend = rawBlend === 'add' ? 'lighter' : rawBlend === 'normal' ? 'source-over' : rawBlend;
+      ctx.globalCompositeOperation = canvasBlend as GlobalCompositeOperation;
       ctx.globalAlpha = Math.max(0, Math.min(1, layer.opacity * inst.opacity));
 
       const cx = (0.5 + layer.x) * w + (inst.dx + mov.dx) * w;
       const cy = (0.5 + layer.y) * h + (inst.dy + mov.dy) * h;
       ctx.translate(cx, cy);
       ctx.rotate(((layer.rotation + inst.rot + mov.rotDelta) * Math.PI) / 180);
-      if (inst.skew !== 0) ctx.transform(1, 0, inst.skew, 1, 0, 0);
+      if (inst.skew !== 0) ctx.transform(1, 0, Math.tan((inst.skew * Math.PI) / 180), 1, 0, 0);
       const sx = (layer.flipX ? -1 : 1) * layer.scale * inst.scale;
-      const sy = (layer.flipY ? -1 : 1) * layer.scale * inst.scale;
+      const sy = (layer.flipY ? -1 : 1) * (inst.mirrorY ?? 1) * layer.scale * inst.scale;
       ctx.scale(sx, sy);
 
       if (layer.kind === 'text' && layer.text) {

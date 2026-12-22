@@ -1,6 +1,7 @@
 import type { AnimatorEasing, ParamValue, ShotLayer } from '../state/types';
 import { byTextPresetId } from '../templates/textPresets';
 import { evalAnimatorEasing, evalUnitAnimators } from './layerAnimators';
+import { renderSwash3DWebGL, renderSwashDeformWebGL } from './swash3dRenderer';
 
 const SCRAMBLE_UPPER = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
 const SCRAMBLE_LOWER = 'abcdefghijklmnopqrstuvwxyz0123456789';
@@ -1802,6 +1803,1249 @@ function renderMusicGroup(
   ctx.restore();
 }
 
+const SWASH_SYMBOLS = '_-/\\=+*<>[]{}^?#';
+
+function renderEnterGroup(
+  ctx: CanvasRenderingContext2D,
+  presetId: string,
+  layer: ShotLayer,
+  text: string,
+  fontSize: number,
+  fontStr: string,
+  letterSpacing: number,
+  baseColor: string,
+  w: number,
+  h: number,
+  t: number,
+  duration: number,
+  audioLevel: number,
+  params: Record<string, ParamValue> | undefined,
+): void {
+  const variant = getParamStr(params, 'variant', '');
+  const effDur = Math.max(0.2, getParamNum(params, 'duration', Math.min(1.4, duration)));
+  const stagger = getParamNum(params, 'stagger', 0.08);
+  const easing = getParamStr(params, 'easing', 'ease-out') as AnimatorEasing;
+  const order = getParamStr(params, 'unitOrder', presetId === 'enter-tumble-in' || presetId === 'enter-snap-in' ? 'reverse' : 'forward');
+
+  ctx.save();
+  ctx.font = fontStr;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = baseColor;
+
+  const totalW = ctx.measureText(text).width + Math.max(0, text.length - 1) * letterSpacing * fontSize;
+  const lineH = fontSize * 1.15;
+
+  // 1. Whole-layer clip / mask presets: Wipe in & Circle reveal
+  if (presetId === 'enter-wipe-in' || presetId === 'enter-circle-reveal') {
+    const maskShape = getParamStr(params, 'maskShape', presetId === 'enter-circle-reveal' ? 'circle' : 'rect');
+    const dir = getParamStr(params, 'direction', 'left');
+    const stripes = Math.max(2, Math.round(getParamNum(params, 'stripes', 5)));
+    const p = evalAnimatorEasing(clamp01(t / effDur), easing);
+    ctx.beginPath();
+    if (maskShape === 'circle') {
+      const maxR = Math.hypot(totalW * 0.55, lineH * 0.65);
+      ctx.arc(0, 0, Math.max(0.5, maxR * p), 0, TAU);
+    } else if (maskShape === 'blinds') {
+      const span = dir === 'up' || dir === 'down' ? lineH * 1.4 : totalW * 1.1;
+      const step = span / stripes;
+      for (let s = 0; s < stripes; s++) {
+        if (dir === 'up' || dir === 'down') {
+          const y0 = -lineH * 0.7 + s * step;
+          ctx.rect(-totalW * 0.6, y0, totalW * 1.2, step * p);
+        } else {
+          const x0 = -totalW * 0.55 + s * step;
+          ctx.rect(x0, -lineH * 0.7, step * p, lineH * 1.4);
+        }
+      }
+    } else {
+      const hw = totalW * 0.58;
+      const hh = lineH * 0.75;
+      if (dir === 'right') ctx.rect(hw - hw * 2 * p, -hh, hw * 2 * p, hh * 2);
+      else if (dir === 'up') ctx.rect(-hw, hh - hh * 2 * p, hw * 2, hh * 2 * p);
+      else if (dir === 'down') ctx.rect(-hw, -hh, hw * 2, hh * 2 * p);
+      else ctx.rect(-hw, -hh, hw * 2 * p, hh * 2);
+    }
+    ctx.clip();
+    ctx.fillText(text, 0, 0);
+    ctx.restore();
+    return;
+  }
+
+  // 2. Bar reveal (Swash wipeBar: bar grows from left to full width at widestAt, reveals text behind, then retracts right)
+  if (presetId === 'enter-bar-reveal') {
+    const widestAt = clamp01(getParamNum(params, 'widestAt', 0.34));
+    const padX = getParamNum(params, 'padX', 0.16) * fontSize;
+    const padY = getParamNum(params, 'padY', 0.16) * fontSize;
+    const p = evalAnimatorEasing(clamp01(t / effDur), easing);
+    const left = -totalW / 2 - padX;
+    const widthFull = totalW + padX * 2;
+    const top = -lineH / 2 - padY;
+    const barH = lineH + padY * 2;
+
+    if (p >= widestAt) {
+      const revP = clamp01((p - widestAt) / Math.max(0.05, 1 - widestAt));
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(left, top, widthFull * revP, barH);
+      ctx.clip();
+      ctx.fillText(text, 0, 0);
+      ctx.restore();
+
+      const barL = left + widthFull * revP;
+      const barW = Math.max(0, widthFull * (1 - revP));
+      if (barW > 0.5) {
+        ctx.fillStyle = baseColor;
+        ctx.fillRect(barL, top, barW, barH);
+      }
+    } else {
+      const growP = clamp01(p / Math.max(0.05, widestAt));
+      ctx.fillStyle = baseColor;
+      ctx.fillRect(left, top, widthFull * growP, barH);
+    }
+    ctx.restore();
+    return;
+  }
+
+  // 3. Split in & Slice in (Swash split: multi-band alternating/cascade/random clipped slices with angle & lag)
+  if (presetId === 'enter-split-in' || presetId === 'enter-slice-in') {
+    const bands = Math.max(2, Math.min(8, Math.round(getParamNum(params, 'bands', presetId === 'enter-slice-in' ? 4 : 2))));
+    const splitDist = getParamNum(params, 'splitDist', presetId === 'enter-slice-in' ? 1.2 : 1.5) * fontSize;
+    const angleRad = (getParamNum(params, 'angle', 0) * Math.PI) / 180;
+    const lag = getParamNum(params, 'lag', presetId === 'enter-slice-in' ? 0.5 : 0);
+    const pat = getParamStr(params, 'splitPattern', 'alternate');
+    const bandH = (lineH * 1.35) / bands;
+
+    for (let b = 0; b < bands; b++) {
+      const fracB = bands > 1 ? b / (bands - 1) : 0;
+      const delay = Math.abs(lag) * (lag >= 0 ? fracB : 1 - fracB) * 0.45;
+      const rawP = clamp01((t / effDur - delay) / Math.max(0.15, 1 - Math.abs(lag) * 0.45));
+      const p = evalAnimatorEasing(rawP, easing);
+      const amt = 1 - p;
+      const sign = pat === 'cascade' ? 1 : pat === 'random' ? (hash01(b * 13.7) > 0.5 ? 1 : -1) : ((b & 1) === 0 ? -1 : 1);
+
+      ctx.save();
+      ctx.rotate(angleRad);
+      ctx.beginPath();
+      ctx.rect(-w / 2, -lineH * 0.675 + b * bandH, w, bandH + 0.5);
+      ctx.clip();
+      ctx.translate(sign * amt * splitDist, 0);
+      ctx.rotate(-angleRad);
+      ctx.globalAlpha *= clamp01(p * 1.4);
+      ctx.fillStyle = baseColor;
+      ctx.fillText(text, 0, 0);
+      ctx.restore();
+    }
+    ctx.restore();
+    return;
+  }
+
+  // 4. Boil settle (Swash ktBoil decaying into crisp text)
+  if (presetId === 'enter-boil-settle') {
+    const p = evalAnimatorEasing(clamp01(t / effDur), easing);
+    const inv = 1 - p;
+    ctx.globalAlpha *= clamp01(p * 1.4);
+    if (inv > 0.02) {
+      const scaledParams: Record<string, ParamValue> = {
+        ...params,
+        boilAmount: getParamNum(params, 'boilAmount', 0.05) * inv,
+        boilSize: getParamNum(params, 'boilSize', 0.25),
+        boilRate: getParamNum(params, 'boilRate', 12),
+        boilSmooth: 0.5,
+      };
+      renderBoilEffect(ctx, text, fontSize, fontStr, baseColor, w, h, t, scaledParams);
+    } else {
+      ctx.fillText(text, 0, 0);
+    }
+    ctx.restore();
+    return;
+  }
+
+  // 5. Per-unit Enter presets
+  let splitMode = getParamStr(params, 'by', 'letters');
+  if (presetId === 'enter-masked-reveal') splitMode = variant === 'letters' ? 'letters' : 'words';
+  else if (presetId === 'enter-fade-in' || presetId === 'enter-tracking-spread') {
+    splitMode = variant === 'words' ? 'words' : variant === 'lines' ? 'lines' : variant === 'all' ? 'whole' : variant === 'letters' ? 'letters' : splitMode;
+  } else if (presetId === 'enter-zoom-in' || presetId === 'enter-tilt-blur-in' || presetId === 'enter-squash-blur-in') {
+    splitMode = 'words';
+  } else if (presetId === 'enter-focus-in') {
+    splitMode = 'whole';
+  }
+
+  const units = splitMode === 'whole'
+    ? [text]
+    : splitMode === 'lines'
+      ? text.split('\n')
+      : splitMode === 'words'
+        ? text.split(/\s+/)
+        : [...text];
+  const n = Math.max(1, units.length);
+  const unitWidths = units.map((u, idx) => ctx.measureText(u).width + (splitMode === 'words' && idx < n - 1 ? fontSize * 0.28 : 0));
+  const layoutW = unitWidths.reduce((s, v) => s + v, 0) + Math.max(0, n - 1) * letterSpacing * fontSize;
+  const maxR = Math.max(fontSize, layoutW * 0.5);
+
+  let cursorX = -layoutW / 2;
+  let lastVisibleX = cursorX;
+  let visibleCount = 0;
+
+  for (let i = 0; i < n; i++) {
+    let ch = units[i];
+    const uw = unitWidths[i];
+    const ux = cursorX + uw / 2;
+    const uNorm = n > 1 ? (i / (n - 1)) * 2 - 1 : 0;
+
+    // Progress p in [0, 1] where 0 = start of enter, 1 = settled
+    const effEasing: AnimatorEasing =
+      presetId === 'enter-slide-in' && (getParamStr(params, 'direction', 'up') === 'left' || getParamStr(params, 'direction', 'up') === 'right')
+        ? 'back-out'
+        : presetId === 'enter-masked-reveal' && variant === 'letters'
+          ? 'back-out'
+          : presetId === 'enter-drop-in'
+            ? 'bounce-out'
+            : easing;
+
+    const p = evalSwashSelector('once', i, n, t, effDur, {
+      stagger: presetId === 'enter-focus-in' || variant === 'all' ? 0 : stagger,
+      order,
+      invert: false,
+      easing: effEasing,
+      audioLevel,
+    });
+    const inv = 1 - p;
+
+    let dx = 0;
+    let dy = 0;
+    let sx = 1;
+    let sy = 1;
+    let rot = 0;
+    let skewX = 0;
+    let alpha = 1;
+    let blur = 0;
+    let glow = 0;
+    let glowCol = baseColor;
+    let fillCol = baseColor;
+    let strokeOnly = false;
+    let strokeDash = 0;
+    let strokeCap: CanvasLineCap = 'round';
+    let echoCount = 0;
+    let echoTint = baseColor;
+    let echoAdd = false;
+    let clipUnitBox = false;
+    let clipPad = 0.04 * fontSize;
+
+    if (presetId === 'enter-slide-in') {
+      const dir = getParamStr(params, 'direction', 'up');
+      if (dir === 'down') dy = -0.55 * fontSize * inv;
+      else if (dir === 'left') dx = -0.8 * fontSize * inv;
+      else if (dir === 'right') dx = 0.8 * fontSize * inv;
+      else dy = 0.55 * fontSize * inv;
+      alpha = clamp01(p * 1.4);
+    } else if (presetId === 'enter-spin-in') {
+      rot = getParamNum(params, 'rotDeg', 15) * inv;
+      const scAdd = getParamNum(params, 'scaleAdd', -0.65);
+      const sc = Math.max(0.05, 1 + scAdd * inv);
+      sx = sc;
+      sy = sc;
+      alpha = clamp01(p * 1.4);
+    } else if (presetId === 'enter-elastic-pop') {
+      const sc = Math.max(0.01, p);
+      sx = sc;
+      sy = sc;
+      if (variant === 'baseline') dy = fontSize * 0.38 * (1 - sy);
+      alpha = clamp01(p * 2.2);
+    } else if (presetId === 'enter-scatter-resolve') {
+      const scat = variant === 'wide' ? 1.2 : getParamNum(params, 'scatterEm', 0.42);
+      const ang = hash01(i * 19.31 + 3.7) * TAU;
+      dx = Math.cos(ang) * scat * fontSize * inv;
+      dy = Math.sin(ang) * scat * fontSize * inv;
+      alpha = clamp01(p * 1.4);
+    } else if (presetId === 'enter-masked-reveal') {
+      clipUnitBox = true;
+      clipPad = getParamNum(params, 'maskPad', 0.04) * fontSize;
+      dy = 1.1 * fontSize * inv;
+    } else if (presetId === 'enter-blur-in' || presetId === 'enter-focus-in') {
+      const bPx = variant === 'strong' ? 60 : getParamNum(params, 'blurPx', presetId === 'enter-focus-in' ? 59 : 30);
+      blur = (bPx / 4) * inv;
+      alpha = clamp01(p * 1.3);
+    } else if (presetId === 'enter-3d-flip-in') {
+      const deg = getParamNum(params, 'flipDeg', 90) * inv;
+      const rad = (deg * Math.PI) / 180;
+      sy = Math.max(0.04, Math.abs(Math.cos(rad)));
+      skewX = Math.sin(rad) * 0.28;
+      alpha = clamp01(p * 1.5);
+    } else if (presetId === 'enter-typewriter' || presetId === 'enter-typewriter-fill') {
+      const shown = p >= 0.5;
+      alpha = shown ? 1 : 0;
+      if (shown) {
+        visibleCount++;
+        lastVisibleX = cursorX + uw;
+      }
+    } else if (presetId === 'enter-typewriter-glow') {
+      alpha = p > 0.02 ? 1 : 0;
+      const gInv = 1 - evalAnimatorEasing(p, 'ease-in');
+      fillCol = mixHex(baseColor, getParamStr(params, 'color', '#6ff0a8'), gInv);
+      glow = getParamNum(params, 'radius', 48) * gInv;
+      glowCol = getParamStr(params, 'glowColor', '#3dff8f');
+    } else if (presetId === 'enter-decode' || presetId === 'enter-decode-appear' || presetId === 'enter-symbols-decode') {
+      const poolKind = getParamStr(params, 'charsetPool', presetId === 'enter-symbols-decode' ? 'symbols' : 'case');
+      const revealMode = getParamStr(params, 'revealMode', presetId === 'enter-decode-appear' ? 'appear' : 'decode');
+      const rate = Math.max(1, getParamNum(params, 'changeRate', 20));
+      const settleOrd = getParamStr(params, 'settleOrder', 'sequential');
+      const settleP = settleOrd === 'random'
+        ? evalSwashSelector('once', i, n, t, effDur, { stagger, order: 'random', easing: 'linear' })
+        : p;
+      if (revealMode === 'appear' && settleP < 0.08) alpha = 0;
+      else if (settleP < 0.95 && ch.trim()) {
+        const pool = poolKind === 'symbols'
+          ? SWASH_SYMBOLS
+          : poolKind === 'digits'
+            ? '0123456789'
+            : poolKind === 'alnum'
+              ? SCRAMBLE_UPPER + SCRAMBLE_LOWER
+              : (ch === ch.toUpperCase() ? SCRAMBLE_UPPER : SCRAMBLE_LOWER);
+        ch = pool[Math.floor(t * rate + i * 7.3) % pool.length];
+      }
+    } else if (presetId === 'enter-fade-in') {
+      alpha = p;
+    } else if (presetId === 'enter-tracking-spread') {
+      const trk = getParamNum(params, 'trackingEm', -0.28);
+      dx = uNorm * trk * fontSize * n * 0.35 * inv;
+      alpha = clamp01(p * 1.4);
+    } else if (presetId === 'enter-zoom-in') {
+      const scAdd = variant === 'back' ? -0.7 : 3;
+      const sc = Math.max(0.05, 1 + scAdd * inv);
+      sx = sc;
+      sy = sc;
+      alpha = clamp01(p * 1.5);
+    } else if (presetId === 'enter-roll') {
+      clipUnitBox = true;
+      const turns = Math.max(1, Math.round(getParamNum(params, 'turns', 3)));
+      const reelPos = inv * turns;
+      const fracRoll = frac(reelPos);
+      dy = fracRoll * lineH;
+      if (reelPos > 0.08 && ch.trim()) {
+        ch = SCRAMBLE_UPPER[(ch.charCodeAt(0) + Math.floor(reelPos)) % SCRAMBLE_UPPER.length];
+      }
+      alpha = clamp01(p * 2.5);
+    } else if (presetId === 'enter-slide-echo' || presetId === 'enter-neon-slide-echo') {
+      dx = -1.2 * fontSize * inv;
+      alpha = clamp01(p * 1.4);
+      echoCount = inv > 0.03 ? Math.round(getParamNum(params, 'length', presetId === 'enter-neon-slide-echo' ? 6 : 5)) : 0;
+      echoTint = presetId === 'enter-neon-slide-echo' ? getParamStr(params, 'tint', '#00e5ff') : baseColor;
+      echoAdd = presetId === 'enter-neon-slide-echo';
+    } else if (presetId === 'enter-draw-on' || presetId === 'enter-draw-on-flat') {
+      strokeCap = getParamStr(params, 'cap', presetId === 'enter-draw-on-flat' ? 'flat' : 'round') as CanvasLineCap;
+      strokeOnly = p < 0.88;
+      strokeDash = p;
+      alpha = clamp01(p * 1.6);
+    } else if (presetId === 'enter-outline-in') {
+      const fillP = evalAnimatorEasing(p, 'ease-in');
+      if (fillP < 0.98) {
+        ctx.save();
+        ctx.translate(ux, 0);
+        ctx.globalAlpha *= p;
+        ctx.strokeStyle = baseColor;
+        ctx.lineWidth = Math.max(1, fontSize * 0.022);
+        ctx.setLineDash([Math.max(2, fontSize * 0.055), Math.max(1.5, fontSize * 0.028)]);
+        ctx.strokeText(ch, 0, 0);
+        ctx.restore();
+      }
+      alpha = fillP;
+    } else if (presetId === 'enter-tilt-blur-in' || presetId === 'enter-squash-blur-in' || presetId === 'enter-tumble-in' || presetId === 'enter-snap-in') {
+      const bPx = getParamNum(params, 'blurPx', 50);
+      const tint = getParamStr(params, 'tint', '#ff4d5e');
+      if (presetId === 'enter-tilt-blur-in') {
+        dx = -3.1 * fontSize * inv;
+        dy = -2.6 * fontSize * inv * 0.4;
+        rot = -18 * inv;
+        sx = 1 + 0.3 * inv;
+      } else if (presetId === 'enter-squash-blur-in') {
+        dx = 2.6 * fontSize * inv;
+        sy = Math.max(0.2, 1 - 0.2 * inv);
+      } else if (presetId === 'enter-tumble-in') {
+        dx = -1.6 * fontSize * inv;
+        dy = 1.5 * fontSize * inv * 0.5;
+        rot = -32 * inv;
+      } else {
+        dx = -0.75 * fontSize * inv;
+        sx = 1 + 0.25 * inv;
+        sy = 1 + 0.25 * inv;
+        rot = 20 * inv;
+      }
+      blur = (bPx / 5) * inv;
+      fillCol = mixHex(baseColor, tint, clamp01(inv * 1.2));
+      alpha = clamp01(p * 1.6);
+      echoCount = inv > 0.04 ? 4 : 0;
+      echoTint = tint;
+    } else if (presetId === 'enter-explode-in' || presetId === 'enter-implode-in' || presetId === 'enter-vortex-in') {
+      const spreadMode = getParamStr(params, 'spread', presetId === 'enter-explode-in' ? 'even' : 'scaled');
+      const distVal = getParamNum(params, 'distance', presetId === 'enter-explode-in' ? 2.5 : -1);
+      const swirlDeg = getParamNum(params, 'swirl', presetId === 'enter-vortex-in' ? 270 : 0);
+      const twist = getParamNum(params, 'twist', presetId === 'enter-vortex-in' ? 0.5 : 0);
+      const turnLetters = getParamBool(params, 'turnLetters', true);
+      const rDist = Math.max(0.01, Math.abs(ux));
+      const baseAng = ux >= 0 ? 0 : Math.PI;
+      const push = spreadMode === 'scaled' ? distVal * rDist * inv : distVal * fontSize * inv;
+      const swirlRad = (-swirlDeg * (Math.PI / 180)) * inv * (1 + twist * (1 - 2 * (rDist / maxR)));
+      const rx = (ux + Math.cos(baseAng) * push);
+      const ry = Math.sin(baseAng) * push;
+      const rotX = rx * Math.cos(swirlRad) - ry * Math.sin(swirlRad);
+      const rotY = rx * Math.sin(swirlRad) + ry * Math.cos(swirlRad);
+      dx = rotX - ux;
+      dy = rotY;
+      if (turnLetters && swirlDeg !== 0) rot = (swirlRad * 180) / Math.PI;
+      alpha = clamp01(p * 1.4);
+    } else if (presetId === 'enter-drop-in') {
+      dy = -getParamNum(params, 'yEm', 2.5) * fontSize * inv;
+      alpha = clamp01(p * 2.5);
+    }
+
+    // Echo trail copies
+    for (let eIdx = echoCount; eIdx >= 1; eIdx--) {
+      const f = eIdx / (echoCount + 1);
+      ctx.save();
+      ctx.translate(ux + dx * (1 + f * 0.55), dy * (1 + f * 0.55));
+      if (rot !== 0) ctx.rotate((rot * Math.PI) / 180);
+      ctx.scale(sx, sy);
+      ctx.globalAlpha *= alpha * Math.pow(0.72, eIdx);
+      if (echoAdd) ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = echoTint;
+      ctx.fillText(ch, 0, 0);
+      ctx.restore();
+    }
+
+    ctx.save();
+    if (clipUnitBox) {
+      ctx.beginPath();
+      ctx.rect(cursorX - clipPad, -lineH * 0.55 - clipPad, uw + clipPad * 2, lineH * 1.1 + clipPad * 2);
+      ctx.clip();
+    }
+    ctx.translate(ux + dx, dy);
+    if (rot !== 0) ctx.rotate((rot * Math.PI) / 180);
+    if (skewX !== 0) ctx.transform(1, 0, skewX, 1, 0, 0);
+    if (sx !== 1 || sy !== 1) ctx.scale(sx, sy);
+    ctx.globalAlpha *= clamp01(alpha);
+    if (blur > 0.25) ctx.filter = `blur(${blur.toFixed(1)}px)`;
+    if (glow > 0.25) {
+      ctx.shadowColor = glowCol;
+      ctx.shadowBlur = glow;
+    }
+
+    if (strokeOnly) {
+      ctx.strokeStyle = fillCol;
+      ctx.lineWidth = Math.max(1.2, fontSize * 0.045);
+      ctx.lineCap = strokeCap;
+      const dashLen = fontSize * 2.5;
+      ctx.setLineDash([dashLen * strokeDash, dashLen]);
+      ctx.strokeText(ch, 0, 0);
+    } else {
+      ctx.fillStyle = fillCol;
+      ctx.fillText(ch, 0, 0);
+    }
+    ctx.restore();
+
+    cursorX += uw + letterSpacing * fontSize;
+  }
+
+  // Typewriter cursor (bar / block / underscore)
+  if ((presetId === 'enter-typewriter' || presetId === 'enter-typewriter-fill') && visibleCount < n) {
+    const cursorKind = getParamStr(params, 'cursor', presetId === 'enter-typewriter-fill' ? 'none' : 'bar');
+    if (cursorKind !== 'none' && Math.sin(t * 10) > -0.3) {
+      ctx.fillStyle = baseColor;
+      if (cursorKind === 'bar') ctx.fillRect(lastVisibleX + 2, -fontSize * 0.48, Math.max(2, fontSize * 0.07), fontSize * 0.96);
+      else if (cursorKind === 'block') ctx.fillRect(lastVisibleX + 2, -fontSize * 0.48, fontSize * 0.52, fontSize * 0.96);
+      else if (cursorKind === 'underscore') ctx.fillRect(lastVisibleX + 2, fontSize * 0.36, fontSize * 0.5, Math.max(2, fontSize * 0.08));
+    }
+  }
+
+  // Unused layer warning prevention
+  void layer;
+  ctx.restore();
+}
+
+function renderExitGroup(
+  ctx: CanvasRenderingContext2D,
+  presetId: string,
+  text: string,
+  fontSize: number,
+  fontStr: string,
+  letterSpacing: number,
+  baseColor: string,
+  w: number,
+  _h: number,
+  t: number,
+  duration: number,
+  audioLevel: number,
+  params: Record<string, ParamValue> | undefined,
+): void {
+  const variant = getParamStr(params, 'variant', '');
+  const effDur = Math.max(0.2, getParamNum(params, 'duration', Math.min(1.2, duration)));
+  const stagger = getParamNum(params, 'stagger', 0.08);
+  const easing = getParamStr(params, 'easing', 'ease-in') as AnimatorEasing;
+  const order = getParamStr(
+    params,
+    'unitOrder',
+    presetId === 'exit-typewriter-delete' || presetId === 'exit-tumble-out' || presetId === 'exit-snap-out' ? 'reverse' : 'forward',
+  );
+
+  ctx.save();
+  ctx.font = fontStr;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = baseColor;
+
+  const totalW = ctx.measureText(text).width + Math.max(0, text.length - 1) * letterSpacing * fontSize;
+  const lineH = fontSize * 1.15;
+
+  // 1. Iris out (shrinking circular/rect mask)
+  if (presetId === 'exit-iris-out') {
+    const maskShape = getParamStr(params, 'maskShape', 'circle');
+    const p = evalAnimatorEasing(clamp01(t / effDur), easing);
+    const keep = Math.max(0, 1 - p);
+    if (keep <= 0.005) {
+      ctx.restore();
+      return;
+    }
+    ctx.beginPath();
+    if (maskShape === 'rect') {
+      const hw = totalW * 0.58 * keep;
+      const hh = lineH * 0.75 * keep;
+      ctx.rect(-hw, -hh, hw * 2, hh * 2);
+    } else {
+      const maxR = Math.hypot(totalW * 0.55, lineH * 0.65);
+      ctx.arc(0, 0, Math.max(0.5, maxR * keep), 0, TAU);
+    }
+    ctx.clip();
+    ctx.fillText(text, 0, 0);
+    ctx.restore();
+    return;
+  }
+
+  // 2. Bar hide (Swash wipeBar mode: 'out')
+  if (presetId === 'exit-bar-hide') {
+    const widestAt = clamp01(getParamNum(params, 'widestAt', 0.34));
+    const padX = getParamNum(params, 'padX', 0.16) * fontSize;
+    const padY = getParamNum(params, 'padY', 0.16) * fontSize;
+    const p = evalAnimatorEasing(clamp01(t / effDur), easing);
+    const left = -totalW / 2 - padX;
+    const widthFull = totalW + padX * 2;
+    const top = -lineH / 2 - padY;
+    const barH = lineH + padY * 2;
+
+    if (p <= widestAt) {
+      const growP = clamp01(p / Math.max(0.05, widestAt));
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(left + widthFull * growP, top, Math.max(0, widthFull * (1 - growP)), barH);
+      ctx.clip();
+      ctx.fillText(text, 0, 0);
+      ctx.restore();
+      ctx.fillStyle = baseColor;
+      ctx.fillRect(left, top, widthFull * growP, barH);
+    } else {
+      const retP = clamp01((p - widestAt) / Math.max(0.05, 1 - widestAt));
+      const barL = left + widthFull * retP;
+      const barW = Math.max(0, widthFull * (1 - retP));
+      if (barW > 0.5) {
+        ctx.fillStyle = baseColor;
+        ctx.fillRect(barL, top, barW, barH);
+      }
+    }
+    ctx.restore();
+    return;
+  }
+
+  // 3. Split out & Split open (angle: 90 splits horizontally into upper/lower halves moving apart vertically!)
+  if (presetId === 'exit-split-out' || presetId === 'exit-split-open') {
+    const bands = Math.max(2, Math.min(8, Math.round(getParamNum(params, 'bands', 2))));
+    const splitDist = getParamNum(params, 'splitDist', presetId === 'exit-split-open' ? 0.6 : 1.5) * fontSize;
+    const angleDeg = getParamNum(params, 'angle', presetId === 'exit-split-open' ? 90 : 0);
+    const angleRad = (angleDeg * Math.PI) / 180;
+    const lag = getParamNum(params, 'lag', 0);
+    const pat = getParamStr(params, 'splitPattern', 'alternate');
+    const bandH = (lineH * 1.35) / bands;
+
+    for (let b = 0; b < bands; b++) {
+      const fracB = bands > 1 ? b / (bands - 1) : 0;
+      const delay = Math.abs(lag) * (lag >= 0 ? fracB : 1 - fracB) * 0.45;
+      const rawP = clamp01((t / effDur - delay) / Math.max(0.15, 1 - Math.abs(lag) * 0.45));
+      const p = evalAnimatorEasing(rawP, easing);
+      const sign = pat === 'cascade' ? 1 : pat === 'random' ? (hash01(b * 13.7) > 0.5 ? 1 : -1) : ((b & 1) === 0 ? -1 : 1);
+
+      ctx.save();
+      if (Math.abs(angleDeg) === 90) {
+        // Horizontal slice separating vertically (Split open)
+        ctx.beginPath();
+        ctx.rect(-w / 2, -lineH * 0.675 + b * bandH, w, bandH + 0.5);
+        ctx.clip();
+        ctx.translate(0, sign * p * splitDist);
+      } else {
+        ctx.rotate(angleRad);
+        ctx.beginPath();
+        ctx.rect(-w / 2, -lineH * 0.675 + b * bandH, w, bandH + 0.5);
+        ctx.clip();
+        ctx.translate(sign * p * splitDist, 0);
+        ctx.rotate(-angleRad);
+      }
+      ctx.globalAlpha *= clamp01(1 - p);
+      ctx.fillStyle = baseColor;
+      ctx.fillText(text, 0, 0);
+      ctx.restore();
+    }
+    ctx.restore();
+    return;
+  }
+
+  // 4. Per-unit Exit presets
+  let splitMode = getParamStr(params, 'by', 'letters');
+  if (presetId === 'exit-masked-hide') splitMode = variant === 'letters' ? 'letters' : 'words';
+  else if (presetId === 'exit-fade-out' || presetId === 'exit-tracking-collapse') {
+    splitMode = variant === 'words' ? 'words' : variant === 'lines' ? 'lines' : variant === 'all' ? 'whole' : variant === 'letters' ? 'letters' : splitMode;
+  } else if (presetId === 'exit-zoom-out' || presetId === 'exit-tilt-blur-out' || presetId === 'exit-squash-blur-out') {
+    splitMode = 'words';
+  } else if (presetId === 'exit-focus-out') {
+    splitMode = 'whole';
+  }
+
+  const units = splitMode === 'whole'
+    ? [text]
+    : splitMode === 'lines'
+      ? text.split('\n')
+      : splitMode === 'words'
+        ? text.split(/\s+/)
+        : [...text];
+  const n = Math.max(1, units.length);
+  const unitWidths = units.map((u, idx) => ctx.measureText(u).width + (splitMode === 'words' && idx < n - 1 ? fontSize * 0.28 : 0));
+  const layoutW = unitWidths.reduce((s, v) => s + v, 0) + Math.max(0, n - 1) * letterSpacing * fontSize;
+  const maxR = Math.max(fontSize, layoutW * 0.5);
+
+  let cursorX = -layoutW / 2;
+  let lastVisibleX = cursorX;
+  let visibleCount = 0;
+
+  for (let i = 0; i < n; i++) {
+    let ch = units[i];
+    const uw = unitWidths[i];
+    const ux = cursorX + uw / 2;
+    const uNorm = n > 1 ? (i / (n - 1)) * 2 - 1 : 0;
+
+    // p in [0, 1]: 0 = fully visible, 1 = fully exited
+    const p = evalSwashSelector('once', i, n, t, effDur, {
+      stagger: presetId === 'exit-focus-out' || variant === 'all' ? 0 : stagger,
+      order,
+      invert: false,
+      easing,
+      audioLevel,
+    });
+    const keep = 1 - p;
+
+    let dx = 0;
+    let dy = 0;
+    let sx = 1;
+    let sy = 1;
+    let rot = 0;
+    let alpha = 1;
+    let blur = 0;
+    let fillCol = baseColor;
+    let strokeOnly = false;
+    let strokeDash = 1;
+    let strokeCap: CanvasLineCap = 'round';
+    let echoCount = 0;
+    let echoTint = baseColor;
+    let clipUnitBox = false;
+    let clipPad = 0.04 * fontSize;
+
+    if (presetId === 'exit-spin-out') {
+      rot = getParamNum(params, 'rotDeg', -20) * p;
+      const scAdd = getParamNum(params, 'scaleAdd', -0.7);
+      const sc = Math.max(0.05, 1 + scAdd * p);
+      sx = sc;
+      sy = sc;
+      alpha = keep;
+    } else if (presetId === 'exit-slide-out') {
+      const dir = getParamStr(params, 'direction', 'up');
+      if (dir === 'down') dy = 0.45 * fontSize * p;
+      else if (dir === 'left') dx = -0.6 * fontSize * p;
+      else if (dir === 'right') dx = 0.6 * fontSize * p;
+      else dy = -0.45 * fontSize * p;
+      alpha = keep;
+    } else if (presetId === 'exit-elastic-shrink') {
+      const sc = Math.max(0.01, keep);
+      sx = sc;
+      sy = sc;
+      if (variant === 'baseline') dy = fontSize * 0.38 * (1 - sy);
+      alpha = clamp01(keep * 1.4);
+    } else if (presetId === 'exit-scatter-disperse') {
+      const scat = variant === 'wide' ? 1.1 : getParamNum(params, 'scatterEm', 0.5);
+      const ang = hash01(i * 19.31 + 3.7) * TAU;
+      dx = Math.cos(ang) * scat * fontSize * p;
+      dy = Math.sin(ang) * scat * fontSize * p;
+      alpha = keep;
+    } else if (presetId === 'exit-masked-hide') {
+      clipUnitBox = true;
+      clipPad = getParamNum(params, 'maskPad', 0.04) * fontSize;
+      dy = -1.1 * fontSize * p;
+    } else if (presetId === 'exit-blur-out' || presetId === 'exit-focus-out') {
+      const bPx = variant === 'strong' ? 60 : getParamNum(params, 'blurPx', presetId === 'exit-focus-out' ? 60 : 30);
+      blur = (bPx / 4) * p;
+      alpha = keep;
+    } else if (presetId === 'exit-typewriter-delete') {
+      const shown = p < 0.5;
+      alpha = shown ? 1 : 0;
+      if (shown) {
+        visibleCount++;
+        lastVisibleX = cursorX + uw;
+      }
+    } else if (presetId === 'exit-fade-out') {
+      alpha = keep;
+    } else if (presetId === 'exit-tracking-collapse') {
+      const trk = getParamNum(params, 'trackingEm', -0.28);
+      dx = uNorm * trk * fontSize * n * 0.35 * p;
+      alpha = keep;
+    } else if (presetId === 'exit-zoom-out') {
+      const scAdd = variant === 'front' ? 3 : -0.7;
+      const sc = Math.max(0.05, 1 + scAdd * p);
+      sx = sc;
+      sy = sc;
+      alpha = keep;
+    } else if (presetId === 'exit-roll-out') {
+      clipUnitBox = true;
+      const turns = Math.max(1, Math.round(getParamNum(params, 'turns', 4)));
+      const reelPos = p * turns;
+      dy = -frac(reelPos) * lineH;
+      if (reelPos > 0.08 && ch.trim()) {
+        ch = SCRAMBLE_UPPER[(ch.charCodeAt(0) + Math.floor(reelPos)) % SCRAMBLE_UPPER.length];
+      }
+      alpha = clamp01(keep * 1.6);
+    } else if (presetId === 'exit-draw-off') {
+      strokeCap = getParamStr(params, 'cap', 'round') as CanvasLineCap;
+      strokeOnly = p > 0.12;
+      strokeDash = keep;
+      alpha = clamp01(keep * 1.5);
+    } else if (presetId === 'exit-outline-out') {
+      const fillAlpha = clamp01(1 - evalAnimatorEasing(p, 'expo-out'));
+      const outAlpha = clamp01(1 - evalAnimatorEasing(p, 'ease-in'));
+      if (outAlpha > 0.01 && fillAlpha < 0.98) {
+        ctx.save();
+        ctx.translate(ux, 0);
+        ctx.globalAlpha *= outAlpha;
+        ctx.strokeStyle = baseColor;
+        ctx.lineWidth = Math.max(1, fontSize * 0.022);
+        ctx.setLineDash([Math.max(2, fontSize * 0.055), Math.max(1.5, fontSize * 0.028)]);
+        ctx.strokeText(ch, 0, 0);
+        ctx.restore();
+      }
+      alpha = fillAlpha;
+    } else if (presetId === 'exit-vortex-out') {
+      const spreadMode = getParamStr(params, 'spread', 'scaled');
+      const distVal = getParamNum(params, 'distance', 1.5);
+      const swirlDeg = getParamNum(params, 'swirl', -270);
+      const twist = getParamNum(params, 'twist', 0.5);
+      const turnLetters = getParamBool(params, 'turnLetters', true);
+      const rDist = Math.max(0.01, Math.abs(ux));
+      const baseAng = ux >= 0 ? 0 : Math.PI;
+      const push = spreadMode === 'scaled' ? distVal * rDist * p : distVal * fontSize * p;
+      const swirlRad = (-swirlDeg * (Math.PI / 180)) * p * (1 + twist * (1 - 2 * (rDist / maxR)));
+      const rx = ux + Math.cos(baseAng) * push;
+      const ry = Math.sin(baseAng) * push;
+      const rotX = rx * Math.cos(swirlRad) - ry * Math.sin(swirlRad);
+      const rotY = rx * Math.sin(swirlRad) + ry * Math.cos(swirlRad);
+      dx = rotX - ux;
+      dy = rotY;
+      if (turnLetters && swirlDeg !== 0) rot = (swirlRad * 180) / Math.PI;
+      alpha = keep;
+    } else if (presetId === 'exit-tilt-blur-out' || presetId === 'exit-squash-blur-out' || presetId === 'exit-tumble-out' || presetId === 'exit-snap-out') {
+      const bPx = getParamNum(params, 'blurPx', 50);
+      const tint = getParamStr(params, 'tint', '#ff4d5e');
+      if (presetId === 'exit-tilt-blur-out') {
+        dx = -3.1 * fontSize * p;
+        dy = -2.6 * fontSize * p * 0.4;
+        rot = -18 * p;
+        sx = 1 + 0.3 * p;
+      } else if (presetId === 'exit-squash-blur-out') {
+        dx = 2.6 * fontSize * p;
+        sy = Math.max(0.2, 1 - 0.2 * p);
+      } else if (presetId === 'exit-tumble-out') {
+        dx = -1.6 * fontSize * p;
+        dy = 1.5 * fontSize * p * 0.5;
+        rot = -32 * p;
+      } else {
+        dx = -0.75 * fontSize * p;
+        sx = 1 + 0.25 * p;
+        sy = 1 + 0.25 * p;
+        rot = 20 * p;
+      }
+      blur = (bPx / 5) * p;
+      fillCol = mixHex(baseColor, tint, clamp01(p * 1.2));
+      alpha = keep;
+      echoCount = p > 0.04 ? 4 : 0;
+      echoTint = tint;
+    }
+
+    // Echo copies
+    for (let eIdx = echoCount; eIdx >= 1; eIdx--) {
+      const f = eIdx / (echoCount + 1);
+      ctx.save();
+      ctx.translate(ux + dx * (1 - f * 0.45), dy * (1 - f * 0.45));
+      if (rot !== 0) ctx.rotate((rot * Math.PI) / 180);
+      ctx.scale(sx, sy);
+      ctx.globalAlpha *= alpha * Math.pow(0.72, eIdx);
+      ctx.fillStyle = echoTint;
+      ctx.fillText(ch, 0, 0);
+      ctx.restore();
+    }
+
+    ctx.save();
+    if (clipUnitBox) {
+      ctx.beginPath();
+      ctx.rect(cursorX - clipPad, -lineH * 0.55 - clipPad, uw + clipPad * 2, lineH * 1.1 + clipPad * 2);
+      ctx.clip();
+    }
+    ctx.translate(ux + dx, dy);
+    if (rot !== 0) ctx.rotate((rot * Math.PI) / 180);
+    if (sx !== 1 || sy !== 1) ctx.scale(sx, sy);
+    ctx.globalAlpha *= clamp01(alpha);
+    if (blur > 0.25) ctx.filter = `blur(${blur.toFixed(1)}px)`;
+
+    if (strokeOnly) {
+      ctx.strokeStyle = fillCol;
+      ctx.lineWidth = Math.max(1.2, fontSize * 0.045);
+      ctx.lineCap = strokeCap;
+      const dashLen = fontSize * 2.5;
+      ctx.setLineDash([dashLen * strokeDash, dashLen]);
+      ctx.strokeText(ch, 0, 0);
+    } else {
+      ctx.fillStyle = fillCol;
+      ctx.fillText(ch, 0, 0);
+    }
+    ctx.restore();
+
+    cursorX += uw + letterSpacing * fontSize;
+  }
+
+  // Typewriter delete cursor
+  if (presetId === 'exit-typewriter-delete' && visibleCount > 0 && visibleCount < n) {
+    const cursorKind = getParamStr(params, 'cursor', 'bar');
+    if (cursorKind !== 'none' && Math.sin(t * 10) > -0.3) {
+      ctx.fillStyle = baseColor;
+      if (cursorKind === 'bar') ctx.fillRect(lastVisibleX + 2, -fontSize * 0.48, Math.max(2, fontSize * 0.07), fontSize * 0.96);
+      else if (cursorKind === 'block') ctx.fillRect(lastVisibleX + 2, -fontSize * 0.48, fontSize * 0.52, fontSize * 0.96);
+      else if (cursorKind === 'underscore') ctx.fillRect(lastVisibleX + 2, fontSize * 0.36, fontSize * 0.5, Math.max(2, fontSize * 0.08));
+    }
+  }
+
+  ctx.restore();
+}
+
+function renderSelectionGroup(
+  ctx: CanvasRenderingContext2D,
+  selType: string,
+  text: string,
+  fontSize: number,
+  fontStr: string,
+  letterSpacing: number,
+  baseColor: string,
+  w: number,
+  h: number,
+  t: number,
+  duration: number,
+  params: Record<string, ParamValue> | undefined,
+): void {
+  const isVectorScan = selType === 'vector-scan';
+  const splitMode = getParamStr(params, 'by', isVectorScan ? 'letters' : selType === 'caret-select' || selType === 'brackets' ? 'whole' : 'words');
+  const effDur = Math.max(0.2, getParamNum(params, 'duration', isVectorScan ? 4.2 : Math.min(1.2, duration)));
+  const dirMode = getParamStr(params, 'direction', 'in');
+  const follow = getParamBool(params, 'follow', isVectorScan || selType === 'spotlight');
+  const col = getParamStr(params, 'color', selType === 'marker' ? '#ffe14d' : selType === 'corners-select' ? '#ff7400' : selType === 'transform-select' ? '#690dff' : selType === 'spotlight' ? '#000000' : '#0d73ff');
+  const tint = clamp01(getParamNum(params, 'tint', selType === 'marker' ? 0.85 : selType === 'invert-select' ? 1 : selType === 'spotlight' ? 0.65 : selType === 'phone-select' || selType === 'caret-select' ? 0.3 : selType === 'transform-select' ? 0.1 : 0));
+  const strokeEm = Math.max(0.004, getParamNum(params, 'thickness', isVectorScan ? 0.012 : 0.044));
+  const strokePx = Math.max(1.1, strokeEm * fontSize);
+  const handlePx = Math.max(2.5, getParamNum(params, 'handle', isVectorScan ? 0.06 : 0.16) * fontSize);
+  const padX = getParamNum(params, 'padX', 0.12) * fontSize;
+  const padY = getParamNum(params, 'padY', 0.08) * fontSize;
+  const showLabel = getParamBool(params, 'label', selType === 'frame-select' || isVectorScan);
+  const labelSize = Math.max(7, getParamNum(params, 'labelSize', isVectorScan ? 0.14 : 0.22) * fontSize);
+  const labelText = getParamStr(params, 'labelText', '');
+  const specks = Math.max(0, Math.round(getParamNum(params, 'specks', isVectorScan ? 12 : 33)));
+  const rough = clamp01(getParamNum(params, 'rough', 0.5));
+  const bracketKind = getParamStr(params, 'bracketKind', 'square');
+  const invertTextCol = getParamStr(params, 'textColor', '#111111');
+
+  const units = splitMode === 'whole'
+    ? [text]
+    : splitMode === 'lines'
+      ? text.split('\n')
+      : splitMode === 'words'
+        ? text.split(/\s+/)
+        : [...text];
+  const n = Math.max(1, units.length);
+
+  ctx.save();
+  ctx.font = fontStr;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+
+  const unitWidths = units.map((u, idx) => ctx.measureText(u).width + (splitMode === 'words' && idx < n - 1 ? fontSize * 0.28 : 0));
+  const totalW = unitWidths.reduce((s, v) => s + v, 0) + Math.max(0, n - 1) * letterSpacing * fontSize;
+  const lineH = fontSize * 1.12;
+
+  interface SelUnit {
+    ch: string;
+    x0: number;
+    x1: number;
+    cx: number;
+    w: number;
+    h: number;
+    presence: number;
+  }
+
+  const selUnits: SelUnit[] = [];
+  let cursorX = -totalW / 2;
+  const staggerDef = splitMode === 'letters' ? (isVectorScan ? 0.35 : 0.08) : splitMode === 'words' ? 0.35 : splitMode === 'lines' ? 0.5 : 0;
+
+  for (let i = 0; i < n; i++) {
+    const uw = unitWidths[i];
+    const cx = cursorX + uw / 2;
+    let presence = 0;
+
+    if (isVectorScan) {
+      // Gliding ping-pong scan across letters
+      const scanPos = frac(t / Math.max(1.2, effDur * 0.65)) * n;
+      const dist = Math.abs(scanPos - (i + 0.5));
+      presence = clamp01(1 - dist * 1.15);
+    } else if (dirMode === 'in-out') {
+      const pIn = evalSwashSelector('once', i, n, t, Math.min(1, effDur * 0.35), { stagger: staggerDef, easing: 'linear' });
+      const pOut = evalSwashSelector('once', i, n, Math.max(0, t - effDur * 0.65), Math.max(0.25, effDur * 0.35), { stagger: staggerDef, easing: 'linear' });
+      presence = clamp01(pIn * (1 - pOut));
+    } else {
+      const raw = evalSwashSelector('once', i, n, t, effDur, { stagger: staggerDef, easing: 'linear' });
+      presence = dirMode === 'out' ? 1 - raw : raw;
+    }
+
+    selUnits.push({ ch: units[i], x0: cursorX, x1: cursorX + uw, cx, w: uw, h: lineH, presence });
+    cursorX += uw + letterSpacing * fontSize;
+  }
+
+  // Swash Fe: when follow || spotlight, collapse to single quartic-interpolated box gliding across active units
+  let drawBoxes: SelUnit[] = selUnits;
+  if ((follow || selType === 'spotlight') && selUnits.length > 1) {
+    let bestI = 0;
+    for (let i = 1; i < selUnits.length; i++) {
+      if (selUnits[i].presence > selUnits[bestI].presence) bestI = i;
+    }
+    const nbrL = bestI > 0 ? bestI - 1 : -1;
+    const nbrR = bestI < selUnits.length - 1 ? bestI + 1 : -1;
+    const nbrI = nbrL >= 0 && nbrR >= 0
+      ? (selUnits[nbrL].presence >= selUnits[nbrR].presence ? nbrL : nbrR)
+      : Math.max(nbrL, nbrR);
+    const a = selUnits[bestI];
+    if (nbrI >= 0 && selUnits[nbrI].presence > 0.01) {
+      const b = selUnits[nbrI];
+      const sa = Math.pow(a.presence, 4);
+      const sb = Math.pow(b.presence, 4);
+      const l = sb / Math.max(1e-6, sa + sb);
+      drawBoxes = [{
+        ch: a.ch,
+        x0: a.x0 + (b.x0 - a.x0) * l,
+        x1: a.x1 + (b.x1 - a.x1) * l,
+        cx: a.cx + (b.cx - a.cx) * l,
+        w: a.w + (b.w - a.w) * l,
+        h: a.h,
+        presence: Math.min(1, a.presence + b.presence),
+      }];
+    } else {
+      drawBoxes = [a];
+    }
+  }
+
+  // PASS 1: UNDER LAYER (tint fills, marker, invert box, spotlight dim)
+  for (const box of drawBoxes) {
+    const p = box.presence;
+    if (p <= 0.005) continue;
+    const x0 = box.x0 - padX;
+    const x1 = box.x1 + padX;
+    const y0 = -box.h / 2 - padY;
+    const y1 = box.h / 2 + padY;
+    const bw = x1 - x0;
+    const bh = y1 - y0;
+
+    ctx.save();
+    if (selType === 'spotlight') {
+      ctx.fillStyle = col;
+      ctx.globalAlpha = tint * p;
+      ctx.beginPath();
+      ctx.rect(-w / 2, -h / 2, w, h);
+      ctx.rect(x0, y0, bw, bh);
+      ctx.fill('evenodd');
+    } else if (selType === 'marker') {
+      const sweepW = bw * evalAnimatorEasing(p, 'cubic-out');
+      ctx.save();
+      ctx.transform(1, 0, -0.09, 1, 0, 0);
+      ctx.fillStyle = col;
+      ctx.globalAlpha = tint;
+      ctx.fillRect(x0, y0 + bh * 0.12, sweepW, bh * 0.78);
+      ctx.restore();
+    } else if (selType === 'invert-select') {
+      const expH = bh * evalAnimatorEasing(p, 'cubic-out');
+      ctx.fillStyle = col;
+      ctx.globalAlpha = tint;
+      ctx.fillRect(x0, -expH / 2, bw, expH);
+    } else if (selType === 'phone-select' || selType === 'caret-select') {
+      const sweepW = bw * evalAnimatorEasing(p, 'cubic-out');
+      ctx.fillStyle = col;
+      ctx.globalAlpha = tint;
+      ctx.fillRect(x0, y0, sweepW, bh);
+    } else if ((selType === 'frame-select' || selType === 'transform-select') && tint > 0.005) {
+      ctx.fillStyle = col;
+      ctx.globalAlpha = tint * clamp01(p * 4);
+      ctx.fillRect(x0, y0, bw * evalAnimatorEasing(clamp01(p / 0.6), 'cubic-out'), bh);
+    }
+    ctx.restore();
+  }
+
+  // PASS 2: GLYPHS (with Invert color flip & Vector scan dashed vector outline!)
+  for (const u of selUnits) {
+    ctx.save();
+    ctx.translate(u.cx, 0);
+    if (isVectorScan && u.presence > 0.05) {
+      const fillAlpha = clamp01(1 - u.presence);
+      ctx.strokeStyle = baseColor;
+      ctx.lineWidth = Math.max(1, fontSize * 0.022);
+      ctx.setLineDash([Math.max(2, fontSize * 0.055), Math.max(1.5, fontSize * 0.028)]);
+      ctx.strokeText(u.ch, 0, 0);
+      if (fillAlpha > 0.02) {
+        ctx.setLineDash([]);
+        ctx.globalAlpha *= fillAlpha;
+        ctx.fillStyle = baseColor;
+        ctx.fillText(u.ch, 0, 0);
+      }
+    } else if (selType === 'invert-select') {
+      ctx.fillStyle = mixHex(baseColor, invertTextCol, clamp01(u.presence));
+      ctx.fillText(u.ch, 0, 0);
+    } else {
+      ctx.fillStyle = baseColor;
+      ctx.fillText(u.ch, 0, 0);
+    }
+    ctx.restore();
+  }
+
+  // PASS 3: OVER LAYER (strokes, handles, knobs, specks, labels, brackets, hand-drawn paths)
+  for (const box of drawBoxes) {
+    const p = box.presence;
+    if (p <= 0.005) continue;
+    const x0 = box.x0 - padX;
+    const x1 = box.x1 + padX;
+    const y0 = -box.h / 2 - padY;
+    const y1 = box.h / 2 + padY;
+    const bw = x1 - x0;
+    const bh = y1 - y0;
+
+    ctx.save();
+    ctx.strokeStyle = col;
+    ctx.fillStyle = col;
+    ctx.lineWidth = strokePx;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    if (selType === 'frame-select' || isVectorScan) {
+      const e = evalAnimatorEasing(clamp01(p / 0.6), 'cubic-out');
+      const curW = bw * e;
+      const curH = bh * e;
+      ctx.strokeRect(x0, y0, curW, curH);
+
+      // 4 corner white-filled handles popping with back-out
+      const hs = Math.max(3, handlePx * 0.45);
+      const corners = [[x0, y0], [x0 + curW, y0], [x0 + curW, y0 + curH], [x0, y0 + curH]];
+      corners.forEach(([cx, cy], ci) => {
+        const hp = evalAnimatorEasing(clamp01((p - (0.45 + ci * 0.06)) / 0.25), 'back-out');
+        if (hp <= 0.02) return;
+        const s = hs * hp;
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(cx - s / 2, cy - s / 2, s, s);
+        ctx.strokeRect(cx - s / 2, cy - s / 2, s, s);
+      });
+
+      // Twinkling perimeter specks
+      if (specks > 0) {
+        ctx.fillStyle = col;
+        const count = Math.min(40, specks);
+        for (let s = 0; s < count; s++) {
+          if (Math.sin(t * (3 + (s % 5)) + s * 2.13) > 0.1) {
+            const fracS = s / count;
+            const perim = 2 * (curW + curH);
+            const d = fracS * perim;
+            let sx = x0;
+            let sy = y0;
+            if (d < curW) { sx = x0 + d; sy = y0 - 2.5; }
+            else if (d < curW + curH) { sx = x0 + curW + 2.5; sy = y0 + (d - curW); }
+            else if (d < 2 * curW + curH) { sx = x0 + curW - (d - curW - curH); sy = y0 + curH + 2.5; }
+            else { sx = x0 - 2.5; sy = y0 + curH - (d - 2 * curW - curH); }
+            ctx.fillRect(sx - 1, sy - 1, 2, 2);
+          }
+        }
+      }
+
+      // Dimension label above frame
+      if (showLabel && p > 0.55) {
+        const lAlpha = clamp01((p - 0.55) / 0.3);
+        const autoLbl = splitMode === 'letters'
+          ? `${box.ch}  ${Math.round(box.w)} × ${Math.round(box.h)}`
+          : `${Math.round(box.w)} × ${Math.round(box.h)}`;
+        ctx.save();
+        ctx.globalAlpha = lAlpha;
+        ctx.font = `600 ${labelSize.toFixed(1)}px "JetBrains Mono", ui-monospace, monospace`;
+        ctx.fillStyle = col;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'bottom';
+        ctx.fillText(labelText || autoLbl, x0, y0 - 4);
+        ctx.restore();
+      }
+    } else if (selType === 'phone-select') {
+      const curX1 = x0 + bw * evalAnimatorEasing(p, 'cubic-out');
+      const r = Math.max(2.5, handlePx * 0.36);
+      ctx.beginPath();
+      ctx.moveTo(x0, y0); ctx.lineTo(x0, y1);
+      ctx.moveTo(curX1, y0); ctx.lineTo(curX1, y1);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(x0, y0, r, 0, TAU);
+      ctx.arc(curX1, y1, r, 0, TAU);
+      ctx.fill();
+    } else if (selType === 'corners-select') {
+      const off = (1 - evalAnimatorEasing(p, 'cubic-out')) * fontSize * 0.25;
+      const len = Math.min(handlePx, bw * 0.38, bh * 0.42);
+      ctx.globalAlpha = p;
+      ctx.beginPath();
+      ctx.moveTo(x0 - off, y0 - off + len); ctx.lineTo(x0 - off, y0 - off); ctx.lineTo(x0 - off + len, y0 - off);
+      ctx.moveTo(x1 + off - len, y0 - off); ctx.lineTo(x1 + off, y0 - off); ctx.lineTo(x1 + off, y0 - off + len);
+      ctx.moveTo(x1 + off, y1 + off - len); ctx.lineTo(x1 + off, y1 + off); ctx.lineTo(x1 + off - len, y1 + off);
+      ctx.moveTo(x0 - off + len, y1 + off); ctx.lineTo(x0 - off, y1 + off); ctx.lineTo(x0 - off, y1 + off - len);
+      ctx.stroke();
+    } else if (selType === 'marching-ants') {
+      const e = evalAnimatorEasing(p, 'cubic-out');
+      ctx.setLineDash([Math.max(4, fontSize * 0.1), Math.max(3, fontSize * 0.07)]);
+      ctx.lineDashOffset = -t * 26;
+      ctx.strokeRect(x0, y0, bw * e, bh);
+    } else if (selType === 'transform-select') {
+      const e = evalAnimatorEasing(clamp01(p / 0.55), 'cubic-out');
+      const curW = bw * e;
+      ctx.strokeRect(x0, y0, curW, bh);
+      const hs = Math.max(3, handlePx * 0.45);
+      const mx = x0 + curW / 2;
+      const my = y0 + bh / 2;
+      for (const [hx, hy] of [[x0, y0], [mx, y0], [x0 + curW, y0], [x0 + curW, my], [x0 + curW, y1], [mx, y1], [x0, y1], [x0, my]]) {
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(hx - hs / 2, hy - hs / 2, hs, hs);
+        ctx.strokeRect(hx - hs / 2, hy - hs / 2, hs, hs);
+      }
+      if (p > 0.65) {
+        const stem = Math.max(10, fontSize * 0.35) * clamp01((p - 0.65) / 0.3);
+        ctx.beginPath();
+        ctx.moveTo(mx, y0);
+        ctx.lineTo(mx, y0 - stem);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(mx, y0 - stem - 3.5, 3.5, 0, TAU);
+        ctx.fillStyle = '#ffffff';
+        ctx.fill();
+        ctx.stroke();
+      }
+    } else if (selType === 'caret-select') {
+      const curX = x0 + bw * evalAnimatorEasing(p, 'cubic-out');
+      const blink = p < 0.99 || Math.sin(t * TAU * 1.1) > -0.2 ? 1 : 0.15;
+      ctx.globalAlpha = blink;
+      ctx.beginPath();
+      ctx.moveTo(curX, y0);
+      ctx.lineTo(curX, y1);
+      ctx.stroke();
+    } else if (selType === 'circle-it') {
+      const steps = 40;
+      const maxS = Math.max(2, Math.round(steps * evalAnimatorEasing(p, 'cubic-out')));
+      ctx.beginPath();
+      for (let s = 0; s <= maxS; s++) {
+        const a = (s / steps) * TAU * 1.12 - 0.3;
+        const wob = rough * Math.sin(s * 1.7) * fontSize * 0.04;
+        const px = (x0 + x1) / 2 + Math.cos(a) * (bw * 0.56 + wob);
+        const py = Math.sin(a) * (bh * 0.62 + wob);
+        if (s === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+    } else if (selType === 'hand-underline') {
+      const prog = evalAnimatorEasing(p, 'cubic-out');
+      ctx.beginPath();
+      for (let s = 0; s <= 24; s++) {
+        const f = (s / 24) * prog;
+        const px = x0 + bw * f;
+        const py = y1 + Math.sin(f * Math.PI) * 3 + Math.sin(s * 2.3) * rough * 2.2;
+        if (s === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+    } else if (selType === 'scribble-out') {
+      const prog = evalAnimatorEasing(p, 'cubic-out');
+      ctx.beginPath();
+      const segs = 12;
+      const maxS = Math.max(1, Math.round(segs * prog));
+      for (let s = 0; s <= maxS; s++) {
+        const f = s / segs;
+        const px = x0 + bw * f;
+        const py = ((s & 1) ? -1 : 1) * bh * (0.16 + rough * 0.14);
+        if (s === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+    } else if (selType === 'hand-box') {
+      const prog = evalAnimatorEasing(p, 'cubic-out');
+      const pts: Array<[number, number]> = [
+        [x0 - 2, y0 + 1], [x1 + 2, y0 - 1.5], [x1 - 1, y1 + 2], [x0 + 1.5, y1 - 1], [x0 - 2, y0 + 1],
+      ];
+      ctx.beginPath();
+      ctx.moveTo(pts[0][0], pts[0][1]);
+      const segF = prog * 4;
+      for (let s = 0; s < 4; s++) {
+        const u = clamp01(segF - s);
+        if (u <= 0) break;
+        const lx = pts[s][0] + (pts[s + 1][0] - pts[s][0]) * u;
+        const ly = pts[s][1] + (pts[s + 1][1] - pts[s][1]) * u;
+        ctx.lineTo(lx, ly);
+      }
+      ctx.stroke();
+    } else if (selType === 'brackets') {
+      const slide = (1 - evalAnimatorEasing(clamp01(p / 0.85), 'back-out')) * fontSize * 0.45;
+      const arm = Math.min(handlePx, bw * 0.25);
+      const lx = x0 - slide;
+      const rx = x1 + slide;
+      ctx.globalAlpha = clamp01(p * 1.6);
+      ctx.beginPath();
+      if (bracketKind === 'angle') {
+        ctx.moveTo(lx + arm, y0); ctx.lineTo(lx, 0); ctx.lineTo(lx + arm, y1);
+        ctx.moveTo(rx - arm, y0); ctx.lineTo(rx, 0); ctx.lineTo(rx - arm, y1);
+      } else if (bracketKind === 'round') {
+        ctx.moveTo(lx + arm, y0); ctx.quadraticCurveTo(lx - arm * 0.4, 0, lx + arm, y1);
+        ctx.moveTo(rx - arm, y0); ctx.quadraticCurveTo(rx + arm * 0.4, 0, rx - arm, y1);
+      } else if (bracketKind === 'curly') {
+        ctx.moveTo(lx + arm, y0); ctx.quadraticCurveTo(lx + arm * 0.2, y0, lx + arm * 0.2, -bh * 0.14);
+        ctx.quadraticCurveTo(lx + arm * 0.2, 0, lx - arm * 0.25, 0);
+        ctx.quadraticCurveTo(lx + arm * 0.2, 0, lx + arm * 0.2, bh * 0.14);
+        ctx.quadraticCurveTo(lx + arm * 0.2, y1, lx + arm, y1);
+        ctx.moveTo(rx - arm, y0); ctx.quadraticCurveTo(rx - arm * 0.2, y0, rx - arm * 0.2, -bh * 0.14);
+        ctx.quadraticCurveTo(rx - arm * 0.2, 0, rx + arm * 0.25, 0);
+        ctx.quadraticCurveTo(rx - arm * 0.2, 0, rx - arm * 0.2, bh * 0.14);
+        ctx.quadraticCurveTo(rx - arm * 0.2, y1, rx - arm, y1);
+      } else {
+        // square [ ]
+        ctx.moveTo(lx + arm, y0); ctx.lineTo(lx, y0); ctx.lineTo(lx, y1); ctx.lineTo(lx + arm, y1);
+        ctx.moveTo(rx - arm, y0); ctx.lineTo(rx, y0); ctx.lineTo(rx, y1); ctx.lineTo(rx - arm, y1);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  ctx.restore();
+}
+
 function renderPixelAssemble(
   ctx: CanvasRenderingContext2D,
   presetId: string,
@@ -1823,20 +3067,33 @@ function renderPixelAssemble(
   if (!pair) return;
   const [srcCanvas, rctx] = pair;
 
-  const defaultPx = presetId === 'px-dust' ? 7 : presetId === 'px-led-board' ? 12 : presetId === 'px-swarm' ? 16 : presetId === 'px-scatter-out' ? 8 : 14;
-  const rawPx = getParamNum(params, 'pixelSize', defaultPx);
-  const cell = Math.max(3, Math.round((rawPx / 24) * (rw / 24)));
+  const defPx = presetId === 'px-dust' ? 7 : presetId === 'px-led-board' ? 15 : presetId === 'px-swarm' ? 29 : presetId === 'px-scatter-out' ? 8 : 24;
+  const rawPx = getParamNum(params, 'pixelSize', defPx);
+  const cell = Math.max(2, Math.round((rawPx / 24) * (rw / 20)));
   const shape = getParamStr(params, 'shape', presetId === 'px-dust' || presetId === 'px-led-board' ? 'dot' : 'square');
-  const isOut = presetId === 'px-scatter-out';
-  const isInplace = presetId === 'px-led-board';
-  const isWind = presetId === 'px-dust' || presetId === 'px-scatter-out';
-  const isSwarm = presetId === 'px-swarm';
+  const mode = getParamStr(params, 'mode', presetId === 'px-scatter-out' ? 'out' : 'in');
+  const motion = getParamStr(params, 'motion', presetId === 'px-led-board' ? 'inplace' : 'fly');
+  const bold = clamp01(getParamNum(params, 'bold', 0.35));
+  const snap = params?.snap !== undefined ? Boolean(params.snap) : (presetId !== 'px-dust' && presetId !== 'px-scatter-out');
+  const extra = Math.max(0, getParamNum(params, 'extra', presetId === 'px-led-board' ? 0 : presetId === 'px-swarm' ? 2.2 : 1.5));
+  const spreadXParam = getParamNum(params, 'spreadX', presetId === 'px-swarm' ? 1.3 : presetId === 'px-dust' ? 0.4 : 1);
+  const spreadYParam = getParamNum(params, 'spreadY', presetId === 'px-swarm' ? 1.2 : presetId === 'px-dust' ? 0.4 : 1);
+  const wind = getParamNum(params, 'wind', presetId === 'px-dust' ? 0.9 : presetId === 'px-scatter-out' ? 1 : 0);
+  const curlParam = getParamNum(params, 'curl', presetId === 'px-scatter-out' ? 0.3 : presetId === 'px-dust' ? 0.25 : 0.12);
+  const shrink = clamp01(getParamNum(params, 'shrink', 0));
+  const spawnBy = clamp01(getParamNum(params, 'spawn', 0.29));
+  const arriveFrom = clamp01(getParamNum(params, 'arriveFrom', 0.78));
+  const arriveTo = Math.max(arriveFrom + 0.02, clamp01(getParamNum(params, 'arriveTo', 1)));
+  const resolveMode = getParamStr(params, 'resolveMode', presetId === 'px-led-board' || presetId === 'px-swarm' ? 'steps' : 'smooth');
+  const order = getParamStr(params, 'order', presetId === 'px-led-board' ? 'scan' : presetId === 'px-swarm' ? 'spots' : 'bayer');
 
-  const cycle = Math.max(0.8, duration);
-  const rawP = clamp01((t % cycle) / (cycle * 0.8));
+  const isOut = mode === 'out';
+  const isInplace = motion === 'inplace';
+  const cycle = Math.max(1.2, Math.min(2.2, duration));
+  const rawP = clamp01((t % cycle) / (cycle * 0.85));
   const p = isOut ? 1 - rawP : rawP;
 
-  if (p > 0.96 && !isInplace) {
+  if (p > 0.97 && !isInplace) {
     ctx.drawImage(srcCanvas, -w / 2, -h / 2, w, h);
     return;
   }
@@ -1852,55 +3109,85 @@ function renderPixelAssemble(
 
   ctx.save();
   ctx.fillStyle = color;
+  const gridStepX = cell * scaleX;
+  const gridStepY = cell * scaleY;
+
   for (let y = 0; y < rh; y += cell) {
     for (let x = 0; x < rw; x += cell) {
       const cx = Math.min(rw - 1, x + (cell >> 1));
       const cy = Math.min(rh - 1, y + (cell >> 1));
       const a = data[(cy * rw + cx) * 4 + 3] / 255;
-      if (a < 0.15) continue;
+      if (a < bold * 0.65) continue;
 
       const seed = x * 13.37 + y * 29.71;
       const r1 = hash01(seed);
       const r2 = hash01(seed + 11.3);
       const r3 = hash01(seed + 23.7);
+      const r4 = hash01(seed + 41.9);
+      const r5 = hash01(seed + 59.1);
 
-      const orderVal = isInplace
-        ? x / rw
-        : isSwarm
-          ? Math.hypot((x - rw / 2) / rw, (y - rh / 2) / rh) * 1.3
-          : r3;
-      const localP = clamp01((p * 1.45 - orderVal * 0.45) / 0.65);
-      const eased = evalAnimatorEasing(localP, 'cubic-out');
+      const orderRank = order === 'scan'
+        ? (x / rw) * 0.85 + r3 * 0.15
+        : order === 'spots'
+          ? Math.hypot((x - rw / 2) / rw, (y - rh / 2) / rh) * 1.15
+          : order === 'bayer'
+            ? ((((x / cell) & 1) * 2 + ((y / cell) & 1)) / 4) * 0.65 + r4 * 0.35
+            : r4;
+
+      const spawnT = Math.pow(r3, 0.8) * spawnBy * 0.72;
+      const arriveT = Math.max(spawnT + 0.05, (arriveFrom + (arriveTo - arriveFrom) * orderRank) * 0.92);
+      const u = clamp01((p - spawnT) / Math.max(0.05, arriveT - spawnT));
+      if (u <= 0.001) continue;
+      const uStepped = resolveMode === 'steps' ? Math.floor(u * 4) / 4 : u;
+      const eased = uStepped < 0.5 ? 4 * uStepped * uStepped * uStepped : 1 - Math.pow(-2 * uStepped + 2, 3) / 2;
+
+      const tcX = (x - rw / 2) * scaleX;
+      const tcY = (y - rh / 2) * scaleY;
 
       if (isInplace) {
-        if (localP <= 0.02) continue;
-        const flicker = localP < 0.85 ? (hash01(seed + Math.floor(t * 14)) > 0.3 ? 1 : 0.2) : 1;
-        const dx = (x - rw / 2) * scaleX;
-        const dy = (y - rh / 2) * scaleY;
-        const sz = cell * scaleX * 0.82;
+        const flicker = u < 0.92 ? (hash01(seed + Math.floor(t * 14) * 17.3) < 0.25 + 0.6 * u ? 1 : 0.15) : 1;
+        const sz = gridStepX * (0.78 + 0.22 * eased);
         ctx.globalAlpha = a * flicker;
-        ctx.beginPath();
-        ctx.arc(dx + sz / 2, dy + sz / 2, sz * 0.45, 0, TAU);
-        ctx.fill();
+        if (shape === 'dot') {
+          ctx.beginPath();
+          ctx.arc(tcX + gridStepX / 2, tcY + gridStepY / 2, sz * 0.45, 0, TAU);
+          ctx.fill();
+        } else {
+          ctx.fillRect(tcX, tcY, sz, sz);
+        }
         continue;
       }
 
-      const inv = 1 - eased;
-      const spreadX = (r1 - 0.5) * w * (isSwarm ? 0.95 : 0.65) + (isWind ? w * 0.45 * (isOut ? 1 : -1) : 0);
-      const spreadY = (r2 - 0.5) * h * (isSwarm ? 0.95 : 0.65);
-      const curl = Math.sin(eased * Math.PI) * (r1 - 0.5) * (isSwarm ? 36 : 16);
+      // Swash curved flight: ctr = st + (tc - st)*u + perp(d)/|d| * bend * sin(pi * u)
+      const stX = tcX + (r1 * w - w / 2 - tcX) * spreadXParam + wind * w * (0.45 + 0.45 * r1);
+      const stY = tcY + (r2 * h - h / 2 - tcY) * spreadYParam;
+      const dx = tcX - stX;
+      const dy = tcY - stY;
+      const dLen = Math.hypot(dx, dy) || 1;
+      const bend = curlParam * dLen * (r5 - 0.5) * 2 * Math.sin(Math.PI * eased);
 
-      const px = (x - rw / 2) * scaleX + spreadX * inv + curl;
-      const py = (y - rh / 2) * scaleY + spreadY * inv;
-      const sz = Math.max(1.5, cell * scaleX * (0.45 + 0.55 * eased));
+      let px = stX + dx * eased + (-dy / dLen) * bend;
+      let py = stY + dy * eased + (dx / dLen) * bend;
+      if (snap && eased < 0.96) {
+        px = Math.round(px / gridStepX) * gridStepX;
+        py = Math.round(py / gridStepY) * gridStepY;
+      }
+      const shrinkMul = 1 - shrink * 0.65 * Math.sin(Math.PI * eased);
+      const sz = Math.max(1.5, gridStepX * shrinkMul * (0.55 + 0.45 * eased));
 
-      ctx.globalAlpha = a * clamp01(eased * 1.4);
+      ctx.globalAlpha = a * clamp01(eased * 1.45);
       if (shape === 'dot') {
         ctx.beginPath();
         ctx.arc(px + sz / 2, py + sz / 2, sz * 0.46, 0, TAU);
         ctx.fill();
       } else {
         ctx.fillRect(px, py, sz, sz);
+      }
+
+      // Extra flight dust particles (vanish upon arrival)
+      if (extra > 0.3 && eased > 0.05 && eased < 0.88 && r5 < Math.min(0.6, extra * 0.25)) {
+        ctx.globalAlpha = a * 0.45 * (1 - eased);
+        ctx.fillRect(px + (r1 - 0.5) * gridStepX * 2, py + (r2 - 0.5) * gridStepY * 2, sz * 0.65, sz * 0.65);
       }
     }
   }
@@ -1927,14 +3214,30 @@ function renderTransitionPreset(
   if (!pair) return;
   const [srcCanvas] = pair;
 
-  const trDur = Math.max(0.3, getParamNum(params, 'duration', Math.min(1.4, duration)));
-  const p = evalAnimatorEasing(clamp01((t % Math.max(trDur * 1.4, 1.2)) / trDur), 'ease-in-out');
+  const mode = getParamStr(params, 'mode', 'in');
+  const trDur = Math.max(0.1, getParamNum(params, 'duration', Math.min(1.2, duration)));
+  const easing = getParamStr(params, 'easing', 'ease-in-out') as AnimatorEasing;
+  const rawU = clamp01((t % Math.max(trDur * 1.45, 1.1)) / trDur);
+  const p = evalAnimatorEasing(mode === 'out' ? 1 - rawU : rawU, easing);
+
+  const dir = getParamStr(params, 'direction', presetId === 'tr-pixel-sort' ? 'up' : 'left');
+  const scaleP = Math.max(0.02, getParamNum(params, 'scale', 0.18));
+  const amount = clamp01(getParamNum(params, 'amount', 0.5));
+  const variety = clamp01(getParamNum(params, 'variety', 0.6));
+  const roughness = clamp01(getParamNum(params, 'roughness', 0.4));
+  const softness = clamp01(getParamNum(params, 'softness', 0.2));
+  const seed = Math.round(getParamNum(params, 'seed', 0));
+  const wipeAlong = (u: number, v: number) =>
+    dir === 'right' ? 1 - u : dir === 'up' ? 1 - v : dir === 'down' ? v : u;
 
   ctx.save();
   switch (presetId) {
     case 'tr-wipe': {
       ctx.beginPath();
-      ctx.rect(-w / 2, -h / 2, w * p, h);
+      if (dir === 'right') ctx.rect(w / 2 - w * p, -h / 2, w * p, h);
+      else if (dir === 'up') ctx.rect(-w / 2, h / 2 - h * p, w, h * p);
+      else if (dir === 'down') ctx.rect(-w / 2, -h / 2, w, h * p);
+      else ctx.rect(-w / 2, -h / 2, w * p, h);
       ctx.clip();
       ctx.drawImage(srcCanvas, -w / 2, -h / 2, w, h);
       break;
@@ -1948,44 +3251,55 @@ function renderTransitionPreset(
       break;
     }
     case 'tr-blink': {
-      const on = (Math.floor(Math.min(p, 0.99) * 8) & 1) === 1 || p >= 0.95;
+      const blinks = Math.max(1, Math.round(getParamNum(params, 'blinks', 3)));
+      const k = Math.floor(Math.min(p, 0.9999) * 2 * blinks);
+      const on = (k & 1) === 1 || p >= 0.98;
       if (on) ctx.drawImage(srcCanvas, -w / 2, -h / 2, w, h);
       break;
     }
     case 'tr-rgb-split': {
-      const off = (1 - p) * w * 0.08;
-      ctx.globalAlpha = 0.85 * p;
+      const off = Math.pow(1 - p, 2) * amount * Math.min(w, h) * 0.24;
+      const dx = dir === 'left' ? -off : dir === 'right' ? off : 0;
+      const dy = dir === 'up' ? -off : dir === 'down' ? off : 0;
+      const m = smoothstep(0, 0.6, p);
+      ctx.globalAlpha = 0.85 * m;
       ctx.globalCompositeOperation = 'lighter';
       ctx.filter = 'drop-shadow(0 0 0 #ff2b2b)';
-      ctx.drawImage(srcCanvas, -w / 2 - off, -h / 2, w, h);
+      ctx.drawImage(srcCanvas, -w / 2 - dx, -h / 2 - dy, w, h);
       ctx.filter = 'drop-shadow(0 0 0 #2b6bff)';
-      ctx.drawImage(srcCanvas, -w / 2 + off, -h / 2, w, h);
+      ctx.drawImage(srcCanvas, -w / 2 + dx, -h / 2 + dy, w, h);
       ctx.filter = 'none';
       ctx.globalCompositeOperation = 'source-over';
-      ctx.globalAlpha = p;
+      ctx.globalAlpha = m;
       ctx.drawImage(srcCanvas, -w / 2, -h / 2, w, h);
       break;
     }
     case 'tr-glitch-slices':
     case 'tr-glitch-jitter': {
-      const slices = presetId === 'tr-glitch-jitter' ? 14 : 9;
+      const motion = getParamStr(params, 'motion', presetId === 'tr-glitch-jitter' ? 'jitter' : 'slide');
+      const slices = Math.max(4, Math.min(28, Math.round(0.75 / Math.max(0.03, scaleP))));
       const sliceH = rh / slices;
       const outSliceH = h / slices;
-      const jitterAmt = (1 - p) * w * (presetId === 'tr-glitch-jitter' ? 0.14 : 0.1);
+      const step = Math.floor(p * 11);
       for (let i = 0; i < slices; i++) {
-        const step = Math.floor(t * (presetId === 'tr-glitch-jitter' ? 18 : 10));
-        const dx = (hash01(i * 11.3 + step * 5.7) - 0.5) * 2 * jitterAmt;
+        const h1 = hash01(i * 11.3 + seed * 3.1 + (motion === 'jitter' ? step * 5.7 : 0));
+        const laneP = clamp01((p - h1 * variety * 0.5) / Math.max(0.25, 1 - variety * 0.5));
+        if (motion === 'jitter' && hash01(i * 29.1 + step * 13.7 + seed) >= laneP) continue;
+        const shift = motion === 'jitter'
+          ? (2 * h1 - 1) * amount * 0.3 * w * (1 - laneP)
+          : Math.pow(1 - laneP, 2) * amount * 0.5 * w * (0.4 + 0.6 * h1) * (dir === 'right' ? 1 : -1);
+        ctx.globalAlpha = smoothstep(0, 0.25, laneP);
         ctx.drawImage(
           srcCanvas,
           0, i * sliceH, rw, sliceH,
-          -w / 2 + dx, -h / 2 + i * outSliceH, w, outSliceH,
+          -w / 2 + shift, -h / 2 + i * outSliceH, w, outSliceH,
         );
       }
       break;
     }
     case 'tr-stretch-in': {
-      const sx = 1 + (1 - p) * 2.2;
-      const sy = Math.max(0.15, p);
+      const sx = dir === 'up' || dir === 'down' ? 1 : 1 + (1 - p) * amount * 3.2;
+      const sy = dir === 'up' || dir === 'down' ? 1 + (1 - p) * amount * 3.2 : Math.max(0.2, p);
       ctx.scale(sx, sy);
       ctx.globalAlpha = clamp01(p * 1.4);
       ctx.drawImage(srcCanvas, -w / 2, -h / 2, w, h);
@@ -2003,45 +3317,69 @@ function renderTransitionPreset(
     case 'tr-glow-blocks':
     case 'tr-pixel-sort':
     case 'tr-morph': {
-      const cols = presetId === 'tr-tiles' ? 8 : presetId === 'tr-grid' ? 10 : presetId === 'tr-glow-blocks' ? 12 : 18;
-      const rows = Math.max(6, Math.round(cols * (rh / rw)));
+      const cols = Math.max(6, Math.min(26, Math.round(1.6 / Math.max(0.05, Math.sqrt(scaleP)))));
+      const rows = Math.max(5, Math.round(cols * (rh / rw)));
       const cw = rw / cols;
       const ch = rh / rows;
       const ocw = w / cols;
       const och = h / rows;
+      const pattern = getParamStr(params, 'pattern', 'wave');
+      const order = getParamStr(params, 'order', 'bright');
+      const hotCol = getParamStr(params, 'hotColor', '#ffd34d');
+      const emberCol = getParamStr(params, 'emberColor', '#ff3b1a');
+      const charCol = getParamStr(params, 'charColor', '#2a120a');
+      const chromatic = clamp01(getParamNum(params, 'chromatic', 0.22));
+      const glowCol = getParamStr(params, 'glowColor', presetId === 'tr-glow-blocks' ? '#d4ff3a' : '#24ff84');
+      const softSpan = Math.max(0.18, 0.25 + softness * 0.45);
 
       for (let gy = 0; gy < rows; gy++) {
         for (let gx = 0; gx < cols; gx++) {
           const u = gx / Math.max(1, cols - 1);
           const v = gy / Math.max(1, rows - 1);
-          const hVal = hash01(gx * 19.7 + gy * 37.3);
-          const thresh = presetId === 'tr-pixel-wipe' || presetId === 'tr-burn' || presetId === 'tr-glow-dots' || presetId === 'tr-pixel-sort'
-            ? u * 0.7 + hVal * 0.3
-            : presetId === 'tr-grid' || presetId === 'tr-tiles'
-              ? ((gx + gy) % 2) * 0.25 + u * 0.55
-              : hVal;
-          const cellP = clamp01((p * 1.35 - thresh * 0.65) / 0.35);
+          const hVal = hash01(gx * 19.7 + gy * 37.3 + seed * 7.13);
+          const along = wipeAlong(u, v);
+          let thresh = hVal;
+          if (presetId === 'tr-pixel-wipe' || presetId === 'tr-burn' || presetId === 'tr-glow-dots' || presetId === 'tr-glow-blocks' || presetId === 'tr-pixel-sort') {
+            thresh = along * (1 - roughness * 0.55) + hVal * (roughness * 0.55);
+          } else if (presetId === 'tr-grid') {
+            thresh = pattern === 'checker' ? 0.5 * ((gx + gy) & 1) + 0.5 * along : along;
+          } else if (presetId === 'tr-tiles') {
+            thresh = along * (1 - variety) + hVal * variety;
+          } else if (presetId === 'tr-luma-reveal') {
+            thresh = order === 'dark' ? hVal : 1 - hVal;
+          }
+
+          const cellP = clamp01((p * (1 + softSpan) - thresh * (1 - softSpan * 0.35)) / softSpan);
           if (cellP <= 0.01) continue;
 
           const ox = -w / 2 + gx * ocw;
           const oy = -h / 2 + gy * och;
 
           if (presetId === 'tr-burn' && cellP < 0.82) {
-            ctx.fillStyle = cellP < 0.35 ? '#2a120a' : cellP < 0.6 ? '#ff3b1a' : '#ffd34d';
-            ctx.globalAlpha = 0.9;
-            ctx.fillRect(ox, oy, ocw + 0.5, och + 0.5);
+            const rise = amount * 0.25 * h * (1 - cellP);
+            const chromaOff = chromatic * 0.04 * w * (1 - smoothstep(0.8, 1, p));
+            if (chromaOff > 0.5) {
+              ctx.fillStyle = emberCol;
+              ctx.globalAlpha = 0.55;
+              ctx.fillRect(ox - chromaOff, oy - rise, ocw + 0.5, och + 0.5);
+              ctx.fillStyle = hotCol;
+              ctx.fillRect(ox + chromaOff, oy - rise, ocw + 0.5, och + 0.5);
+            }
+            ctx.fillStyle = cellP < 0.3 ? charCol : cellP < 0.58 ? emberCol : hotCol;
+            ctx.globalAlpha = 0.92;
+            ctx.fillRect(ox, oy - rise, ocw + 0.5, och + 0.5);
           } else if (presetId === 'tr-glow-dots' && cellP < 0.85) {
-            ctx.fillStyle = '#24ff84';
-            ctx.shadowColor = '#24ff84';
-            ctx.shadowBlur = 8;
+            ctx.fillStyle = glowCol;
+            ctx.shadowColor = glowCol;
+            ctx.shadowBlur = 10 * amount;
             ctx.globalAlpha = cellP;
             ctx.beginPath();
-            ctx.arc(ox + ocw / 2, oy + och / 2, Math.min(ocw, och) * 0.36 * cellP, 0, TAU);
+            ctx.arc(ox + ocw / 2, oy + och / 2, Math.min(ocw, och) * 0.42 * (1 - 0.5 * variety * hVal) * cellP, 0, TAU);
             ctx.fill();
             ctx.shadowBlur = 0;
           } else if (presetId === 'tr-glow-blocks' && cellP < 0.85) {
-            ctx.fillStyle = '#d4ff3a';
-            ctx.globalAlpha = 0.85 * cellP;
+            ctx.fillStyle = glowCol;
+            ctx.globalAlpha = (0.65 + 0.35 * amount) * cellP;
             ctx.fillRect(ox + 1, oy + 1, Math.max(1, ocw - 2), Math.max(1, och - 2));
           } else if (presetId === 'tr-halftone') {
             ctx.save();
@@ -2051,18 +3389,19 @@ function renderTransitionPreset(
             ctx.drawImage(srcCanvas, gx * cw, gy * ch, cw, ch, ox, oy, ocw, och);
             ctx.restore();
           } else if (presetId === 'tr-pixel-sort') {
-            const streak = (1 - cellP) * h * 0.22;
+            const streak = (1 - cellP) * amount * h * 0.35 * (dir === 'down' ? -1 : 1);
             ctx.globalAlpha = cellP;
-            ctx.drawImage(srcCanvas, gx * cw, gy * ch, cw, ch, ox, oy - streak, ocw, och + streak);
+            ctx.drawImage(srcCanvas, gx * cw, gy * ch, cw, ch, ox, oy - streak, ocw, och + Math.abs(streak));
           } else if (presetId === 'tr-morph') {
-            const waveX = Math.sin(v * 8 + t * 4) * (1 - p) * 14;
-            const waveY = Math.cos(u * 8 + t * 4) * (1 - p) * 10;
+            const waveX = Math.sin(v * 8 + t * 4 + seed) * (1 - p) * amount * 18;
+            const waveY = Math.cos(u * 8 + t * 4 + seed) * (1 - p) * amount * 14;
             ctx.globalAlpha = cellP;
             ctx.drawImage(srcCanvas, gx * cw, gy * ch, cw, ch, ox + waveX, oy + waveY, ocw, och);
           } else if (presetId === 'tr-tiles') {
             ctx.save();
             ctx.translate(ox + ocw / 2, oy + och / 2);
-            ctx.scale(cellP, 1);
+            ctx.rotate((1 - cellP) * amount * (Math.PI / 4) * ((gx + gy) % 2 === 0 ? 1 : -1));
+            ctx.scale(cellP, cellP);
             ctx.drawImage(srcCanvas, gx * cw, gy * ch, cw, ch, -ocw / 2, -och / 2, ocw, och);
             ctx.restore();
           } else {
@@ -2094,13 +3433,74 @@ function render3DPreset(
   t: number,
   params: Record<string, ParamValue> | undefined,
 ): void {
+  // Primary: true Three.js WebGL 3D textured/shaded mesh renderer matching Swash 3D GIFs
+  if (renderSwash3DWebGL(ctx, presetId, text, fontSize, fontFamily, weight, color, w, h, t, params)) {
+    return;
+  }
   const speed = getParamNum(params, 'speed', 0.22);
+  const phase = getParamNum(params, 'phase', 0);
   const tiltX = (getParamNum(params, 'tiltX', 18) * Math.PI) / 180;
-  const depthTint = getParamNum(params, 'depthTint', 0.65);
-  const repeats = Math.max(1, Math.round(getParamNum(params, 'repeats', 4)));
+  const tiltY = (getParamNum(params, 'tiltY', 0) * Math.PI) / 180;
+  const tiltZ = (getParamNum(params, 'tiltZ', 0) * Math.PI) / 180;
+  const perspective = clamp01(getParamNum(params, 'perspective', 0.6));
+  const depthTint = clamp01(getParamNum(params, 'depthTint', 0.55));
+  const depthTintCol = getParamStr(params, 'depthTintColor', '#000000');
+  const backside = getParamStr(params, 'backside', 'show');
+  const rawRepeats = Math.round(getParamNum(params, 'repeats', 0));
   const minSide = Math.min(w, h);
-  const rot = t * speed * TAU;
-  const cleanText = (text.trim() || 'KINETIC').toUpperCase();
+  const rot = (phase + t * speed) * TAU;
+  const rawLines = (text.trim() || 'KINETIC').split('\n').map((s) => s.trim().toUpperCase()).filter(Boolean);
+  const cleanText = rawLines[0] || 'KINETIC';
+
+  // Exact Swash ZXY Euler tilt matrix Rz(tiltZ) * Rx(tiltX) * Ry(tiltY)
+  const cx = Math.cos(tiltX), sxT = Math.sin(tiltX);
+  const cy = Math.cos(tiltY), syT = Math.sin(tiltY);
+  const cz = Math.cos(tiltZ), szT = Math.sin(tiltZ);
+  const applyTilt = (px: number, py: number, pz: number): [number, number, number] => {
+    const x1 = px * cy + pz * syT;
+    const y1 = py;
+    const z1 = -px * syT + pz * cy;
+    const x2 = x1;
+    const y2 = y1 * cx - z1 * sxT;
+    const z2 = y1 * sxT + z1 * cx;
+    return [x2 * cz - y2 * szT, x2 * szT + y2 * cz, z2];
+  };
+
+  // Exact Swash camera FOV: fov = 5 + 55 * clamp(perspective, 0, 1)
+  const fovDeg = 5 + 55 * perspective;
+  const camDist = minSide / (2 * Math.tan((fovDeg * Math.PI) / 360));
+  const project = (px: number, py: number, pz: number) => {
+    const [tx, ty, tz] = applyTilt(px, py, pz);
+    const pScale = camDist / Math.max(camDist * 0.25, camDist - tz);
+    return { x: tx * pScale, y: ty * pScale, z: tz, pScale };
+  };
+
+  // Deterministic Swash hash for stack jitter & sheet value noise
+  const swashHash = (a: number, b: number): number => {
+    const n = Math.sin(a * 127.1 + b * 311.7) * 43758.5453123;
+    return n - Math.floor(n);
+  };
+  const swashNoise2D = (x: number, y: number): number => {
+    const ix = Math.floor(x), iy = Math.floor(y);
+    const fx = x - ix, fy = y - iy;
+    const ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
+    const a = swashHash(ix, iy);
+    const b = swashHash(ix + 1, iy);
+    const c = swashHash(ix, iy + 1);
+    const d = swashHash(ix + 1, iy + 1);
+    return (a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy) * 2 - 1;
+  };
+  // Swash eased step function (for Bricks step90/step180 & Cube step/tumble)
+  const swashStepAngle = (time: number, period: number, hold: number, slots: number): number => {
+    const p = Math.max(0.2, period);
+    const u = time / p;
+    const idx = Math.floor(u);
+    const f = u - idx;
+    const moveSpan = Math.max(0.05, 1 - clamp01(hold));
+    const m = clamp01(f / moveSpan);
+    const eased = m < 0.5 ? 2 * m * m : 1 - Math.pow(-2 * m + 2, 2) / 2;
+    return ((idx + eased) / slots) * TAU;
+  };
 
   interface Glyph3D {
     ch: string;
@@ -2111,132 +3511,608 @@ function render3DPreset(
     sx: number;
     sy: number;
     scale: number;
+    front: boolean;
+    col: string;
+    bgCol?: string;
+    bgW?: number;
+    bgH?: number;
+    borderCol?: string;
+    borderW?: number;
+    shadeOverride?: number; // 0..1 depth/facet shade mask
   }
 
   const items: Glyph3D[] = [];
   const rad = minSide * 0.3;
 
   if (presetId === '3d-text-tunnel') {
-    const rings = Math.min(8, Math.max(4, repeats));
-    const str = `${cleanText} • `.repeat(2);
+    // Swash `tunnel` (uWrap.x == 12): square tube perimeter P = 8*Rw, 4 walls + zTunnel scroll
+    const rings = Math.min(24, Math.max(4, rawRepeats || 8));
+    const copies = Math.max(1, Math.min(12, Math.round(getParamNum(params, 'tunnelCopies', 1))));
+    const spacing = Math.max(0.4, getParamNum(params, 'tunnelSpacing', 1));
+    const alongSpeed = getParamNum(params, 'tunnelAlongSpeed', 0.12);
+    const rowOff = getParamNum(params, 'tunnelRowOffset', 0.08);
+    const str = `${cleanText}  `.repeat(copies);
+    const halfBox = minSide * 0.36;
+    const depthSpan = minSide * 0.95 * Math.min(1.6, 0.7 + spacing * 0.3);
     for (let r = 0; r < rings; r++) {
-      const zFrac = frac(r / rings + t * speed * 0.45);
-      const z = -1 + zFrac * 2;
-      const ringR = minSide * (0.1 + zFrac * 0.36);
+      const zFrac = frac(r / rings + t * speed * 0.55);
+      const z3 = (zFrac - 0.5) * depthSpan;
       for (let i = 0; i < str.length; i++) {
-        const a = (i / str.length) * TAU + rot * 0.6 + r * 0.2;
+        const s = frac(i / str.length + t * alongSpeed + r * rowOff) * 4;
+        let wx = 0, wy = 0, rz = 0;
+        if (s < 1) { wx = -halfBox + s * 2 * halfBox; wy = -halfBox; rz = 0; }
+        else if (s < 2) { wx = halfBox; wy = -halfBox + (s - 1) * 2 * halfBox; rz = Math.PI / 2; }
+        else if (s < 3) { wx = halfBox - (s - 2) * 2 * halfBox; wy = halfBox; rz = Math.PI; }
+        else { wx = -halfBox; wy = halfBox - (s - 3) * 2 * halfBox; rz = -Math.PI / 2; }
+        const pr = project(wx, wy, z3);
+        const ktDepth = Math.max(-1, Math.min(1, (2 * z3) / Math.max(1, depthSpan)));
+        const ktNear = clamp01(ktDepth * 0.5 + 0.5);
         items.push({
-          ch: str[i],
-          x: Math.cos(a) * ringR,
-          y: Math.sin(a) * ringR,
-          z,
-          rotZ: a + Math.PI / 2,
-          sx: 1,
-          sy: 1,
-          scale: 0.32 + zFrac * 0.55,
+          ch: str[i], x: pr.x, y: pr.y, z: pr.z, rotZ: rz, sx: 1, sy: 1,
+          scale: 0.52 * pr.pScale, front: true, col: color,
+          shadeOverride: depthTint * (1 - ktNear),
         });
       }
     }
   } else if (presetId === '3d-twin-rings') {
-    const str = `${cleanText}  `.repeat(2);
+    // Swash `rings2` (uWrap.x == 5): two counter-rotating crossed rings with crossAngle & ringGap
+    const crossRad = (getParamNum(params, 'crossAngle', 35) * Math.PI) / 180;
+    const gap = getParamNum(params, 'ringGap', 0) * rad;
+    const rep = Math.max(1, Math.min(6, rawRepeats || 2));
+    const barOn = Boolean(params?.barEnabled);
+    const barFace = getParamStr(params, 'barFace', '#111111');
+    const str = `${cleanText}  `.repeat(rep);
     for (const sign of [-1, 1]) {
       for (let i = 0; i < str.length; i++) {
         const a = (i / str.length) * TAU + rot * sign;
         const x0 = Math.sin(a) * rad;
-        const z0 = Math.cos(a);
-        const y0 = Math.sin(a) * rad * 0.35 * sign + sign * minSide * 0.04;
-        items.push({ ch: str[i], x: x0, y: y0, z: z0, rotZ: 0.25 * sign, sx: Math.max(0.25, Math.abs(z0)), sy: 1, scale: 0.72 });
-      }
-    }
-  } else if (presetId === '3d-cylinder' || presetId === '3d-belt' || presetId === '3d-poster' || presetId === '3d-room') {
-    const rows = presetId === '3d-poster' ? 4 : 6;
-    for (let r = 0; r < rows; r++) {
-      const a = (r / rows) * TAU + rot;
-      const z = Math.cos(a);
-      const y = Math.sin(a) * rad * 0.85;
-      const str = cleanText;
-      for (let i = 0; i < str.length; i++) {
-        const u = (i - (str.length - 1) / 2) / Math.max(1, str.length);
+        const z0 = Math.cos(a) * rad;
+        const ang = sign * crossRad;
+        const rx = x0 * Math.cos(ang) - sign * gap;
+        const ry = x0 * Math.sin(ang);
+        const pr = project(rx, ry, z0 - sign * 0.25 * rad);
         items.push({
-          ch: str[i],
-          x: u * minSide * 0.75,
-          y,
-          z,
-          rotZ: 0,
-          sx: 1,
-          sy: Math.max(0.2, Math.abs(z)),
-          scale: 0.8,
+          ch: str[i], x: pr.x, y: pr.y, z: pr.z, rotZ: ang,
+          sx: Math.max(0.22, Math.abs(Math.cos(a))), sy: 1,
+          scale: 0.68 * pr.pScale, front: Math.cos(a) >= 0, col: color,
+          bgCol: barOn ? barFace : undefined, bgW: fontSize * 0.68, bgH: fontSize * 1.05,
         });
       }
     }
-  } else if (presetId === '3d-sphere-axis' || presetId === '3d-torus' || presetId === '3d-hole') {
-    const bands = 5;
-    const str = `${cleanText} `.repeat(2);
-    for (let b = 0; b < bands; b++) {
-      const lat = ((b / (bands - 1)) - 0.5) * Math.PI * 0.72;
-      const bandR = presetId === '3d-hole' ? rad * (0.35 + (b / bands) * 0.7) : Math.cos(lat) * rad;
-      for (let i = 0; i < str.length; i++) {
-        const lon = (i / str.length) * TAU + rot + b * 0.3;
-        const x = Math.sin(lon) * bandR;
-        const z = Math.cos(lon) * Math.cos(lat);
-        const y = Math.sin(lat) * rad * 0.85;
-        items.push({ ch: str[i], x, y, z, rotZ: 0, sx: Math.max(0.25, Math.abs(Math.cos(lon))), sy: 1, scale: 0.64 });
-      }
-    }
-  } else if (presetId === '3d-helix' || presetId === '3d-m-bius' || presetId === '3d-twisted-bar' || presetId === '3d-a-twist') {
-    const str = `${cleanText} • `.repeat(2);
+  } else if (presetId === '3d-m-bius' || presetId === '3d-ring-tilt') {
+    // Swash `ring` (uWrap.x == 1) with optional Bar + twist/roll (odd twist => 2-loop Möbius)
+    const isMobiusPreset = presetId === '3d-m-bius';
+    const rep = Math.max(1, Math.min(8, rawRepeats || 2));
+    const barOn = params?.barEnabled !== undefined ? Boolean(params.barEnabled) : isMobiusPreset;
+    const barFace = getParamStr(params, 'barFace', isMobiusPreset ? '#f04822' : '#111111');
+    const barInner = getParamStr(params, 'barInner', isMobiusPreset ? '#2a2a30' : '#f2f0ea');
+    const barTwist = getParamNum(params, 'barTwist', isMobiusPreset ? 1 : 0);
+    const barRoll = getParamNum(params, 'barRoll', isMobiusPreset ? 0.15 : 0);
+    const isMobius = barOn && Math.round(barTwist) % 2 === 1;
+    const str = `${cleanText} • `.repeat(isMobius ? rep * 2 : rep);
     for (let i = 0; i < str.length; i++) {
-      const u = i / Math.max(1, str.length - 1);
-      const a = u * TAU * 1.5 + rot;
-      const x = presetId === '3d-twisted-bar' || presetId === '3d-a-twist'
-        ? (u - 0.5) * minSide * 0.82
-        : Math.sin(a) * rad;
-      const y = presetId === '3d-helix'
-        ? (u - 0.5) * minSide * 0.65
-        : Math.sin(a * 0.5) * rad * 0.45;
-      const z = Math.cos(a);
+      const loopFrac = i / str.length;
+      const a = loopFrac * TAU * (isMobius ? 2 : 1) + rot;
+      const twistAng = (barTwist * 0.5) * a + barRoll * t * TAU;
+      const x0 = Math.sin(a) * rad;
+      const y0 = barOn ? Math.sin(twistAng) * rad * 0.28 : 0;
+      const z0 = Math.cos(a) * rad;
+      const pr = project(x0, y0, z0);
+      const isOuter = Math.cos(a) >= 0;
+      const onInnerLoop = isMobius && loopFrac >= 0.5;
       items.push({
-        ch: str[i],
-        x,
-        y,
-        z,
-        rotZ: Math.sin(a) * 0.35,
-        sx: 1,
-        sy: Math.max(0.25, Math.abs(z)),
-        scale: 0.72,
+        ch: str[i], x: pr.x, y: pr.y, z: pr.z,
+        rotZ: barOn ? Math.cos(twistAng) * 0.3 : 0,
+        sx: Math.max(0.22, Math.abs(Math.cos(a))),
+        sy: barOn ? Math.max(0.32, Math.abs(Math.cos(twistAng))) : 1,
+        scale: (barOn ? 0.68 : 0.75) * pr.pScale,
+        front: isOuter,
+        col: barOn ? (onInnerLoop ? '#ffffff' : isOuter ? '#111111' : '#ffffff') : color,
+        bgCol: barOn ? (onInnerLoop ? barInner : isOuter ? barFace : barInner) : undefined,
+        bgW: fontSize * 0.68, bgH: fontSize * 1.12,
       });
     }
-  } else if (presetId === '3d-banner' || presetId === '3d-next-wave' || presetId === '3d-cloth' || presetId === '3d-ribbon' || presetId === '3d-terrace' || presetId === '3d-tangle' || presetId === '3d-bricks' || presetId === '3d-tiles') {
-    const rows = presetId === '3d-bricks' || presetId === '3d-tiles' || presetId === '3d-terrace' ? 4 : 3;
-    const str = cleanText;
-    for (let r = 0; r < rows; r++) {
-      const rowOff = (r - (rows - 1) / 2) * fontSize * 0.92;
-      const staggerX = (presetId === '3d-bricks' && (r & 1)) ? fontSize * 0.35 : 0;
-      for (let i = 0; i < str.length; i++) {
-        const u = (i - (str.length - 1) / 2) / Math.max(1, str.length);
-        const wave = Math.sin(u * TAU * 1.3 + rot + r * 0.6);
-        const z = Math.cos(u * TAU * 1.3 + rot + r * 0.6);
+  } else if (presetId === '3d-twisted-bar') {
+    // Swash `twistbar` (uWrap.x == 13): 4 prism faces with exact Swash yP default palette + twist + aspect + run speed
+    const faceCols = [
+      { bg: getParamStr(params, 'face1Fill', '#ffe600'), fg: getParamStr(params, 'face1Text', '#1a2bff') },
+      { bg: getParamStr(params, 'face2Fill', '#6a2bd9'), fg: getParamStr(params, 'face2Text', '#20f0ff') },
+      { bg: getParamStr(params, 'face3Fill', '#1ee83a'), fg: getParamStr(params, 'face3Text', '#ff2bd6') },
+      { bg: getParamStr(params, 'face4Fill', '#e0302a'), fg: getParamStr(params, 'face4Text', '#20f0ff') },
+    ];
+    const barTwist = getParamNum(params, 'barTwist', 1.5);
+    const aspect = Math.max(0.02, Math.min(1, getParamNum(params, 'twistbarAspect', 1)));
+    const barPad = getParamNum(params, 'barPad', 0.15);
+    const runSpeed = getParamNum(params, 'twistbarRun', 0.12);
+    const rep = Math.max(1, Math.min(6, rawRepeats || 4));
+    const str = `${cleanText} `.repeat(rep);
+    const halfLen = minSide * 0.38;
+    const faceW = fontSize * (0.95 + barPad * 0.4);
+    const faceT = faceW * aspect;
+    for (let i = 0; i < str.length; i++) {
+      const uNorm = frac(i / str.length + t * runSpeed) - 0.5; // [-0.5, 0.5]
+      const yPos = uNorm * halfLen * 2;
+      const alpha = barTwist * Math.PI * uNorm + rot;
+      // Render visible prism faces around the cross-section
+      for (let f = 0; f < 4; f++) {
+        const fa = alpha + (f * Math.PI) / 2;
+        const nz = Math.cos(fa);
+        if (nz <= 0.05) continue;
+        const nx = Math.sin(fa);
+        const offsetR = (f % 2 === 0 ? faceT : faceW) * 0.5;
+        const pr = project(nx * offsetR, yPos, nz * offsetR);
         items.push({
-          ch: str[i],
-          x: u * minSide * 0.78 + staggerX,
-          y: rowOff + wave * fontSize * 0.42,
-          z,
-          rotZ: wave * 0.22,
-          sx: 1,
-          sy: 1,
-          scale: 0.72,
+          ch: str[i], x: pr.x, y: pr.y, z: pr.z,
+          rotZ: nx * 0.18,
+          sx: Math.max(0.28, nz), sy: 1,
+          scale: 0.72 * pr.pScale, front: true,
+          col: faceCols[f].fg, bgCol: faceCols[f].bg,
+          bgW: (f % 2 === 0 ? faceW : faceT) * 0.95, bgH: fontSize * (0.85 + barPad * 0.25),
         });
       }
     }
-  } else {
-    // Ring tilt default
-    const str = `${cleanText} • `.repeat(2);
+  } else if (presetId === '3d-bricks') {
+    // Swash `stack` (uWrap.x == 16): per-line 3D slabs with seeded jitter & step90/step180/spin motion
+    const widthMode = getParamStr(params, 'stackWidthMode', 'uniform');
+    const depthRatio = getParamNum(params, 'stackDepth', 0.55);
+    const gap = getParamNum(params, 'stackGap', 0);
+    const padX = getParamNum(params, 'stackPadX', 0.3);
+    const padY = getParamNum(params, 'stackPadY', 0.1);
+    const motion = getParamStr(params, 'stackMotion', 'step90');
+    const period = getParamNum(params, 'stackPeriod', 2.2);
+    const hold = getParamNum(params, 'stackHold', 0.45);
+    const stagger = getParamNum(params, 'stackStagger', 0.12);
+    const alternate = params?.stackAlternate !== false;
+    const sideText = params?.stackSideText !== false;
+    const tiltJitter = (getParamNum(params, 'stackTiltJitter', 2.5) * Math.PI) / 180;
+    const rotJitter = (getParamNum(params, 'stackRotJitter', 6) * Math.PI) / 180;
+    const offsetJitter = getParamNum(params, 'stackOffsetJitter', 0.04);
+    const seed = Math.round(getParamNum(params, 'stackSeed', 7));
+    const frontCol = getParamStr(params, 'stackFrontCol', '#e04a26');
+    const sideCol = getParamStr(params, 'stackSideCol', '#4b5fdc');
+
+    const lines = rawLines.length >= 2 ? rawLines : [cleanText, 'TYPE', 'MOTION'];
+    const slabH = fontSize * (1 + padY * 1.4);
+    const stepY = slabH * (1 + gap);
+    const maxChars = Math.max(...lines.map((l) => l.length), 4);
+    const uniformW = Math.min(minSide * 0.72, maxChars * fontSize * 0.56 + padX * fontSize * 1.4);
+
+    for (let i = 0; i < lines.length; i++) {
+      const word = lines[i];
+      const slabW = widthMode === 'word'
+        ? Math.min(minSide * 0.72, Math.max(fontSize * 1.8, word.length * fontSize * 0.56 + padX * fontSize * 1.4))
+        : uniformW;
+      const slabD = slabW * depthRatio;
+      const y0 = (i - (lines.length - 1) / 2) * stepY;
+
+      // Seeded deterministic jitter matching Swash Af salts
+      const jOffX = (swashHash(seed + i, 5745665) * 2 - 1) * offsetJitter * uniformW;
+      const jOffZ = (swashHash(seed + i, 5745666) * 2 - 1) * offsetJitter * uniformW;
+      const jTilt = (swashHash(seed + i, 5745667) * 2 - 1) * tiltJitter;
+      const jRot = (swashHash(seed + i, 5745669) * 2 - 1) * rotJitter;
+
+      const dir = alternate && i % 2 === 1 ? -1 : 1;
+      const sTime = t - i * stagger;
+      const animAng = motion === 'spin'
+        ? (sTime / Math.max(0.2, period)) * TAU * dir
+        : swashStepAngle(sTime, period, hold, motion === 'step180' ? 2 : 4) * dir;
+      const yaw = animAng + jRot;
+
+      // 4 side faces of the brick slab (0: front, 1: right, 2: back, 3: left)
+      for (let f = 0; f < 4; f++) {
+        const fa = yaw + (f * Math.PI) / 2;
+        const nx = Math.sin(fa);
+        const nz = Math.cos(fa);
+        if (nz <= 0.04) continue;
+        const isFrontBack = f % 2 === 0;
+        const faceW = isFrontBack ? slabW : slabD;
+        const apothem = (isFrontBack ? slabD : slabW) * 0.5;
+        const pr = project(jOffX + nx * apothem, y0, jOffZ + nz * apothem);
+        items.push({
+          ch: isFrontBack || sideText ? word : '',
+          x: pr.x, y: pr.y, z: pr.z, rotZ: jTilt,
+          sx: Math.max(0.18, nz), sy: 1,
+          scale: 0.72 * pr.pScale, front: true,
+          col: '#ffffff', bgCol: isFrontBack ? frontCol : sideCol,
+          bgW: faceW, bgH: slabH,
+        });
+      }
+    }
+  } else if (presetId === '3d-torus') {
+    // Swash `torus` (uWrap.x == 14): phi = p2.x/Rw + rot, psi = row/torusRows*TAU + torusAround*t*TAU + offset
+    const copies = Math.max(1, Math.min(12, rawRepeats || 4));
+    const rows = Math.max(1, Math.min(5, Math.round(getParamNum(params, 'torusRows', 3))));
+    const tubeRatio = clamp01(getParamNum(params, 'torusTube', 0.4));
+    const tube = Math.max(0.15, Math.min(0.8, tubeRatio)) * rad;
+    const around = getParamNum(params, 'torusAround', 0.15);
+    const offsetRad = (getParamNum(params, 'torusOffset', 0) * Math.PI) / 180;
+    const fillOn = params?.torusFill !== false;
+    const fillCol = getParamStr(params, 'torusFillColor', '#e04a26');
+    const str = `${cleanText} `.repeat(Math.min(4, copies));
+    for (let band = 0; band < rows; band++) {
+      const psi = (band / rows) * TAU + around * t * TAU + offsetRad;
+      for (let i = 0; i < str.length; i++) {
+        const phi = (i / str.length) * TAU + rot;
+        const rBig = rad + tube * Math.cos(psi);
+        const px = rBig * Math.sin(phi);
+        const py = tube * Math.sin(psi);
+        const pz = rBig * Math.cos(phi);
+        const pr = project(px, py, pz);
+        const ktDepth = Math.max(-1, Math.min(1, pz / Math.max(1, rad + tube)));
+        const ktNear = clamp01(ktDepth * 0.5 + 0.5);
+        items.push({
+          ch: str[i], x: pr.x, y: pr.y, z: pr.z, rotZ: 0,
+          sx: Math.max(0.24, Math.abs(Math.cos(phi))),
+          sy: Math.max(0.28, Math.abs(Math.cos(psi))),
+          scale: 0.54 * pr.pScale, front: Math.cos(phi) >= 0,
+          col: fillOn ? '#ffffff' : color,
+          bgCol: fillOn ? fillCol : undefined, bgW: fontSize * 0.62, bgH: fontSize * 0.85,
+          shadeOverride: depthTint * (1 - ktNear),
+        });
+      }
+    }
+  } else if (presetId === '3d-hole') {
+    // Swash `funnel` (uWrap.x == 15): exponential radial profile rho(q) = throat + (rim - throat) * exp(-q / bend)
+    const rim = getParamNum(params, 'funnelRim', 0.93);
+    const throat = getParamNum(params, 'funnelThroat', 0.22);
+    const bend = Math.max(0.5, getParamNum(params, 'funnelBend', 5));
+    const spin = getParamNum(params, 'tunnelAlongSpeed', 0);
+    const copies = Math.max(1, Math.min(12, Math.round(getParamNum(params, 'tunnelCopies', 5))));
+    const rings = Math.min(20, Math.max(4, rawRepeats || 8));
+    const fillOn = Boolean(params?.funnelFill);
+    const fillCol = getParamStr(params, 'funnelFillColor', '#111111');
+    const str = `${cleanText} • `.repeat(Math.min(4, copies));
+    for (let r = 0; r < rings; r++) {
+      const q = frac(r / rings + t * speed * 0.5) * rings;
+      const rho = throat + (rim - throat) * Math.exp(-q / Math.max(0.5, bend * 0.35));
+      const ringR = minSide * 0.45 * rho;
+      const z3 = (0.5 - q / rings) * minSide * 0.92;
+      const ktDepth = Math.max(-1, Math.min(1, 1 - (2 * q) / Math.max(1, rings)));
+      const ktNear = clamp01(ktDepth * 0.5 + 0.5);
+      for (let i = 0; i < str.length; i++) {
+        const theta = (i / str.length) * TAU + spin * t * TAU;
+        const pr = project(Math.sin(theta) * ringR, Math.cos(theta) * ringR, z3);
+        items.push({
+          ch: str[i], x: pr.x, y: pr.y, z: pr.z, rotZ: -theta, sx: 1, sy: 1,
+          scale: (0.26 + 0.52 * rho) * pr.pScale, front: true, col: color,
+          bgCol: fillOn ? fillCol : undefined, bgW: fontSize * 0.65, bgH: fontSize * 0.9,
+          shadeOverride: depthTint * (1 - ktNear),
+        });
+      }
+    }
+  } else if (presetId === '3d-cylinder') {
+    // Swash `cylinder` (uWrap.x == 3): horizontal cylinder axis along X
+    const rows = Math.min(14, Math.max(4, rawRepeats || 6));
+    const barOn = Boolean(params?.barEnabled);
+    const barFace = getParamStr(params, 'barFace', '#111111');
+    for (let r = 0; r < rows; r++) {
+      const a = (r / rows) * TAU + rot;
+      const y0 = Math.sin(a) * rad * 0.9;
+      const z0 = Math.cos(a) * rad;
+      for (let i = 0; i < cleanText.length; i++) {
+        const u = (i - (cleanText.length - 1) / 2) / Math.max(1, cleanText.length);
+        const pr = project(u * minSide * 0.72, y0, z0);
+        items.push({
+          ch: cleanText[i], x: pr.x, y: pr.y, z: pr.z, rotZ: 0,
+          sx: 1, sy: Math.max(0.18, Math.abs(Math.cos(a))),
+          scale: 0.78 * pr.pScale, front: Math.cos(a) >= 0, col: color,
+          bgCol: barOn ? barFace : undefined, bgW: fontSize * 0.72, bgH: fontSize * 0.95,
+        });
+      }
+    }
+  } else if (presetId === '3d-sphere-axis') {
+    // Swash `sphere` (uWrap.x == 2): Spiral, Rings, and Meridians layouts with exact latMax
+    const layout = getParamStr(params, 'sphereLayout', 'spiral');
+    const latMax = (Math.max(20, Math.min(85, getParamNum(params, 'sphereLatMaxDeg', 70))) * Math.PI) / 180;
+    const latSpan = 2 * latMax;
+    const drift = getParamNum(params, 'sphereDrift', 0);
+    const bandsParam = Math.round(getParamNum(params, 'sphereBands', 0));
+    const rep = Math.max(1, Math.min(8, rawRepeats || 4));
+    if (layout === 'meridians') {
+      const nBands = bandsParam > 0 ? Math.min(24, bandsParam) : 6;
+      const str = `${cleanText} `;
+      for (let b = 0; b < nBands; b++) {
+        const lon = (b / nBands) * TAU + rot;
+        for (let i = 0; i < str.length; i++) {
+          const s = frac(i / str.length + t * drift * 0.35);
+          const lat = latMax - s * latSpan;
+          const pr = project(Math.cos(lat) * Math.sin(lon) * rad, Math.sin(lat) * rad, Math.cos(lat) * Math.cos(lon) * rad);
+          items.push({
+            ch: str[i], x: pr.x, y: pr.y, z: pr.z, rotZ: Math.PI / 2,
+            sx: Math.max(0.22, Math.abs(Math.cos(lon))), sy: 1,
+            scale: 0.62 * pr.pScale, front: Math.cos(lon) >= 0, col: color,
+          });
+        }
+      }
+    } else if (layout === 'rings') {
+      const nBands = bandsParam > 0 ? Math.min(16, bandsParam) : 5;
+      const str = `${cleanText} `.repeat(2);
+      for (let b = 0; b < nBands; b++) {
+        const lat = latMax - ((b + 0.5) / nBands) * latSpan;
+        const bandR = Math.cos(lat) * rad;
+        for (let i = 0; i < str.length; i++) {
+          const lon = (i / str.length) * TAU + rot;
+          const pr = project(Math.sin(lon) * bandR, Math.sin(lat) * rad, Math.cos(lon) * bandR);
+          items.push({
+            ch: str[i], x: pr.x, y: pr.y, z: pr.z, rotZ: 0,
+            sx: Math.max(0.22, Math.abs(Math.cos(lon))), sy: 1,
+            scale: 0.64 * pr.pScale, front: Math.cos(lon) >= 0, col: color,
+          });
+        }
+      }
+    } else {
+      // Spiral (default)
+      const str = `${cleanText} • `.repeat(rep);
+      const turns = Math.max(2, Math.min(6, rep));
+      for (let i = 0; i < str.length; i++) {
+        const s = i / Math.max(1, str.length - 1);
+        const lat = latMax - s * latSpan;
+        const lon = s * turns * TAU + rot;
+        const pr = project(Math.cos(lat) * Math.sin(lon) * rad, Math.sin(lat) * rad, Math.cos(lat) * Math.cos(lon) * rad);
+        items.push({
+          ch: str[i], x: pr.x, y: pr.y, z: pr.z, rotZ: 0,
+          sx: Math.max(0.22, Math.abs(Math.cos(lon))), sy: 1,
+          scale: 0.64 * pr.pScale, front: Math.cos(lon) >= 0, col: color,
+        });
+      }
+    }
+  } else if (presetId === '3d-helix') {
+    // Swash `helix` (uWrap.x == 6) with optional Bar & twist
+    const rep = Math.max(1, Math.min(6, rawRepeats || 3));
+    const barOn = Boolean(params?.barEnabled);
+    const barFace = getParamStr(params, 'barFace', '#111111');
+    const barTwist = getParamNum(params, 'barTwist', 0);
+    const str = `${cleanText} • `.repeat(rep);
     for (let i = 0; i < str.length; i++) {
-      const a = (i / str.length) * TAU + rot;
-      const x = Math.sin(a) * rad;
-      const z = Math.cos(a);
-      const y = Math.cos(a) * rad * Math.sin(tiltX);
-      items.push({ ch: str[i], x, y, z, rotZ: 0, sx: Math.max(0.22, Math.abs(z)), sy: 1, scale: 0.75 });
+      const u = i / Math.max(1, str.length - 1);
+      const a = u * TAU * 1.6 + rot;
+      const pr = project(Math.sin(a) * rad, (u - 0.5) * minSide * 0.72, Math.cos(a) * rad);
+      items.push({
+        ch: str[i], x: pr.x, y: pr.y, z: pr.z,
+        rotZ: 0.14 + barTwist * 0.12 * Math.sin(a),
+        sx: Math.max(0.22, Math.abs(Math.cos(a))), sy: 1,
+        scale: 0.7 * pr.pScale, front: Math.cos(a) >= 0, col: color,
+        bgCol: barOn ? barFace : undefined, bgW: fontSize * 0.68, bgH: fontSize * 0.95,
+      });
+    }
+  } else if (presetId === '3d-poster' || presetId === '3d-belt' || presetId === '3d-tiles' || presetId === '3d-room') {
+    // Swash `cube` (uWrap.x == 4): N-gon prism, line/word/whole/belt/tiles, checker/solid/faces/none, frame, insideView, step/tumble/spin
+    const content = getParamStr(params, 'cubeContent', presetId === '3d-belt' ? 'belt' : presetId === '3d-tiles' ? 'tiles' : 'line');
+    const body = getParamStr(params, 'cubeBody', presetId === '3d-belt' ? 'solid' : 'checker');
+    const frameW = getParamNum(params, 'cubeFrame', 0.035);
+    const shadeAmt = clamp01(getParamNum(params, 'cubeShade', 0.15));
+    const sides = Math.max(3, Math.min(8, Math.round(getParamNum(params, 'cubeSides', 4))));
+    const heightMul = Math.max(0.25, Math.min(4, getParamNum(params, 'cubeHeight', presetId === '3d-belt' ? 0.55 : 1)));
+    const depthMul = sides === 4 ? Math.max(0.1, Math.min(4, getParamNum(params, 'cubeDepth', 1))) : 1;
+    const skew = getParamNum(params, 'cubeSkew', 0);
+    const insideView = params?.cubeInsideView !== undefined ? Boolean(params.cubeInsideView) : presetId === '3d-room';
+    const motion = getParamStr(params, 'cubeMotion', presetId === '3d-poster' ? 'step' : 'spin');
+    const period = getParamNum(params, 'cubePeriod', 1.6);
+    const hold = getParamNum(params, 'cubeHold', 0.45);
+    const flow = getParamNum(params, 'cubeFlow', 0.15);
+    const tileRows = Math.max(1, Math.min(8, Math.round(getParamNum(params, 'cubeRows', 4))));
+    const alternate = params?.cubeAlternate !== false;
+
+    const facePalette = [
+      { bg: '#ffffff', fg: '#0a0a0a' },
+      { bg: '#0a0a0a', fg: '#ffffff' },
+      { bg: '#facc15', fg: '#0a0a0a' },
+      { bg: '#e04a26', fg: '#ffffff' },
+      { bg: '#3b82f6', fg: '#ffffff' },
+      { bg: '#22c55e', fg: '#0a0a0a' },
+    ];
+    const animYaw = motion === 'none'
+      ? 0
+      : motion === 'spin'
+        ? rot
+        : swashStepAngle(t, period, hold, motion === 'tumble' ? 6 : sides);
+
+    const apothem = minSide * (insideView ? 0.34 : 0.24);
+    const faceW = (2 * apothem * Math.tan(Math.PI / sides));
+    const faceH = minSide * 0.42 * Math.min(1.4, heightMul);
+    const words = cleanText.split(/\s+/).filter(Boolean);
+
+    for (let f = 0; f < sides; f++) {
+      const ang = (f / sides) * TAU + animYaw;
+      const nx = Math.sin(ang);
+      const nz = Math.cos(ang);
+      const visible = insideView ? nz < 0.25 : nz > -0.1;
+      if (!visible) continue;
+      // Swash cube directional lighting: dot(N, vec3(0.34763, 0.49662, 0.79459))
+      const [tnx, tny, tnz] = applyTilt(nx, 0, nz);
+      const nLen = Math.hypot(tnx, tny, tnz) || 1;
+      const dotL = Math.abs((tnx * 0.34763 + tny * 0.49662 + tnz * 0.79459) / nLen);
+      const shadeMask = shadeAmt * clamp01(0.6 - 0.7 * dotL);
+
+      const pal = body === 'none'
+        ? { bg: undefined, fg: color }
+        : body === 'solid'
+          ? { bg: '#f4f4f6', fg: '#0a0a0a' }
+          : body === 'faces'
+            ? facePalette[f % facePalette.length]
+            : facePalette[f % 2]; // checker
+
+      const dAp = sides === 4 && f % 2 === 1 ? apothem * depthMul : apothem;
+      const pr = project(nx * dAp + skew * faceH * 0.35, 0, nz * dAp);
+      const faceScaleX = Math.max(0.22, Math.abs(nz));
+
+      if (content === 'tiles' || content === 'belt') {
+        const rCount = content === 'tiles' ? tileRows : 1;
+        const rowH = faceH / rCount;
+        const str = `${cleanText} • `.repeat(Math.max(1, Math.min(4, rawRepeats || 2)));
+        for (let r = 0; r < rCount; r++) {
+          const ry = (r - (rCount - 1) / 2) * rowH;
+          const dir = alternate && r % 2 === 1 ? -1 : 1;
+          const scroll = frac(t * flow * dir + f * 0.25);
+          const shift = Math.floor(scroll * str.length);
+          const label = (str.slice(shift) + str.slice(0, shift)).slice(0, Math.max(6, cleanText.length + 2));
+          const tilePal = body === 'checker' ? facePalette[(f + r) % 2] : pal;
+          const prR = project(nx * dAp + skew * ry * 0.4, ry, nz * dAp);
+          items.push({
+            ch: label, x: prR.x, y: prR.y, z: prR.z, rotZ: 0,
+            sx: faceScaleX, sy: 1,
+            scale: (content === 'tiles' ? Math.max(0.32, 0.78 / Math.sqrt(rCount)) : 0.65) * prR.pScale,
+            front: true, col: tilePal.fg, bgCol: tilePal.bg,
+            bgW: faceW / Math.max(0.3, faceScaleX) * faceScaleX, bgH: rowH,
+            borderCol: frameW > 0 ? tilePal.fg : undefined,
+            borderW: frameW > 0 ? Math.max(1, frameW * minSide * 0.12) : 0,
+            shadeOverride: shadeMask,
+          });
+        }
+      } else {
+        const label = content === 'word'
+          ? words[f % Math.max(1, words.length)]
+          : content === 'line'
+            ? rawLines[f % rawLines.length]
+            : cleanText;
+        items.push({
+          ch: label, x: pr.x, y: pr.y, z: pr.z, rotZ: 0,
+          sx: faceScaleX, sy: 1, scale: 0.72 * pr.pScale, front: true,
+          col: pal.fg, bgCol: pal.bg, bgW: faceW, bgH: faceH,
+          borderCol: frameW > 0 ? pal.fg : undefined,
+          borderW: frameW > 0 ? Math.max(1, frameW * minSide * 0.12) : 0,
+          shadeOverride: shadeMask,
+        });
+      }
+    }
+  } else if (
+    presetId === '3d-banner' || presetId === '3d-a-twist' || presetId === '3d-next-wave'
+    || presetId === '3d-cloth' || presetId === '3d-ribbon' || presetId === '3d-terrace' || presetId === '3d-tangle'
+  ) {
+    // Swash `sheet` (uWrap.x == 17): exact Ove(u)/kve(v) forms, wave shapes (sine/zigzag/steps), patterns, noise, gradient, facet shading
+    const form = getParamStr(params, 'sheetForm', 'sheet');
+    const rows = Math.max(1, Math.min(12, Math.round(getParamNum(params, 'sheetRows', 6))));
+    const rep = Math.max(1, Math.min(4, rawRepeats || 2));
+    const flow = getParamNum(params, 'sheetFlow', 0.12);
+    const alternate = params?.sheetAlternate !== false;
+    const rowGap = clamp01(getParamNum(params, 'sheetRowGap', 0));
+    const turns = getParamNum(params, 'sheetTurns', 1);
+    const rDepth = getParamNum(params, 'sheetDepth', 1.25);
+    const bend = getParamNum(params, 'sheetBend', 0);
+    const twist = getParamNum(params, 'sheetTwist', 0.25);
+    const curl = getParamNum(params, 'sheetCurl', 0);
+    const slope = getParamNum(params, 'sheetSlope', 0);
+    const noiseAmt = getParamNum(params, 'sheetNoise', 0);
+    const wriggle = getParamNum(params, 'sheetWriggle', 0);
+    const amp = getParamNum(params, 'sheetAmp', 0.22);
+    const waveShape = getParamStr(params, 'sheetWaveShape', 'sine');
+    const freqX = getParamNum(params, 'sheetFreqX', 1.2);
+    const freqY = getParamNum(params, 'sheetFreqY', 0.6);
+    const rowOff = getParamNum(params, 'sheetRowOffset', 0.08);
+    const pattern = getParamStr(params, 'sheetPattern', 'travel');
+    const body = getParamStr(params, 'sheetBody', 'stripes');
+    const gradientOn = Boolean(params?.sheetGradient);
+    const gridOn = Boolean(params?.sheetGrid);
+    const shadeAmt = clamp01(getParamNum(params, 'sheetShade', 0.35));
+
+    const evalWave = (wVal: number): number => {
+      if (waveShape === 'zigzag') return 1 - 4 * Math.abs(frac(wVal + 0.25) - 0.5);
+      if (waveShape === 'steps') return Math.max(-1, Math.min(1, 6 * Math.sin(TAU * wVal)));
+      return Math.sin(TAU * wVal);
+    };
+
+    const ribbonCols = ['#f97316', '#ef4444', '#ec4899', '#8b5cf6', '#3b82f6'];
+    const str = `${cleanText} `.repeat(rep);
+    const sheetW = minSide * 0.78;
+    const sheetH = minSide * 0.64;
+
+    for (let r = 0; r < rows; r++) {
+      const v01 = rows > 1 ? r / (rows - 1) : 0.5;
+      const sv = v01 - 0.5;
+      const dir = alternate && r % 2 === 1 ? -1 : 1;
+      const rowCurvePhase = r * rowOff + (form === 'ribbon' ? t * wriggle * 0.25 : 0);
+
+      for (let i = 0; i < str.length; i++) {
+        const u01 = frac(i / str.length + t * flow * dir * 0.5);
+        const su = u01 - 0.5;
+
+        // Swash Ove(u) U-curve angle
+        let uAng = bend * Math.PI * su + curl * TAU * u01 * u01;
+        if (form === 'ribbon') uAng += rDepth * Math.sin(TAU * (turns * u01 + rowCurvePhase));
+        else if (form === 'halfpipe') uAng += -Math.PI * su;
+        else if (form === 'column') uAng += TAU * su;
+        else if (form === 'helix') uAng += 2 * TAU * su;
+
+        // Swash kve(v) V-curve angle (floorwall = -PI/2 for v<0.38, ramps to 0 on [0.38,0.62], 0 above)
+        let vAng = 0;
+        if (form === 'arch') vAng = Math.PI * sv;
+        else if (form === 'floorwall') {
+          if (v01 < 0.38) vAng = -Math.PI / 2;
+          else if (v01 < 0.62) vAng = -Math.PI / 2 * (1 - (v01 - 0.38) / 0.24);
+        }
+
+        // Wave displacement sz
+        const phaseT = t * speed;
+        let sz = 0;
+        if (amp > 0) {
+          if (pattern === 'cross') {
+            sz = 0.5 * (evalWave(u01 * freqX + phaseT) + evalWave(v01 * freqY + phaseT));
+          } else if (pattern === 'breathe') {
+            const pulse = 0.5 + 0.5 * Math.sin(phaseT * TAU);
+            sz = evalWave(u01 * freqX + v01 * freqY) * pulse;
+          } else if (pattern === 'static') {
+            sz = evalWave(u01 * freqX + v01 * freqY);
+          } else {
+            sz = evalWave(u01 * freqX + r * rowOff + phaseT);
+          }
+          sz *= amp * rad * 0.9;
+        }
+        if (noiseAmt > 0) {
+          sz += swashNoise2D(u01 * 4 + t * speed, v01 * 4) * noiseAmt * rad * 0.8;
+        }
+
+        // Combine base curve + wave + twist + slope + floorwall/arch bend
+        const spinTwist = pattern === 'corkscrew' ? Math.PI * speed * t : 0;
+        const sa = twist * Math.PI * sv + spinTwist;
+        const xBase = su * sheetW * Math.cos(uAng * 0.35) + sv * slope * sheetW * 0.4;
+        const zWave = sz * Math.cos(uAng * 0.4) + Math.sin(uAng) * rad * 0.42;
+        const yBase = sv * sheetH * Math.cos(vAng) + (form === 'helix' ? su * rad * 0.9 : 0);
+        const zFloor = sv * sheetH * Math.sin(vAng) * 0.7;
+
+        // Apply twist rotation around X/Y
+        const xTw = xBase * Math.cos(sa) - zWave * Math.sin(sa) * 0.45;
+        const zTw = xBase * Math.sin(sa) * 0.45 + zWave * Math.cos(sa) + zFloor;
+        const pr = project(xTw, yBase, zTw);
+
+        // Swash directional sheet shading: 0.62 - 0.72 * abs(dot(N, vec3(0.35046, 0.45059, 0.82107)))
+        const nx = Math.sin(uAng * 0.6 + sa);
+        const ny = Math.sin(vAng);
+        const nz = Math.cos(uAng * 0.6 + sa) * Math.cos(vAng);
+        const nLen = Math.hypot(nx, ny, nz) || 1;
+        const dotL = Math.abs((nx * 0.35046 + ny * 0.45059 + nz * 0.82107) / nLen);
+        const shadeMask = shadeAmt * clamp01(0.62 - 0.72 * dotL);
+
+        const bgCol = body === 'none'
+          ? undefined
+          : body === 'solid'
+            ? '#f5f4ef'
+            : gradientOn
+              ? ribbonCols[(i + r) % ribbonCols.length]
+              : (r & 1) === 0
+                ? (presetId === '3d-terrace' ? '#e04a26' : '#f5f4ef')
+                : '#111111';
+        const fgCol = body === 'none'
+          ? color
+          : gradientOn
+            ? '#0a0a0a'
+            : body === 'solid'
+              ? '#0a0a0a'
+              : (r & 1) === 0 ? '#0a0a0a' : '#f5f4ef';
+
+        const cellH = (sheetH / Math.max(1, rows)) * (1 - rowGap * 0.65);
+        items.push({
+          ch: str[i], x: pr.x, y: pr.y, z: pr.z,
+          rotZ: Math.sin(uAng) * 0.22,
+          sx: Math.max(0.24, Math.abs(Math.cos(sa))), sy: 1,
+          scale: Math.max(0.42, 0.66 - rows * 0.015) * pr.pScale,
+          front: true, col: fgCol, bgCol,
+          bgW: (sheetW / Math.max(6, str.length)) * 1.12,
+          bgH: Math.max(fontSize * 0.65, cellH),
+          borderCol: gridOn ? '#111111' : undefined,
+          borderW: gridOn ? 1 : 0,
+          shadeOverride: shadeMask,
+        });
+      }
     }
   }
 
@@ -2245,18 +4121,36 @@ function render3DPreset(
   ctx.save();
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
+
+  const zRange = Math.max(1, minSide * 0.6);
   for (const g of items) {
-    const persp = 0.72 + (g.z * 0.5 + 0.5) * 0.45;
-    const alpha = clamp01(1 - Math.max(0, -g.z) * depthTint);
-    if (alpha < 0.04) continue;
+    if (!g.front && backside === 'hide') continue;
+    const backAlpha = !g.front && backside === 'dim' ? 0.25 : 1;
+    const ktNear = clamp01((g.z / zRange) * 0.5 + 0.5);
+    const tintMask = g.shadeOverride !== undefined ? g.shadeOverride : depthTint * (1 - ktNear);
+    const drawCol = tintMask > 0.01 ? mixHex(g.col, depthTintCol, tintMask) : g.col;
+
     ctx.save();
     ctx.translate(g.x, g.y);
-    ctx.rotate(g.rotZ);
-    ctx.scale(g.sx * persp * g.scale, g.sy * persp * g.scale);
-    ctx.globalAlpha *= alpha;
-    ctx.font = `${Math.round(weight)} ${fontSize.toFixed(1)}px ${fontFamily}`;
-    ctx.fillStyle = color;
-    ctx.fillText(g.ch, 0, 0);
+    if (g.rotZ !== 0) ctx.rotate(g.rotZ);
+    ctx.scale(g.sx * g.scale, g.sy * g.scale);
+    ctx.globalAlpha *= backAlpha;
+
+    if (g.bgCol && g.bgW && g.bgH) {
+      ctx.fillStyle = tintMask > 0.01 ? mixHex(g.bgCol, depthTintCol, tintMask) : g.bgCol;
+      ctx.fillRect(-g.bgW / 2, -g.bgH / 2, g.bgW, g.bgH);
+      if (g.borderCol && g.borderW) {
+        ctx.strokeStyle = tintMask > 0.01 ? mixHex(g.borderCol, depthTintCol, tintMask) : g.borderCol;
+        ctx.lineWidth = g.borderW;
+        ctx.strokeRect(-g.bgW / 2, -g.bgH / 2, g.bgW, g.bgH);
+      }
+    }
+
+    if (g.ch) {
+      ctx.font = `${Math.round(weight)} ${fontSize.toFixed(1)}px ${fontFamily}`;
+      ctx.fillStyle = drawCol;
+      ctx.fillText(g.ch, 0, 0);
+    }
     ctx.restore();
   }
   ctx.restore();
@@ -2275,75 +4169,319 @@ function renderPathPreset(
   t: number,
   params: Record<string, ParamValue> | undefined,
 ): void {
-  const speed = getParamNum(params, 'speed', 0.25);
-  const amp = getParamNum(params, 'amplitude', 0.1) * h;
-  const freq = getParamNum(params, 'frequency', 1.4);
-  const str = `${(text.trim() || 'KINETIC').toUpperCase()}  •  `.repeat(2).trim();
+  const speed = getParamNum(params, 'speed', presetId === 'path-wave' ? 0.25 : presetId === 'path-serpentine' ? 0.22 : 0.2);
+  const phase = getParamNum(params, 'phase', 0);
+  const lettersMode = getParamStr(params, 'lettersMode', presetId === 'path-arc' ? 'rotate' : 'bend');
+  const ribbonOn = params?.ribbon !== undefined ? Boolean(params.ribbon) : presetId === 'path-serpentine';
+  const ribbonWidthEm = Math.max(0.5, getParamNum(params, 'ribbonWidth', presetId === 'path-serpentine' ? 1.6 : 1.5));
+  const ribbonColor = getParamStr(params, 'ribbonColor', presetId === 'path-serpentine' ? '#1c1c1f' : '#ffffff');
+  const ribbonGradient = Boolean(params?.ribbonGradient);
+  const ribbonColor2 = getParamStr(params, 'ribbonColor2', '#3b82f6');
   const minSide = Math.min(w, h);
+  const baseText = (text.trim() || 'KINETIC').toUpperCase();
+  const unitText = `${baseText} `;
 
-  const samplePath = (uRaw: number): { x: number; y: number; angle: number } => {
-    const u = frac(uRaw + t * speed * 0.35);
-    if (presetId === 'path-frame') {
-      const hw = w * 0.34;
-      const hh = h * 0.28;
-      const p = u * 4;
-      if (p < 1) return { x: -hw + p * 2 * hw, y: -hh, angle: 0 };
-      if (p < 2) return { x: hw, y: -hh + (p - 1) * 2 * hh, angle: Math.PI / 2 };
-      if (p < 3) return { x: hw - (p - 2) * 2 * hw, y: hh, angle: Math.PI };
-      return { x: -hw, y: hh - (p - 3) * 2 * hh, angle: -Math.PI / 2 };
-    }
-    if (presetId === 'path-arc') {
-      const r = minSide * 0.34;
-      const a = -Math.PI * 0.8 + u * Math.PI * 1.6;
-      return { x: Math.cos(a) * r, y: Math.sin(a) * r + r * 0.35, angle: a + Math.PI / 2 };
-    }
-    if (presetId === 'path-serpentine') {
-      const x = (u - 0.5) * w * 0.78;
-      const y = Math.sin(u * TAU * freq) * amp * 1.25;
-      const dy = Math.cos(u * TAU * freq) * TAU * freq * amp * 1.25 / (w * 0.78);
-      return { x, y, angle: Math.atan(dy) };
-    }
-    if (presetId === 'path-custom') {
-      const x = (u - 0.5) * w * 0.78;
-      const y = Math.sin(u * Math.PI * 2) * amp * 1.15 - Math.cos(u * Math.PI) * amp * 0.35;
-      const dy = (Math.cos(u * TAU) * TAU * amp * 1.15 + Math.sin(u * Math.PI) * Math.PI * amp * 0.35) / (w * 0.78);
-      return { x, y, angle: Math.atan(dy) };
-    }
-    // path-wave
-    const x = (u - 0.5) * w * 0.82;
-    const y = Math.sin(u * TAU * freq) * amp;
-    const dy = Math.cos(u * TAU * freq) * TAU * freq * amp / (w * 0.82);
-    return { x, y, angle: Math.atan(dy) };
-  };
+  // Measure glyph advances in px
+  ctx.save();
+  ctx.font = `${Math.round(weight)} ${fontSize.toFixed(1)}px ${fontFamily}`;
+  const glyphAdvances: number[] = [];
+  let copyWidth = 0;
+  for (let i = 0; i < unitText.length; i++) {
+    const adv = Math.max(fontSize * 0.26, ctx.measureText(unitText[i]).width);
+    glyphAdvances.push(adv);
+    copyWidth += adv;
+  }
+  ctx.restore();
+  copyWidth = Math.max(fontSize, copyWidth);
 
-  // Serpentine draws a dark ribbon strip under the text (Swash exact behavior)
-  if (presetId === 'path-serpentine') {
+  // Swash scroll speed: 0.5 * min(W, H) px/s at speed = 1
+  const driftPx = speed * 0.5 * minSide * t;
+
+  type PathSample = { x: number; y: number; tx: number; ty: number; angle: number };
+  let sampleAtArc: (sPos: number) => PathSample;
+  let totalSpan = w * 1.4;
+  let drawScale = 1;
+  let ribbonMinS = -w * 0.7;
+  let ribbonMaxS = w * 0.7;
+  let copies = 4;
+  let closedLoop = false;
+  let loopLen = 1;
+
+  if (presetId === 'path-wave') {
+    // Swash Mode 7 (wavepath): A = amp * em, λ = wavelength * em, k = 2π/λ, q = sqrt(1 + A²k²/2)
+    const ampPx = Math.max(0.2, getParamNum(params, 'amp', 0.4)) * fontSize;
+    const waveLenPx = Math.max(1, getParamNum(params, 'wavelength', 5)) * fontSize;
+    const k = TAU / waveLenPx;
+    const q = Math.sqrt(1 + (ampPx * ampPx * k * k) / 2);
+    const phaseShift = phase * waveLenPx + driftPx;
+    sampleAtArc = (sPos: number): PathSample => {
+      const x = (sPos + phaseShift) / q;
+      // Negate Y because canvas Y points downward while Swash Y points upward
+      const y = -ampPx * Math.sin(k * x);
+      const dyDx = -ampPx * k * Math.cos(k * x);
+      const len = Math.hypot(1, dyDx) || 1;
+      const tx = 1 / len;
+      const ty = dyDx / len;
+      return { x, y, tx, ty, angle: Math.atan2(ty, tx) };
+    };
+    const visibleArc = w * q * 1.35;
+    totalSpan = visibleArc + copyWidth * 2;
+    copies = Math.max(2, Math.min(28, Math.ceil(totalSpan / copyWidth) + 1));
+    ribbonMinS = -visibleArc * 0.6 - phaseShift;
+    ribbonMaxS = visibleArc * 0.6 - phaseShift;
+  } else if (presetId === 'path-serpentine') {
+    // Swash Mode 9 (serpent): alternating semicircles of radius Rp = amp * em, L_half = π * Rp
+    const rp = Math.max(0.2, getParamNum(params, 'amp', 1.4)) * fontSize;
+    const lHalf = Math.PI * rp;
+    const period = 2 * lHalf;
+    const phaseShift = phase * period + driftPx;
+    const halfSpanX = w * 0.55;
+    sampleAtArc = (sPos: number): PathSample => {
+      const s = sPos + halfSpanX + phaseShift;
+      const kIdx = Math.floor(s / lHalf);
+      const theta = (s - kIdx * lHalf) / rp;
+      const up = ((kIdx % 2) + 2) % 2 === 0 ? 1 : -1;
+      const cx = 2 * rp * kIdx + rp - halfSpanX;
+      const x = cx - rp * Math.cos(theta);
+      const y = -up * rp * Math.sin(theta);
+      const tx = Math.sin(theta);
+      const ty = -up * Math.cos(theta);
+      return { x, y, tx, ty, angle: Math.atan2(ty, tx) };
+    };
+    const visibleArc = (Math.PI / 2) * w * 1.45;
+    totalSpan = visibleArc + copyWidth * 2;
+    copies = Math.max(2, Math.min(28, Math.ceil(totalSpan / copyWidth) + 1));
+    ribbonMinS = -visibleArc * 0.55 - phaseShift;
+    ribbonMaxS = visibleArc * 0.55 - phaseShift;
+  } else if (presetId === 'path-frame') {
+    // Swash Mode 8 (frame): 8-piece clockwise rounded rectangle scaled by `size` (canvas share)
+    const rep = Math.max(1, Math.min(24, Math.round(getParamNum(params, 'repeat', 7))));
+    const aspect = Math.max(0.2, Math.min(3, getParamNum(params, 'frameAspect', 0.6)));
+    const cornerFrac = Math.max(0.01, Math.min(0.5, getParamNum(params, 'frameCorner', 0.3)));
+    const sizeShare = Math.max(0.1, Math.min(1.2, getParamNum(params, 'size', 0.5)));
+    copies = rep;
+    const totalW = copyWidth * rep;
+    const denom = 2 * (1 + aspect) + cornerFrac * Math.min(1, aspect) * (TAU - 8);
+    const fw = totalW / Math.max(0.1, denom);
+    const fh = aspect * fw;
+    const fr = cornerFrac * Math.min(fw, fh);
+    const lt = Math.max(0, fw - 2 * fr);
+    const ls = Math.max(0, fh - 2 * fr);
+    const la = (Math.PI / 2) * fr;
+    const pTot = 2 * lt + 2 * ls + TAU * fr;
+    closedLoop = true;
+    loopLen = pTot;
+    // Swash fitScale `Pe`: targetPx = size * min(W, H) / (max(fw, fh)/2 + fontSize)
+    const halfBound = Math.max(fw, fh) * 0.5 + fontSize;
+    drawScale = (sizeShare * minSide * 0.5) / Math.max(1, halfBound);
+    const phaseShift = phase * pTot + driftPx / Math.max(0.15, drawScale);
+
+    sampleAtArc = (sRaw: number): PathSample => {
+      const s = ((((sRaw + phaseShift) % pTot) + pTot) % pTot);
+      let x = 0, y = 0, tx = 1, ty = 0;
+      // Note: Swash Y is up, canvas Y is down, so negate Y and ty for clockwise traversal
+      if (s < lt) {
+        x = -lt / 2 + s; y = -fh / 2; tx = 1; ty = 0;
+      } else if (s < lt + la) {
+        const th = (s - lt) / Math.max(1e-4, fr);
+        x = lt / 2 + fr * Math.sin(th); y = -(fh / 2 - fr + fr * Math.cos(th));
+        tx = Math.cos(th); ty = Math.sin(th);
+      } else if (s < lt + la + ls) {
+        const d = s - lt - la;
+        x = fw / 2; y = -(fh / 2 - fr - d); tx = 0; ty = 1;
+      } else if (s < lt + 2 * la + ls) {
+        const th = (s - lt - la - ls) / Math.max(1e-4, fr);
+        x = lt / 2 + fr * Math.cos(th); y = -(-fh / 2 + fr - fr * Math.sin(th));
+        tx = -Math.sin(th); ty = Math.cos(th);
+      } else if (s < 2 * lt + 2 * la + ls) {
+        const d = s - lt - 2 * la - ls;
+        x = lt / 2 - d; y = fh / 2; tx = -1; ty = 0;
+      } else if (s < 2 * lt + 3 * la + ls) {
+        const th = (s - 2 * lt - 2 * la - ls) / Math.max(1e-4, fr);
+        x = -lt / 2 - fr * Math.sin(th); y = -(-fh / 2 + fr - fr * Math.cos(th));
+        tx = -Math.cos(th); ty = -Math.sin(th);
+      } else if (s < 2 * lt + 3 * la + 2 * ls) {
+        const d = s - 2 * lt - 3 * la - ls;
+        x = -fw / 2; y = -(-fh / 2 + fr + d); tx = 0; ty = -1;
+      } else {
+        const th = (s - 2 * lt - 3 * la - 2 * ls) / Math.max(1e-4, fr);
+        x = -lt / 2 - fr * Math.cos(th); y = -(fh / 2 - fr + fr * Math.sin(th));
+        tx = Math.sin(th); ty = -Math.cos(th);
+      }
+      return { x, y, tx, ty, angle: Math.atan2(ty, tx) };
+    };
+    ribbonMinS = 0;
+    ribbonMaxS = pTot;
+  } else if (presetId === 'path-arc') {
+    // Swash Mode 10 (arc): Rc = (6 / clamp(|arcBend|, 0.05, 4)) * em, sgn = sign(arcBend)
+    const rawBend = getParamNum(params, 'arcBend', -0.9);
+    const sgn = rawBend >= 0 ? 1 : -1;
+    const rc = (6 / Math.max(0.05, Math.min(4, Math.abs(rawBend)))) * fontSize;
+    const circ = TAU * rc;
+    const phaseShift = phase * circ + driftPx;
+    sampleAtArc = (sPos: number): PathSample => {
+      const th = (sPos + phaseShift) / rc;
+      const x = rc * Math.sin(th);
+      // Positive arcBend bends upward (circle center below), negative bends downward
+      const y = -sgn * rc * (Math.cos(th) - 1);
+      const tx = Math.cos(th);
+      const ty = sgn * Math.sin(th);
+      return { x, y, tx, ty, angle: Math.atan2(ty, tx) };
+    };
+    const maxArc = Math.min(0.95 * circ, w * 1.35 + rc);
+    totalSpan = maxArc;
+    copies = Math.max(2, Math.min(24, Math.ceil(totalSpan / copyWidth) + 1));
+    ribbonMinS = -maxArc * 0.5 - phaseShift;
+    ribbonMaxS = maxArc * 0.5 - phaseShift;
+  } else {
+    // Swash Mode 11 (custom): default Swash 4-point spline Ze with centripetal cubic Bezier handles (GE) & arc-length LUT
+    const smooth = clamp01(getParamNum(params, 'pathSmooth', 1));
+    const scaleX = (w * 0.42) / 420;
+    const scaleY = (h * 0.36) / 160;
+    const pts = [
+      { x: -420 * scaleX, y: 60 * scaleY },
+      { x: -140 * scaleX, y: -160 * scaleY },
+      { x: 140 * scaleX, y: 160 * scaleY },
+      { x: 420 * scaleX, y: -60 * scaleY },
+    ];
+    const dist = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(b.x - a.x, b.y - a.y);
+    const wt = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.max(1e-4, Math.sqrt(dist(a, b)));
+    const handles = pts.map((pt, idx) => {
+      if (smooth <= 0) return { x: 0, y: 0 };
+      if (idx === 0) {
+        const nbr = pts[1];
+        const d = dist(pt, nbr) || 1;
+        const c = (smooth * wt(pt, nbr)) / 3 * Math.sqrt(d);
+        return { x: ((nbr.x - pt.x) / d) * c, y: ((nbr.y - pt.y) / d) * c };
+      }
+      if (idx === pts.length - 1) {
+        const nbr = pts[idx - 1];
+        const d = dist(pt, nbr) || 1;
+        const c = (smooth * wt(pt, nbr)) / 3 * Math.sqrt(d);
+        return { x: ((pt.x - nbr.x) / d) * c, y: ((pt.y - nbr.y) / d) * c };
+      }
+      const prev = pts[idx - 1];
+      const next = pts[idx + 1];
+      const u = wt(prev, pt), d = wt(pt, next), f = u + d;
+      const tx = ((next.x - pt.x) / d) * (u / f) + ((pt.x - prev.x) / u) * (d / f);
+      const ty = ((next.y - pt.y) / d) * (u / f) + ((pt.y - prev.y) / u) * (d / f);
+      const mul = (f / 2) * (smooth / 3);
+      return { x: tx * mul, y: ty * mul };
+    });
+
+    // Subdivide cubic Beziers & build arc-length LUT
+    const poly: Array<{ x: number; y: number; s: number }> = [];
+    let accS = 0;
+    const stepsPerSeg = 24;
+    for (let seg = 0; seg < pts.length - 1; seg++) {
+      const p0 = pts[seg];
+      const p1 = { x: p0.x + handles[seg].x, y: p0.y + handles[seg].y };
+      const p3 = pts[seg + 1];
+      const p2 = { x: p3.x - handles[seg + 1].x, y: p3.y - handles[seg + 1].y };
+      for (let st = 0; st < stepsPerSeg; st++) {
+        const u = st / stepsPerSeg;
+        const iu = 1 - u;
+        const x = iu * iu * iu * p0.x + 3 * iu * iu * u * p1.x + 3 * iu * u * u * p2.x + u * u * u * p3.x;
+        const y = iu * iu * iu * p0.y + 3 * iu * iu * u * p1.y + 3 * iu * u * u * p2.y + u * u * u * p3.y;
+        if (poly.length > 0) accS += Math.hypot(x - poly[poly.length - 1].x, y - poly[poly.length - 1].y);
+        poly.push({ x, y, s: accS });
+      }
+    }
+    const last = pts[pts.length - 1];
+    accS += Math.hypot(last.x - poly[poly.length - 1].x, last.y - poly[poly.length - 1].y);
+    poly.push({ x: last.x, y: last.y, s: accS });
+    const sTot = Math.max(1, accS);
+    const phaseShift = phase * sTot + driftPx;
+
+    sampleAtArc = (sRaw: number): PathSample => {
+      const s = ((((sRaw + sTot * 0.5 + phaseShift) % sTot) + sTot) % sTot);
+      let lo = 0, hi = poly.length - 1;
+      while (lo + 1 < hi) {
+        const mid = (lo + hi) >> 1;
+        if (poly[mid].s <= s) lo = mid;
+        else hi = mid;
+      }
+      const a = poly[lo], b = poly[hi];
+      const fracSeg = (s - a.s) / Math.max(1e-4, b.s - a.s);
+      const x = a.x + (b.x - a.x) * fracSeg;
+      const y = a.y + (b.y - a.y) * fracSeg;
+      const dx = b.x - a.x, dy = b.y - a.y;
+      const dLen = Math.hypot(dx, dy) || 1;
+      return { x, y, tx: dx / dLen, ty: dy / dLen, angle: Math.atan2(dy / dLen, dx / dLen) };
+    };
+    totalSpan = sTot;
+    copies = Math.max(2, Math.min(20, Math.round(sTot / copyWidth) + 1));
+    ribbonMinS = -sTot * 0.5 - phaseShift;
+    ribbonMaxS = sTot * 0.5 - phaseShift;
+  }
+
+  ctx.save();
+  if (drawScale !== 1) ctx.scale(drawScale, drawScale);
+
+  // Ribbon backdrop (Swash exact behavior: rounded-cap strip behind text on any path mode)
+  if (ribbonOn) {
     ctx.save();
-    ctx.strokeStyle = '#1c1c1f';
-    ctx.lineWidth = fontSize * 1.35;
+    const steps = closedLoop ? 128 : 96;
+    if (ribbonGradient) {
+      const pStart = sampleAtArc(ribbonMinS);
+      const pEnd = sampleAtArc(ribbonMaxS);
+      const grad = ctx.createLinearGradient(pStart.x, pStart.y, pEnd.x, pEnd.y);
+      grad.addColorStop(0, ribbonColor);
+      grad.addColorStop(1, ribbonColor2);
+      ctx.strokeStyle = grad;
+    } else {
+      ctx.strokeStyle = ribbonColor;
+    }
+    ctx.lineWidth = fontSize * ribbonWidthEm;
     ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
     ctx.beginPath();
-    for (let s = 0; s <= 40; s++) {
-      const pt = samplePath(s / 40);
+    for (let s = 0; s <= steps; s++) {
+      const arcS = ribbonMinS + (s / steps) * (ribbonMaxS - ribbonMinS);
+      const pt = sampleAtArc(arcS);
       if (s === 0) ctx.moveTo(pt.x, pt.y);
       else ctx.lineTo(pt.x, pt.y);
     }
+    if (closedLoop) ctx.closePath();
     ctx.stroke();
     ctx.restore();
   }
 
-  ctx.save();
-  ctx.font = `${Math.round(weight)} ${(fontSize * 0.72).toFixed(1)}px ${fontFamily}`;
+  // Render glyphs along the path with exact `Bend` vs `Rotate` mode
+  ctx.font = `${Math.round(weight)} ${fontSize.toFixed(1)}px ${fontFamily}`;
   ctx.fillStyle = color;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  for (let i = 0; i < str.length; i++) {
-    const pt = samplePath(i / str.length);
-    ctx.save();
-    ctx.translate(pt.x, pt.y);
-    ctx.rotate(pt.angle);
-    ctx.fillText(str[i], 0, 0);
-    ctx.restore();
+
+  const totalTextLen = copyWidth * copies;
+  const startS = closedLoop ? 0 : -totalTextLen * 0.5;
+  let cursor = startS;
+  for (let c = 0; c < copies; c++) {
+    for (let i = 0; i < unitText.length; i++) {
+      const adv = glyphAdvances[i];
+      const sCenter = cursor + adv * 0.5;
+      cursor += adv;
+      if (closedLoop && sCenter > loopLen + adv) break;
+
+      const pt = sampleAtArc(sCenter);
+      ctx.save();
+      ctx.translate(pt.x, pt.y);
+      if (lettersMode === 'bend') {
+        // Approximate per-vertex curve bending via chord tangent + local curvature shear
+        const pL = sampleAtArc(sCenter - adv * 0.45);
+        const pR = sampleAtArc(sCenter + adv * 0.45);
+        const chordAng = Math.atan2(pR.y - pL.y, pR.x - pL.x);
+        const dAng = Math.atan2(Math.sin(pR.angle - pL.angle), Math.cos(pR.angle - pL.angle));
+        ctx.rotate(chordAng);
+        const bendShear = Math.max(-0.45, Math.min(0.45, dAng * 0.45));
+        if (Math.abs(bendShear) > 0.005) ctx.transform(1, 0, bendShear, 1, 0, 0);
+      } else {
+        // Rigid glyph rotation at anchor
+        ctx.rotate(pt.angle);
+      }
+      ctx.fillText(unitText[i], 0, 0);
+      ctx.restore();
+    }
   }
   ctx.restore();
 }
@@ -2359,17 +4497,26 @@ function renderWordCyclerPreset(
   t: number,
   params: Record<string, ParamValue> | undefined,
 ): void {
-  const list = words.length > 0 ? words : ['MOTION', 'DESIGN'];
-  const hold = Math.max(0.25, getParamNum(params, 'hold', 1.1));
-  const trans = Math.max(0.15, getParamNum(params, 'transition', 0.45));
-  const stepDur = hold + trans;
+  const wordsParam = typeof params?.wordsText === 'string' && params.wordsText.trim()
+    ? params.wordsText.split(/[,\n]+/).map((s) => s.trim()).filter(Boolean)
+    : [];
+  const list = wordsParam.length > 0 ? wordsParam : (words.length > 0 ? words : ['MOTION', 'DESIGN']);
+  const hold = Math.max(0.1, getParamNum(params, 'hold', 1.0));
+  const trans = Math.max(0, getParamNum(params, 'transition', 0.45));
+  const stepDur = Math.max(0.2, hold + trans);
   const idx = Math.floor(t / stepDur) % list.length;
   const nextIdx = (idx + 1) % list.length;
   const inStep = t % stepDur;
-  const inTrans = inStep > hold;
+  const inTrans = trans > 0 && inStep > hold;
   const p = inTrans ? clamp01((inStep - hold) / trans) : 0;
   const curWord = list[idx];
   const nextWord = list[nextIdx];
+
+  const dir = getParamStr(params, 'direction', presetId === 'cyc-slide-manifesto' ? 'left' : 'up');
+  const dirVec = dir === 'down' ? [0, 1] : dir === 'left' ? [-1, 0] : dir === 'right' ? [1, 0] : [0, -1];
+  const unitMode = getParamStr(params, 'unit', 'glyph');
+  const staggerOn = params?.staggerEnabled !== false;
+  const staggerSec = staggerOn ? Math.max(0, getParamNum(params, 'stagger', presetId === 'cyc-letter-cascade' ? 0.15 : 0.06)) : 0;
 
   ctx.save();
   ctx.font = `${Math.round(weight)} ${fontSize.toFixed(1)}px ${fontFamily}`;
@@ -2377,30 +4524,90 @@ function renderWordCyclerPreset(
   ctx.textBaseline = 'middle';
   ctx.fillStyle = color;
 
+  // 1. Typewriter loop (Swash H8e: typeDuration + hold + deleteDuration, instant/fade, cursor none/_/bar/block)
   if (presetId === 'cyc-typewriter-loop') {
-    const phase = inStep / stepDur;
-    const vis = phase < 0.45
-      ? Math.ceil((phase / 0.45) * curWord.length)
-      : phase < 0.75
-        ? curWord.length
-        : Math.max(0, Math.ceil(((1 - phase) / 0.25) * curWord.length));
-    const shown = curWord.slice(0, vis);
-    ctx.fillText(shown, 0, 0);
-    if (Math.sin(t * 10) > 0) {
-      const tw = ctx.measureText(shown).width;
-      ctx.fillRect(tw / 2 + 2, -fontSize * 0.48, Math.max(2, fontSize * 0.08), fontSize * 0.96);
+    const td = Math.max(0.05, getParamNum(params, 'typeDuration', 0.8));
+    const dd = Math.max(0.05, getParamNum(params, 'deleteDuration', 0.45));
+    const twCycle = td + hold + dd;
+    const twIdx = Math.floor(t / twCycle) % list.length;
+    const twStep = t % twCycle;
+    const word = list[twIdx];
+    const chars = [...word];
+    const appearance = getParamStr(params, 'typeAppearance', 'instant');
+    const cursorKind = getParamStr(params, 'typeCursor', 'bar');
+
+    let visWeight = (i: number) => {
+      void i;
+      return 1;
+    };
+    let visCount = chars.length;
+    if (twStep < td) {
+      const rp = clamp01(twStep / td) * chars.length;
+      visCount = Math.ceil(rp);
+      visWeight = (i) => (appearance === 'fade' ? clamp01(rp - i) : rp - i > 0.001 ? 1 : 0);
+    } else if (twStep >= td + hold) {
+      const rp = clamp01((twStep - td - hold) / dd) * chars.length;
+      visCount = Math.max(0, Math.floor(chars.length - rp));
+      visWeight = (i) => {
+        const w = clamp01(rp - (chars.length - 1 - i));
+        return appearance === 'fade' ? 1 - w : w <= 0.001 ? 1 : 0;
+      };
+    }
+
+    const advs = chars.map((c) => Math.max(fontSize * 0.25, ctx.measureText(c).width));
+    const totalW = advs.reduce((a, b) => a + b, 0);
+    let x = -totalW / 2;
+    let lastVisibleX = x;
+    for (let i = 0; i < chars.length; i++) {
+      const a = visWeight(i);
+      if (a > 0.01) {
+        ctx.save();
+        ctx.globalAlpha *= a;
+        ctx.fillText(chars[i], x + advs[i] / 2, 0);
+        ctx.restore();
+        lastVisibleX = x + advs[i];
+      }
+      x += advs[i];
+    }
+    if (cursorKind !== 'none' && (Math.sin(t * 10) > 0 || visCount < chars.length)) {
+      const cx = lastVisibleX + 2;
+      if (cursorKind === 'underscore') {
+        ctx.fillRect(cx, fontSize * 0.36, fontSize * 0.45, Math.max(2, fontSize * 0.08));
+      } else if (cursorKind === 'block') {
+        ctx.fillRect(cx, -fontSize * 0.46, fontSize * 0.52, fontSize * 0.92);
+      } else {
+        ctx.fillRect(cx, -fontSize * 0.48, Math.max(2, fontSize * 0.08), fontSize * 0.96);
+      }
     }
     ctx.restore();
     return;
   }
 
+  // 2. Decode words / Scramble (Swash scramblePool, scrambleRate, scrambleSettle: sequential|random|center)
   if (presetId === 'cyc-decode-words') {
+    const poolName = getParamStr(params, 'scramblePool', 'case');
+    const rate = Math.max(1, getParamNum(params, 'scrambleRate', 20));
+    const settle = getParamStr(params, 'scrambleSettle', 'sequential');
+    const pool = poolName === 'digits'
+      ? '0123456789'
+      : poolName === 'symbols'
+        ? '_-/\\=+*<>[]{}^?#'
+        : poolName === 'alnum'
+          ? 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'
+          : SCRAMBLE_UPPER;
     const chars = [...(inTrans ? nextWord : curWord)];
+    const tick = Math.floor(t * rate);
     const out = chars.map((ch, i) => {
       if (!inTrans || ch === ' ') return ch;
-      const settle = (i + 1) / chars.length;
-      if (p >= settle) return ch;
-      return SCRAMBLE_UPPER[Math.floor(t * 22 + i * 7) % SCRAMBLE_UPPER.length];
+      const n = chars.length;
+      const settleP = settle === 'random'
+        ? hash01(i * 19.3 + idx * 7.1) * 0.75 + 0.15
+        : settle === 'center'
+          ? (Math.abs(i - (n - 1) / 2) / Math.max(1, (n - 1) / 2)) * 0.85 + 0.1
+          : (i + 1) / n;
+      if (p >= settleP) return ch;
+      const ownPool = poolName === 'own' ? chars.filter((c) => c !== ' ').join('') || pool : pool;
+      return ownPool[Math.floor(hash01(tick * 13.7 + i * 29.1) * ownPool.length) % ownPool.length];
     }).join('');
     ctx.fillText(out, 0, 0);
     ctx.restore();
@@ -2413,72 +4620,149 @@ function renderWordCyclerPreset(
     return;
   }
 
+  // 3. Per-unit staggered cycler styles (Masked roll, Focus swap, Letter cascade)
+  if (presetId === 'cyc-masked-roll' || presetId === 'cyc-focus-swap' || presetId === 'cyc-letter-cascade') {
+    const slideDist = getParamNum(params, 'slideDistance', presetId === 'cyc-letter-cascade' ? 0.95 : 1.15) * fontSize;
+    const blurMax = getParamNum(params, 'blurAmount', 36);
+    const overlap = 0.5 + clamp01(getParamNum(params, 'cascadeOverlap', 0.55)) * 0.5;
+
+    const renderStaggered = (word: string, enter: boolean) => {
+      const units = unitMode === 'word' ? word.split(/\s+/).filter(Boolean) : [...word];
+      const advs = units.map((u) => Math.max(fontSize * 0.28, ctx.measureText(u + (unitMode === 'word' ? ' ' : '')).width));
+      const totalW = advs.reduce((a, b) => a + b, 0);
+      let x = -totalW / 2;
+      const count = Math.max(1, units.length);
+      const effStagger = count > 1 ? Math.min(staggerSec, trans / (count - 1)) : 0;
+      const unitDur = Math.max(1e-4, trans - effStagger * (count - 1));
+
+      for (let i = 0; i < count; i++) {
+        const uRaw = clamp01((p * trans - i * effStagger) / unitDur);
+        const cx = x + advs[i] / 2;
+        x += advs[i];
+        ctx.save();
+        ctx.translate(cx, 0);
+
+        if (presetId === 'cyc-masked-roll') {
+          const e = evalAnimatorEasing(uRaw, 'cubic-out');
+          ctx.beginPath();
+          ctx.rect(-advs[i] * 0.65, -fontSize * 0.65, advs[i] * 1.3, fontSize * 1.3);
+          ctx.clip();
+          const off = enter ? -(1 - e) : e;
+          ctx.translate(dirVec[0] * slideDist * off, dirVec[1] * slideDist * off);
+          ctx.globalAlpha *= enter ? e : 1 - e;
+        } else if (presetId === 'cyc-focus-swap') {
+          const halfP = clamp01(enter ? (p - 0.5) * 2 : p * 2);
+          const uFocus = count > 1 ? clamp01((halfP * trans * 0.5 - i * effStagger * 0.5) / Math.max(1e-4, trans * 0.5 - effStagger * 0.5 * (count - 1))) : halfP;
+          const e = evalAnimatorEasing(uFocus, 'cubic-out');
+          const b = (enter ? 1 - e : e) * blurMax * 0.35;
+          if (b > 0.3) ctx.filter = `blur(${b.toFixed(1)}px)`;
+          const sc = enter ? 0.96 + 0.04 * e : 1 - 0.04 * e;
+          ctx.scale(sc, sc);
+          ctx.globalAlpha *= enter ? e : 1 - e;
+        } else {
+          // cyc-letter-cascade
+          const a = clamp01(enter ? (uRaw - (1 - overlap)) / overlap : uRaw / overlap);
+          const e = evalAnimatorEasing(a, 'ease-in-out');
+          const off = enter ? -(1 - e) : e;
+          ctx.translate(dirVec[0] * slideDist * off, dirVec[1] * slideDist * off);
+          ctx.globalAlpha *= enter ? a : 1 - a;
+        }
+        ctx.fillText(units[i], 0, 0);
+        ctx.restore();
+      }
+    };
+    renderStaggered(curWord, false);
+    renderStaggered(nextWord, true);
+    ctx.restore();
+    return;
+  }
+
+  // 4. Whole-word cycler styles (Fade, Slide, Pop, Flip, Zoom, Spin, Shake, Glitch)
   const drawWord = (word: string, enter: boolean, u: number) => {
     const e = evalAnimatorEasing(u, presetId === 'cyc-pop-words' ? 'back-out' : 'cubic-out');
     ctx.save();
     switch (presetId) {
-      case 'cyc-slide-manifesto':
-      case 'cyc-masked-roll':
-      case 'cyc-letter-cascade': {
-        const dir = presetId === 'cyc-slide-manifesto' ? 0 : 1;
-        const dist = fontSize * 1.15;
-        if (presetId === 'cyc-masked-roll') {
-          ctx.beginPath();
-          ctx.rect(-fontSize * 6, -fontSize * 0.62, fontSize * 12, fontSize * 1.24);
-          ctx.clip();
-        }
-        const off = enter ? (1 - e) * dist : -e * dist;
-        ctx.translate(dir === 0 ? off : 0, dir === 1 ? off : 0);
+      case 'cyc-slide-manifesto': {
+        const dist = getParamNum(params, 'slideDistance', 0.45) * fontSize * 2.2;
+        const off = enter ? -(1 - e) : e;
+        ctx.translate(dirVec[0] * dist * off, dirVec[1] * dist * off);
         ctx.globalAlpha *= enter ? e : 1 - e;
         break;
       }
       case 'cyc-pop-words': {
-        const sc = enter ? 0.4 + 0.6 * e : 1 - 0.6 * e;
+        const sFrom = getParamNum(params, 'scaleFrom', 0.4);
+        const overshoot = getParamNum(params, 'overshoot', 1.4);
+        const k = 1.70158 * overshoot;
+        const backOut = 1 + (k + 1) * Math.pow(u - 1, 3) + k * Math.pow(u - 1, 2);
+        const sc = enter ? sFrom + (1 - sFrom) * backOut : 1 - (1 - sFrom) * e;
         ctx.scale(sc, sc);
         ctx.globalAlpha *= enter ? clamp01(u * 2) : 1 - u;
         break;
       }
       case 'cyc-flip-cards': {
-        const sy = enter ? Math.max(0.01, Math.sin(e * Math.PI * 0.5)) : Math.max(0.01, Math.cos(e * Math.PI * 0.5));
-        ctx.scale(1, sy);
+        const flip3d = params?.flip3d !== false;
+        const isVert = dir === 'up' || dir === 'down';
+        const ang = enter ? Math.max(0.01, Math.sin(e * Math.PI * 0.5)) : Math.max(0.01, Math.cos(e * Math.PI * 0.5));
+        if (flip3d) {
+          ctx.scale(isVert ? 1 : ang, isVert ? ang : 1);
+          if (!isVert) ctx.transform(1, 0, (enter ? 1 - e : -e) * 0.25, 1, 0, 0);
+        } else {
+          ctx.scale(isVert ? 1 : ang, isVert ? ang : 1);
+        }
         ctx.globalAlpha *= enter ? (u > 0.45 ? 1 : 0) : (u < 0.55 ? 1 : 0);
         break;
       }
       case 'cyc-zoom-punch': {
-        const sc = enter ? 2.1 - 1.1 * e : 1 - 0.55 * e;
+        const sc = enter ? 2.2 - 1.2 * e : 1 + 1.2 * e;
         ctx.scale(sc, sc);
         ctx.globalAlpha *= enter ? e : 1 - e;
         break;
       }
       case 'cyc-spin-in': {
-        ctx.rotate((enter ? (1 - e) : -e) * Math.PI);
-        const sc = enter ? 0.4 + 0.6 * e : 1 - 0.6 * e;
+        ctx.rotate((enter ? -(1 - e) : e) * Math.PI);
+        const sc = enter ? 0.6 + 0.4 * e : 1 - 0.4 * e;
         ctx.scale(sc, sc);
         ctx.globalAlpha *= enter ? e : 1 - e;
         break;
       }
       case 'cyc-shake': {
-        const j = Math.sin(u * Math.PI) * fontSize * 0.25;
-        ctx.translate((hash01(Math.floor(t * 24)) - 0.5) * j * 2, (hash01(Math.floor(t * 24) + 9) - 0.5) * j);
-        ctx.globalAlpha *= enter ? e : 1 - e;
+        const step = Math.floor(u * 14) * 2 + (enter ? 0 : 1);
+        const j = fontSize * 0.4;
+        ctx.translate((hash01(step * 127.1) - 0.5) * j, (hash01((step + 31) * 127.1) - 0.5) * j);
+        const flick = hash01((step + 61) * 127.1) < 0.28 ? 0.15 : 1;
+        ctx.globalAlpha *= clamp01((enter ? e : 1 - e) * flick);
         break;
       }
       case 'cyc-glitch-title': {
-        const j = Math.sin(u * Math.PI) * fontSize * 0.22;
-        ctx.fillStyle = '#ff2b2b';
-        ctx.globalAlpha = 0.65 * (enter ? e : 1 - e);
-        ctx.fillText(word, -j, 0);
-        ctx.fillStyle = '#2b6bff';
-        ctx.fillText(word, j, 0);
-        ctx.fillStyle = color;
-        ctx.globalAlpha = enter ? e : 1 - e;
-        break;
-      }
-      case 'cyc-focus-swap': {
-        const blur = (enter ? 1 - e : e) * 10;
-        if (blur > 0.3) ctx.filter = `blur(${blur.toFixed(1)}px)`;
-        ctx.globalAlpha *= enter ? e : 1 - e;
-        break;
+        const bands = Math.max(2, Math.round(getParamNum(params, 'glitchBands', 10)));
+        const sliceAmt = getParamNum(params, 'glitchSlice', 0.2);
+        const step = Math.floor(u * 10) * 2 + (enter ? 0 : 1);
+        const rgbSplit = getParamNum(params, 'glitchRgb', 0.06) * fontSize * 4 * (0.4 + 0.6 * hash01(step + 91));
+        const jx = (hash01(step * 19.7) - 0.5) * fontSize * 0.35;
+        const boxW = Math.max(fontSize * 4, ctx.measureText(word).width + fontSize);
+        const bandH = (fontSize * 1.4) / bands;
+        const topY = -fontSize * 0.7;
+        for (let b = 0; b < bands; b++) {
+          const shift = hash01(step * 31.3 + b * 17.9) < 0.34
+            ? (hash01(step * 7.1 + b * 43.3) - 0.5) * 2 * sliceAmt * boxW * 0.45
+            : 0;
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(-boxW, topY + b * bandH, boxW * 2, bandH + 0.5);
+          ctx.clip();
+          ctx.translate(jx + shift, 0);
+          ctx.fillStyle = '#ff2b2b';
+          ctx.globalAlpha = 0.65 * (enter ? e : 1 - e);
+          ctx.fillText(word, -rgbSplit, 0);
+          ctx.fillStyle = '#2b6bff';
+          ctx.fillText(word, rgbSplit, 0);
+          ctx.fillStyle = color;
+          ctx.globalAlpha = enter ? e : 1 - e;
+          ctx.fillText(word, 0, 0);
+          ctx.restore();
+        }
+        ctx.restore();
+        return;
       }
       case 'cyc-fade-titles':
       default:
@@ -2743,6 +5027,27 @@ export function renderSwashTextLayer(
     return true;
   }
 
+  // 0i. Enter group (exact Swash Group 9 port: all 37 Enter presets)
+  if (preset?.category === 'enter' && presetId) {
+    renderEnterGroup(ctx, presetId, layer, text, fontSize, fontStr, tCfg.letterSpacing, baseColor, w, h, localTime, duration, audioLevel, params);
+    return true;
+  }
+
+  // 0j. Exit group (exact Swash Group 10 port: all 23 Exit presets)
+  if (preset?.category === 'exit' && presetId) {
+    renderExitGroup(ctx, presetId, text, fontSize, fontStr, tCfg.letterSpacing, baseColor, w, h, localTime, duration, audioLevel, params);
+    return true;
+  }
+
+  // 0k. Selection group (exact Swash Group 11 port: all 15 Selection presets w/ under/over layers, follow, labels & vector scan)
+  if ((preset?.category === 'selection' && presetId) || (tCfg.selection && tCfg.selection.type !== 'none')) {
+    const selType = tCfg.selection?.type && tCfg.selection.type !== 'none'
+      ? tCfg.selection.type
+      : (presetId?.replace(/^sel-/, '') ?? 'frame-select');
+    renderSelectionGroup(ctx, selType, text, fontSize, fontStr, tCfg.letterSpacing, baseColor, w, h, localTime, duration, params);
+    return true;
+  }
+
   // 1. Pixel Assemble (5)
   if (preset?.category === 'pixel-assemble' && presetId) {
     renderPixelAssemble(ctx, presetId, text, fontStr, baseColor, w, h, localTime, duration, params);
@@ -2811,6 +5116,13 @@ export function renderSwashTextLayer(
     }
     ctx.restore();
     return true;
+  }
+
+  // 6b. Swash Deform (8 exact ktWarpOne WebGL vertex-warped presets)
+  if (preset?.category === 'deform' && presetId) {
+    if (renderSwashDeformWebGL(ctx, presetId, text, fontSize, fontFamily, weight, baseColor, w, h, localTime, params)) {
+      return true;
+    }
   }
 
   // 7. Standard per-unit kinetic text (Change font, Variable axes, Motion, Scale, Rotate, Color, Fade, Music, Enter, Exit, Selection, Deform, Repeater, Movement)

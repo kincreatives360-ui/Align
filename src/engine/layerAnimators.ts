@@ -351,12 +351,41 @@ export interface RepeaterInstance {
   skew: number;
   opacity: number;
   color?: string;
+  blendMode?: 'normal' | 'add' | 'multiply' | 'screen';
+  mirrorY?: number;
   timeOffset: number;
 }
 
-/** Generate per-copy transforms for the Repeater engine. */
+function evalEnvelopeLane(
+  env: NonNullable<RepeaterConfig['envelope']>,
+  t: number,
+  stepIdx: number,
+): number {
+  const cascade = env.cascade ?? 0;
+  const tEff = cascade > 0 ? Math.max(0, t - stepIdx * cascade) : t;
+  const period = Math.max(0.1, env.period || 2);
+  let s = 0;
+  if (env.mode === 'progress') {
+    const u = clamp01(tEff / period);
+    s = evalAnimatorEasing(u, env.ease ?? 'linear');
+  } else {
+    const f = tEff / period;
+    const o = f - Math.floor(f);
+    if (env.shape === 'triangle') {
+      s = 1 - Math.abs(2 * o - 1);
+    } else if (env.shape === 'square') {
+      s = o < 0.5 ? 1 : 0;
+    } else {
+      s = (1 - Math.cos(Math.PI * 2 * f)) * 0.5;
+    }
+  }
+  return env.from + (env.to - env.from) * s;
+}
+
+/** Generate per-copy transforms for the Repeater engine (matching Swash `fxe`/`vy`/`Cy`/`My`). */
 export function evalRepeaterInstances(
   repeater: RepeaterConfig | undefined,
+  localTime = 0,
 ): RepeaterInstance[] {
   if (!repeater || !repeater.on || repeater.copies <= 1) {
     return [{ dx: 0, dy: 0, scale: 1, rot: 0, skew: 0, opacity: 1, timeOffset: 0 }];
@@ -365,23 +394,66 @@ export function evalRepeaterInstances(
   const out: RepeaterInstance[] = [];
   const cols = Math.max(1, Math.ceil(Math.sqrt(n)));
 
+  const flow = repeater.flow ?? 0;
+  const flowPhase = flow !== 0 ? flow * localTime : 0;
+  const n0 = Math.floor(flowPhase);
+  const phi = flowPhase - n0;
+
+  const lanes = [
+    ...(repeater.envelope ? [repeater.envelope] : []),
+    ...(repeater.extraEnvelopes ?? []),
+  ];
+
+  const getMul = (prop: 'offset' | 'scale' | 'rotate' | 'skew' | 'opacity', stepIdx: number) => {
+    let mul = 1;
+    for (const lane of lanes) {
+      if (lane.target === 'all' || lane.target === prop) {
+        mul *= evalEnvelopeLane(lane, localTime, stepIdx);
+      }
+    }
+    return mul;
+  };
+
   for (let i = 0; i < n; i++) {
-    const centeredIdx = repeater.distribution === 'centered' ? i - (n - 1) / 2 : i;
-    let dx = centeredIdx * repeater.offsetX;
-    let dy = centeredIdx * repeater.offsetY;
+    const mIdx = flow !== 0 ? i + phi : i;
+    const spreadIdx = repeater.spread && repeater.spread !== 'linear' && n > 1 && mIdx > 0 && mIdx < n
+      ? n * evalAnimatorEasing(mIdx / n, repeater.spread)
+      : mIdx;
+
+    const centeredIdx = repeater.distribution === 'centered'
+      ? (i === 0 ? 0 : Math.ceil(i / 2) * (i % 2 === 1 ? 1 : -1))
+      : spreadIdx;
+
+    const mOff = getMul('offset', i);
+    const mScale = getMul('scale', i);
+    const mRot = getMul('rotate', i);
+    const mSkew = getMul('skew', i);
+    const mOp = getMul('opacity', i);
+
+    let dx = centeredIdx * repeater.offsetX * mOff;
+    let dy = centeredIdx * repeater.offsetY * mOff;
     if (repeater.distribution === 'grid') {
       const gx = (i % cols) - (cols - 1) / 2;
       const gy = Math.floor(i / cols) - (Math.ceil(n / cols) - 1) / 2;
-      dx = gx * repeater.offsetX;
-      dy = gy * repeater.offsetY;
+      dx = gx * repeater.offsetX * mOff;
+      dy = gy * repeater.offsetY * mOff;
     }
-    const mirrorSign = repeater.mirror === 'alternate' && i % 2 === 1 ? -1 : 1;
-    const scale = Math.max(0.05, Math.pow(Math.max(0.2, 1 + repeater.scaleStep), i));
-    const rot = i * repeater.rotateStep * mirrorSign;
-    const skew = i * repeater.skewStep * mirrorSign;
-    const opacity = clamp01(1 - i * Math.max(0, repeater.fadeStep));
+
+    const wrapIdx = flow !== 0 ? ((i - n0) % n + n) % n : i;
+    const mirrorSign = repeater.mirror === 'alternate' && wrapIdx % 2 === 1 ? -1 : 1;
+    const effScaleStep = repeater.scaleStep * mScale;
+    const scale = Math.max(0.05, Math.pow(Math.max(0.2, 1 + effScaleStep), spreadIdx));
+    const rot = spreadIdx * repeater.rotateStep * mRot * mirrorSign;
+    const skew = spreadIdx * repeater.skewStep * mSkew * mirrorSign;
+
+    const baseFade = clamp01(1 - mIdx * Math.max(0, repeater.fadeStep * mOp));
+    const flowFade = flow !== 0
+      ? (mIdx < 1 ? Math.max(0, Math.min(1, mIdx)) : mIdx > n - 1 ? Math.max(0, Math.min(1, n - mIdx)) : 1)
+      : 1;
+    const opacity = clamp01(baseFade * flowFade);
+
     const color = repeater.copyColors?.length
-      ? repeater.copyColors[i % repeater.copyColors.length]
+      ? repeater.copyColors[wrapIdx % repeater.copyColors.length]
       : undefined;
 
     out.push({
@@ -392,13 +464,15 @@ export function evalRepeaterInstances(
       skew,
       opacity,
       color,
+      blendMode: repeater.copyBlend,
+      mirrorY: mirrorSign,
       timeOffset: -i * repeater.delaySpread,
     });
   }
   return out;
 }
 
-/** Evaluate continuous orbital/bounce/s-curve movement path for a layer. */
+/** Evaluate continuous orbital/bounce/s-curve movement path for a layer (matching Swash `circle`/`bounce`/`custom`). */
 export function evalMovementPath(
   movement: MovementConfig | undefined,
   localTime: number,
@@ -406,10 +480,17 @@ export function evalMovementPath(
   if (!movement || movement.path === 'none') {
     return { dx: 0, dy: 0, rotDelta: 0 };
   }
-  const a = (localTime * movement.turnsPerSec + movement.phase) * Math.PI * 2;
   const r = movement.radius;
+  const maxRep = movement.repeat && movement.repeat > 0 ? movement.repeat : Infinity;
+  const rawProgress = localTime * movement.turnsPerSec;
+  const clamped = movement.turnsPerSec >= 0 ? Math.min(rawProgress, maxRep) : Math.max(rawProgress, -maxRep);
+  const easedProg = movement.ease && movement.ease !== 'linear'
+    ? Math.floor(clamped) + evalAnimatorEasing(clamped - Math.floor(clamped), movement.ease)
+    : clamped;
+
   switch (movement.path) {
     case 'circle': {
+      const a = (easedProg + movement.phase) * Math.PI * 2;
       const dx = Math.cos(a) * r;
       const dy = Math.sin(a) * r;
       return {
@@ -418,18 +499,71 @@ export function evalMovementPath(
         rotDelta: movement.turnAlongPath ? ((a * 180) / Math.PI + 90) : 0,
       };
     }
-    case 'bounce':
-      return {
-        dx: Math.sin(a) * r,
-        dy: -Math.abs(Math.cos(a)) * r * 0.75,
-        rotDelta: 0,
+    case 'bounce': {
+      // Swash triangle-wave bounce within margin bounds at angle (deg)
+      const angleRad = ((movement.angle ?? 0) * Math.PI) / 180;
+      const margin = clamp01(movement.margin ?? 0.15);
+      const halfSpan = Math.max(0.05, 0.5 - margin);
+      const tri = (u: number) => {
+        const f = ((u % 1) + 1) % 1;
+        return f < 0.25 ? 4 * f : f < 0.75 ? 2 - 4 * f : 4 * f - 4;
       };
-    case 's-curve':
-      return {
-        dx: Math.sin(a) * r,
-        dy: Math.sin(a * 2) * r * 0.5,
-        rotDelta: movement.turnAlongPath ? Math.cos(a) * 18 : 0,
+      const triSlope = (u: number) => {
+        const f = ((u % 1) + 1) % 1;
+        return f < 0.25 || f >= 0.75 ? 1 : -1;
       };
+      const ux = rawProgress * Math.cos(angleRad) + movement.phase;
+      const uy = rawProgress * Math.sin(angleRad) + movement.phase;
+      const ampX = Math.abs(Math.cos(angleRad)) > 1e-4 ? Math.min(halfSpan, r * 1.4) : 0;
+      const ampY = Math.abs(Math.sin(angleRad)) > 1e-4 ? Math.min(halfSpan, r * 1.4) : 0;
+      const dx = tri(ux) * ampX;
+      const dy = tri(uy) * ampY;
+      const vx = Math.cos(angleRad) * triSlope(ux);
+      const vy = Math.sin(angleRad) * triSlope(uy);
+      return {
+        dx,
+        dy,
+        rotDelta: movement.turnAlongPath ? (Math.atan2(vy, vx) * 180) / Math.PI : 0,
+      };
+    }
+    case 's-curve': {
+      // Swash open ping-pong S-curve with hold & easing
+      const hold = Math.max(0, movement.hold ?? 0);
+      const uRaw = rawProgress + movement.phase;
+      let s = 0;
+      let back = false;
+      if (movement.oneWay) {
+        s = evalAnimatorEasing(clamp01(uRaw), movement.ease ?? 'ease-in-out');
+      } else {
+        const fracU = ((uRaw % 1) + 1) % 1;
+        const a = 1 / (2 + hold);
+        if (fracU < a) {
+          s = evalAnimatorEasing(fracU / a, movement.ease ?? 'ease-in-out');
+        } else if (fracU < a * (1 + hold)) {
+          s = 1;
+        } else {
+          const ret = (fracU - a * (1 + hold)) / a;
+          s = evalAnimatorEasing(1 - ret, movement.ease ?? 'ease-in-out');
+          back = true;
+        }
+      }
+      // Cubic S-curve from (-r*1.8, 0) through (-0.6r, -r) -> (0.6r, r) -> (r*1.8, 0)
+      const iu = 1 - s;
+      const p0x = -r * 1.6, p0y = r * 0.25;
+      const p1x = -r * 0.55, p1y = -r * 0.95;
+      const p2x = r * 0.55, p2y = r * 0.95;
+      const p3x = r * 1.6, p3y = -r * 0.25;
+      const dx = iu * iu * iu * p0x + 3 * iu * iu * s * p1x + 3 * iu * s * s * p2x + s * s * s * p3x;
+      const dy = iu * iu * iu * p0y + 3 * iu * iu * s * p1y + 3 * iu * s * s * p2y + s * s * s * p3y;
+      const tx = 3 * iu * iu * (p1x - p0x) + 6 * iu * s * (p2x - p1x) + 3 * s * s * (p3x - p2x);
+      const ty = 3 * iu * iu * (p1y - p0y) + 6 * iu * s * (p2y - p1y) + 3 * s * s * (p3y - p2y);
+      const ang = (Math.atan2(ty, tx) * 180) / Math.PI + (back ? 180 : 0);
+      return {
+        dx,
+        dy,
+        rotDelta: movement.turnAlongPath ? ang : 0,
+      };
+    }
     default:
       return { dx: 0, dy: 0, rotDelta: 0 };
   }

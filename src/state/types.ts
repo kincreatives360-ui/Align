@@ -550,6 +550,17 @@ export interface LayerAnimator {
   axisTag?: string;
 }
 
+export interface RepeaterEnvelope {
+  target: 'all' | 'offset' | 'scale' | 'rotate' | 'skew' | 'opacity';
+  mode: 'wave' | 'progress';
+  from: number;
+  to: number;
+  period: number;
+  shape?: 'sine' | 'triangle' | 'square';
+  ease?: AnimatorEasing;
+  cascade?: number;
+}
+
 export interface RepeaterConfig {
   on: boolean;
   copies: number;
@@ -563,6 +574,11 @@ export interface RepeaterConfig {
   delaySpread: number;
   mirror: 'none' | 'alternate';
   copyColors?: string[];
+  copyBlend?: 'normal' | 'add' | 'multiply' | 'screen';
+  flow?: number;
+  spread?: AnimatorEasing;
+  envelope?: RepeaterEnvelope;
+  extraEnvelopes?: RepeaterEnvelope[];
 }
 
 export interface MovementConfig {
@@ -571,6 +587,12 @@ export interface MovementConfig {
   radius: number;
   phase: number;
   turnAlongPath?: boolean;
+  angle?: number;
+  margin?: number;
+  ease?: AnimatorEasing;
+  oneWay?: boolean;
+  hold?: number;
+  repeat?: number;
 }
 
 export type ShapeKind =
