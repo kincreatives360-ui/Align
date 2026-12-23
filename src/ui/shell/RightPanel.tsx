@@ -6,6 +6,7 @@ import { VisualPanel } from '../panels/VisualPanel';
 import { LayerInspector } from '../panels/LayerInspector';
 import { ExportPanel } from '../panels/ExportPanel';
 import { TransitionPanel } from '../panels/TransitionPanel';
+import { CardParameterPanel } from '../panels/CardParameterPanel';
 import { PanelTabs } from './PanelTabs';
 
 /** The right-hand inspector: context-aware layer/look, export, or active transition. Collapsible and resizable. */
@@ -52,17 +53,20 @@ export function RightPanel() {
         <TransitionPanel />
       ) : (
         <>
-          <PanelTabs
-            tabs={[
-              { id: 'visual', label: 'Visual' },
-              { id: 'export', label: 'Export' },
-            ]}
-            value={tab}
-            onChange={id => useUi.getState().setRightTab(id as 'visual' | 'export')}
-          />
-          {tab === 'visual'
-            ? (selectedLayer ? <LayerInspector layer={selectedLayer} /> : <VisualPanel />)
-            : <ExportPanel />}
+<PanelTabs
+              tabs={[
+                { id: 'visual', label: 'Visual' },
+                { id: 'export', label: 'Export' },
+                { id: 'cards', label: 'Cards' },
+              ]}
+              value={tab}
+              onChange={id => useUi.getState().setRightTab(id as 'visual' | 'export' | 'cards')}
+            />
+            {tab === 'visual'
+              ? (selectedLayer ? <LayerInspector layer={selectedLayer} /> : <VisualPanel />)
+              : tab === 'cards'
+                ? <CardParameterPanel />
+                : <ExportPanel />}
         </>
       )}
     </aside>

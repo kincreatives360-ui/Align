@@ -349,6 +349,21 @@ export interface StyleTree {
   };
   /** Multi-layer layout overlay stack (text, glass pills, shapes, logos). */
   overlays?: OverlayLayer[];
+  /** Per-card transform and style overrides keyed by card index. */
+  cardOverrides?: Record<number, CardOverride>;
+}
+
+export interface CardOverride {
+  x?: number;
+  y?: number;
+  z?: number;
+  rx?: number;
+  ry?: number;
+  rz?: number;
+  sx?: number;
+  sy?: number;
+  opacity?: number;
+  border?: number;
 }
 
 export type OverlayKind = 'text' | 'pill' | 'shape' | 'logo';

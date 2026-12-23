@@ -31,6 +31,7 @@ import { renderShotLayers } from '../../engine/kineticLayerRenderer';
 import { syncProceduralSfx } from '../../media/sfxEngine';
 import { addFiles } from '../../media/ingest';
 import { toast } from '../../state/toastStore';
+import { getActiveShotIndex } from '../../state/shots';
 import { TransformOverlay } from './TransformOverlay';
 
 /** Cap the backing store at 2x so a 3x phone does not render 9 pixels per CSS pixel. */
@@ -494,6 +495,37 @@ export function StageCanvas() {
       }
     }
 
+    // Hit-test visible ShotLayers (text, shape, media) in reverse render order (top-most first)
+    const activeShot = state.shots[getActiveShotIndex(state)];
+    const shotLayers = activeShot?.layers ?? [];
+    for (let i = shotLayers.length - 1; i >= 0; i--) {
+      const layer = shotLayers[i];
+      if (!layer.visible) continue;
+      if (layer.kind !== 'text' && layer.kind !== 'shape' && layer.kind !== 'media') continue;
+      const lcx = 0.5 + layer.x;
+      const lcy = 0.5 + layer.y;
+      const sc = Math.max(0.1, layer.scale || 1);
+      let lw = 0.3 * sc;
+      let lh = 0.16 * sc;
+      if (layer.kind === 'shape' && layer.shape) {
+        lw = Math.max(0.06, layer.shape.width * sc);
+        lh = Math.max(0.06, layer.shape.height * sc);
+      } else if (layer.kind === 'media') {
+        lw = 0.6 * sc;
+        lh = 0.6 * sc;
+      } else if (layer.kind === 'text' && layer.text) {
+        const textLen = Math.max(3, layer.text.content.length);
+        lw = Math.min(0.9, Math.max(0.12, textLen * layer.text.size * 0.55 * sc));
+        lh = Math.max(0.08, layer.text.size * 1.4 * sc);
+      }
+      if (Math.abs(nx - lcx) <= lw / 2 && Math.abs(ny - lcy) <= lh / 2) {
+        ui.setCanvasSelection({ kind: 'shot-layer', id: layer.id });
+        ui.setSelectedLayerId(layer.id);
+        ui.setRightTab('visual');
+        return;
+      }
+    }
+
     if (state.style.title.on && state.style.title.text.trim()) {
       const ty = state.style.title.y ?? 0.5;
       if (Math.abs(ny - ty) < 0.08 && nx > 0.12 && nx < 0.88) {
@@ -543,10 +575,10 @@ export function StageCanvas() {
         useProject.getState().commit();
       }
       ui.setCanvasSelection({ kind: 'card', index: cardIdx });
+      ui.setSelectedLayerId(null);
       ui.setRail('motion');
       ui.setLeftTab('controls');
-      ui.setRightTab('visual');
-      ui.openSection('v-cards');
+      ui.setRightTab('cards');
       return;
     }
 
@@ -643,7 +675,7 @@ export function StageCanvas() {
         onDragOver={handleDragOver}
         onDrop={(e) => { void handleDrop(e); }}
       />
-      <TransformOverlay />
+      <TransformOverlay getDesc={() => lastDescRef.current} />
       {(error || lost) && (
         <div style={overlayStyle} role="status">
           {error ? `The preview can't start: ${error}` : 'The graphics context was lost. Restoring…'}

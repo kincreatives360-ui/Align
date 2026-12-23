@@ -304,7 +304,30 @@ export function buildFrame(
     blur0 = beh.blur0;
 
     // Apply group matrix
-    const m = G ? mat4.mul(G, M0) : M0;
+    let m = G ? mat4.mul(G, M0) : M0;
+
+    // Per-card overrides (position, rotation, scale, opacity, border)
+    const cardOv = style.cardOverrides?.[i];
+    if (cardOv) {
+      if (cardOv.x || cardOv.y || cardOv.z) {
+        m = mat4.mul(mat4.translation(cardOv.x ?? 0, cardOv.y ?? 0, cardOv.z ?? 0), m);
+      }
+      if (cardOv.rx || cardOv.ry || cardOv.rz || (cardOv.sx !== undefined && cardOv.sx !== 1) || (cardOv.sy !== undefined && cardOv.sy !== 1)) {
+        m = mat4.mul(
+          m,
+          mat4.model(
+            0,
+            0,
+            0,
+            (cardOv.rx ?? 0) * D2R,
+            (cardOv.ry ?? 0) * D2R,
+            (cardOv.rz ?? 0) * D2R,
+            cardOv.sx ?? 1,
+            cardOv.sy ?? 1,
+          ),
+        );
+      }
+    }
 
     const cx = m[12];
     const cy = m[13];
@@ -353,10 +376,10 @@ export function buildFrame(
           : quantRes((Math.max(wi, hi) * height) / 2 * (template.resBoost || 1.3) * (opts.resBoost || 1)),
       ),
       radius: sc.radius * Math.min(wi, hi),
-      opacity: o0 * sc.opacity,
+      opacity: o0 * sc.opacity * (cardOv?.opacity ?? 1),
       blur: clamp01(blur0 + dBlur),
       shade: sh.on ? sh.amount : 0,
-      border: sc.border,
+      border: cardOv?.border ?? sc.border,
       glare: ((L.glare || 0) + (sh.on && sh.sweep ? 0.35 : 0)) * (sh.on ? sh.glare : 0),
       glareP,
       backMix: sc.back === 'solid' ? 0 : 1,

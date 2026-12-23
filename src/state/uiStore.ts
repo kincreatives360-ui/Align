@@ -14,6 +14,7 @@ export type CanvasSelection =
   | { kind: 'logo' }
   | { kind: 'overlay'; id: string }
   | { kind: 'solar-layer'; id: string }
+  | { kind: 'shot-layer'; id: string }
   | null;
 
 interface UiStore {
@@ -26,7 +27,7 @@ interface UiStore {
   /** Sub-tab inside the Motion rail section. */
   leftTab: 'templates' | 'controls';
   /** Which right-hand inspector tab is showing. */
-  rightTab: 'visual' | 'export';
+  rightTab: 'visual' | 'export' | 'cards';
   /** Whether the right panel is expanded. */
   rightOpen: boolean;
   /** Right panel width in px (desktop). */

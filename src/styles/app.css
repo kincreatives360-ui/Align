@@ -808,6 +808,13 @@ svg{display:block}
 .xf-overlay{position:absolute;inset:0;pointer-events:none;z-index:4}
 .xf-box{position:absolute;border:1.5px solid var(--accent);border-radius:4px;pointer-events:auto;cursor:move;box-shadow:0 0 0 1px rgba(0,0,0,0.35);touch-action:none}
 .xf-handle{position:absolute;width:9px;height:9px;border-radius:2px;background:var(--panel);border:1.5px solid var(--accent);pointer-events:auto;touch-action:none}
+.xf-rotate-line{position:absolute;left:50%;top:-22px;width:1.5px;height:22px;background:var(--accent);transform:translateX(-50%);pointer-events:none}
+.xf-rotate-handle{position:absolute;left:50%;top:-28px;width:11px;height:11px;border-radius:50%;background:var(--panel);border:1.5px solid var(--accent);transform:translateX(-50%);cursor:grab;pointer-events:auto;touch-action:none}
+.xf-rotate-handle:active{cursor:grabbing}
+.card-param-panel{padding:12px;display:flex;flex-direction:column;gap:10px}
+.card-param-panel h3{margin:0;font-size:13px;font-weight:600}
+.card-param-panel .param-row{display:grid;grid-template-columns:1fr 76px;align-items:center;gap:6px;font-size:12px}
+.card-param-panel .param-row input{width:100%;padding:4px 6px;border-radius:4px;border:1px solid var(--line);background:var(--bg);color:var(--text);font-size:12px}
 .xf-nw{left:-5px;top:-5px;cursor:nwse-resize}
 .xf-ne{right:-5px;top:-5px;cursor:nesw-resize}
 .xf-sw{left:-5px;bottom:-5px;cursor:nesw-resize}

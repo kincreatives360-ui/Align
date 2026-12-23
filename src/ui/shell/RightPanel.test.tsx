@@ -13,8 +13,8 @@ describe('RightPanel reference tabs', () => {
 
   afterEach(cleanup);
 
-  it('shows only Visual and Export', () => {
+  it('shows Visual, Export, and Cards tabs', () => {
     render(<RightPanel />);
-    expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['Visual', 'Export']);
+    expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['Visual', 'Export', 'Cards']);
   });
 });

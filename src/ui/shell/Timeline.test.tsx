@@ -61,7 +61,7 @@ describe('Multishot Timeline UI', () => {
 
     // Close transition back to Visual/Export tabs
     fireEvent.click(screen.getByRole('button', { name: 'Back to scene' }));
-    expect(screen.getAllByRole('tab').map(t => t.textContent)).toEqual(['Visual', 'Export']);
+    expect(screen.getAllByRole('tab').map(t => t.textContent)).toEqual(['Visual', 'Export', 'Cards']);
 
     // Zoom timeline in
     fireEvent.click(screen.getByRole('button', { name: 'Zoom in timeline' }));
