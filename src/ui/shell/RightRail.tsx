@@ -1,13 +1,13 @@
 import { useUi } from '../../state/uiStore';
 import { SlidersIcon } from '../icons/SlidersIcon';
-import { DownloadIcon } from '../icons/DownloadIcon';
+import { MotionIcon } from '../icons/MotionIcon';
 
 const RIGHT_SECTIONS = [
-  { k: 'visual', label: 'Visual', Icon: SlidersIcon },
-  { k: 'export', label: 'Export', Icon: DownloadIcon },
+  { k: 'look', label: 'Look', Icon: SlidersIcon },
+  { k: 'motion', label: 'Motion', Icon: MotionIcon },
 ] as const;
 
-/** The narrow icon rail down the right edge. Clicking a button toggles its panel. */
+/** The narrow icon rail down the right edge. Clicking a button toggles its inspector tab. */
 export function RightRail() {
   const active = useUi(s => s.rightTab);
   const rightOpen = useUi(s => s.rightOpen);
@@ -24,9 +24,13 @@ export function RightRail() {
             data-rk={k}
             className={`ib${isActive ? ' on' : ''}`}
             aria-pressed={isActive}
-            aria-label={`${label} panel`}
+            aria-label={`${label} inspector`}
             title={isActive ? `Collapse ${label}` : label}
-            onClick={() => useUi.getState().toggleRightSection(k)}
+            onClick={() => {
+              useUi.getState().setSelectedLayerId(null);
+              useUi.getState().setCanvasSelection(null);
+              useUi.getState().toggleRightSection(k);
+            }}
           >
             <Icon />
           </button>

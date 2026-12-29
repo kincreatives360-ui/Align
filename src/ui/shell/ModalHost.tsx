@@ -2,6 +2,9 @@ import { useEffect, useRef } from 'react';
 import { useModal } from '../../state/modalStore';
 import { ShortcutsModal } from './ShortcutsModal';
 import { ConfirmModal } from './ConfirmModal';
+import { ExportPanel } from '../panels/ExportPanel';
+import { ProjectPanel } from '../panels/ProjectPanel';
+import { CloseIcon } from '../icons/CloseIcon';
 
 const FOCUSABLE =
   'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -13,7 +16,7 @@ const FOCUSABLE =
 export function ModalHost() {
   const which = useModal(s => s.modal);
   const close = () => useModal.getState().close();
-  const isBoxModal = which === 'shortcuts' || which === 'confirm';
+  const isBoxModal = which === 'shortcuts' || which === 'confirm' || which === 'export' || which === 'project';
   const boxRef = useRef<HTMLDivElement>(null);
   const prevFocusRef = useRef<HTMLElement | null>(null);
 
@@ -56,6 +59,8 @@ export function ModalHost() {
 
   if (!isBoxModal) return null;
 
+  const isSheet = which === 'export' || which === 'project';
+
   return (
     <div
       className="modal on"
@@ -67,7 +72,7 @@ export function ModalHost() {
     >
       <div
         ref={boxRef}
-        className="box"
+        className={isSheet ? 'box modal-sheet' : 'box'}
         id="modalBox"
         role="dialog"
         aria-modal="true"
@@ -76,6 +81,32 @@ export function ModalHost() {
       >
         {which === 'shortcuts' && <ShortcutsModal />}
         {which === 'confirm' && <ConfirmModal />}
+        {which === 'export' && (
+          <>
+            <div className="modal-sheet-head">
+              <h2 id="modal-title">Export</h2>
+              <button type="button" className="ib ghost" aria-label="Close export" onClick={close}>
+                <CloseIcon size={14} />
+              </button>
+            </div>
+            <div className="modal-sheet-body">
+              <ExportPanel />
+            </div>
+          </>
+        )}
+        {which === 'project' && (
+          <>
+            <div className="modal-sheet-head">
+              <h2 id="modal-title">Projects &amp; Files</h2>
+              <button type="button" className="ib ghost" aria-label="Close projects" onClick={close}>
+                <CloseIcon size={14} />
+              </button>
+            </div>
+            <div className="modal-sheet-body">
+              <ProjectPanel />
+            </div>
+          </>
+        )}
       </div>
     </div>
   );

@@ -3,18 +3,25 @@ import { DEFAULT_RIGHT_WIDTH, useUi } from '../../state/uiStore';
 import { useProject } from '../../state/store';
 import { getActiveShotIndex } from '../../state/shots';
 import { VisualPanel } from '../panels/VisualPanel';
+import { ControlsPanel } from '../panels/ControlsPanel';
 import { LayerInspector } from '../panels/LayerInspector';
-import { ExportPanel } from '../panels/ExportPanel';
 import { TransitionPanel } from '../panels/TransitionPanel';
 import { CardParameterPanel } from '../panels/CardParameterPanel';
 import { PanelTabs } from './PanelTabs';
 
-/** The right-hand inspector: context-aware layer/look, export, or active transition. Collapsible and resizable. */
+/**
+ * The right-hand context-aware inspector:
+ * - Transition selected -> TransitionPanel
+ * - Shot layer selected -> LayerInspector
+ * - Card selected -> CardParameterPanel
+ * - Scene default -> Look (VisualPanel) & Motion (ControlsPanel)
+ */
 export function RightPanel() {
   const tab = useUi(s => s.rightTab);
   const rightOpen = useUi(s => s.rightOpen);
   const transitionShotId = useUi(s => s.transitionShotId);
   const selectedLayerId = useUi(s => s.selectedLayerId);
+  const canvasSelection = useUi(s => s.canvasSelection);
   const selectedLayer = useProject(s => {
     if (!selectedLayerId) return null;
     const activeShot = s.state.shots[getActiveShotIndex(s.state)];
@@ -55,22 +62,21 @@ export function RightPanel() {
       />
       {transitionShotId ? (
         <TransitionPanel />
+      ) : selectedLayer ? (
+        <LayerInspector layer={selectedLayer} />
+      ) : canvasSelection?.kind === 'card' ? (
+        <CardParameterPanel />
       ) : (
         <>
-<PanelTabs
-              tabs={[
-                { id: 'visual', label: 'Visual' },
-                { id: 'export', label: 'Export' },
-                { id: 'cards', label: 'Cards' },
-              ]}
-              value={tab}
-              onChange={id => useUi.getState().setRightTab(id as 'visual' | 'export' | 'cards')}
-            />
-            {tab === 'visual'
-              ? (selectedLayer ? <LayerInspector layer={selectedLayer} /> : <VisualPanel />)
-              : tab === 'cards'
-                ? <CardParameterPanel />
-                : <ExportPanel />}
+          <PanelTabs
+            tabs={[
+              { id: 'look', label: 'Look' },
+              { id: 'motion', label: 'Motion' },
+            ]}
+            value={tab}
+            onChange={id => useUi.getState().setRightTab(id as 'look' | 'motion')}
+          />
+          {tab === 'motion' ? <ControlsPanel /> : <VisualPanel />}
         </>
       )}
     </aside>

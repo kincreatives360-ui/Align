@@ -1,8 +1,5 @@
 import { FullscreenButton } from './FullscreenButton';
-import { AspectSelect } from './AspectSelect';
-import { BackgroundColourButton } from './BackgroundColourButton';
 import { GuidesButton } from './GuidesButton';
-import { ResetLookButton } from './ResetLookButton';
 import { Select } from '../controls/Select';
 import { IconBase } from '../icons/IconBase';
 import { PenIcon } from '../icons/PenIcon';
@@ -18,6 +15,14 @@ const ZOOM_OPTIONS = [
   { value: '2', label: '200%' },
 ];
 
+function CursorIcon() {
+  return (
+    <IconBase size={15}>
+      <path d="M5 3.5 18.5 10l-6.2 1.8L10.5 18 5 3.5z" />
+    </IconBase>
+  );
+}
+
 function HandIcon() {
   return (
     <IconBase size={15}>
@@ -29,15 +34,47 @@ function HandIcon() {
   );
 }
 
-/** The floating control bar above the canvas. */
+/** The floating canvas tool bar above the stage: pointer tools + viewport controls. */
 export function Toolbar() {
   const stageZoom = useUi(s => s.stageZoom);
   const stageHand = useUi(s => s.stageHand);
   const stagePen = useUi(s => s.stagePen);
+  const stageVectorEdit = useUi(s => s.stageVectorEdit);
+  const isSelect = !stageHand && !stagePen && !stageVectorEdit;
 
   return (
     <div className="toolbar" id="toolbar">
-      <FullscreenButton />
+      <button
+        type="button"
+        className={`ib${isSelect ? ' on' : ''}`}
+        aria-pressed={isSelect}
+        aria-label="Select tool"
+        title="Select & orbit (V)"
+        onClick={() => useUi.getState().selectStageCursor()}
+      >
+        <CursorIcon />
+      </button>
+      <button
+        type="button"
+        className={`ib${stageHand ? ' on' : ''}`}
+        aria-pressed={stageHand}
+        aria-label="Pan canvas"
+        title="Pan canvas (H · drag stage · double-click to reset)"
+        onClick={() => useUi.getState().toggleStageHand()}
+      >
+        <HandIcon />
+      </button>
+      <button
+        type="button"
+        className={`ib${stagePen ? ' on' : ''}`}
+        aria-pressed={stagePen}
+        aria-label="Draw vector path"
+        title="Pen tool (P · click points on canvas · Enter to finish)"
+        onClick={() => useUi.getState().toggleStagePen()}
+      >
+        <PenIcon size={15} />
+      </button>
+      <span className="sep" />
       <Select
         compact
         title="Canvas zoom (Ctrl + Scroll)"
@@ -52,32 +89,8 @@ export function Toolbar() {
         onChange={v => useUi.getState().setStageZoom(Number(v))}
         onCommit={() => {}}
       />
-      <button
-        type="button"
-        className={`ib${stageHand ? ' on' : ''}`}
-        aria-pressed={stageHand}
-        aria-label="Pan canvas"
-        title="Pan canvas (drag stage · double-click to reset)"
-        onClick={() => useUi.getState().toggleStageHand()}
-      >
-        <HandIcon />
-      </button>
-      <button
-        type="button"
-        className={`ib${stagePen ? ' on' : ''}`}
-        aria-pressed={stagePen}
-        aria-label="Draw vector path"
-        title="Pen tool (click points on canvas · double-click or Enter to finish)"
-        onClick={() => useUi.getState().toggleStagePen()}
-      >
-        <PenIcon size={15} />
-      </button>
-      <span className="sep" />
-      <AspectSelect />
-      <span className="sep" />
-      <BackgroundColourButton />
       <GuidesButton />
-      <ResetLookButton />
+      <FullscreenButton />
     </div>
   );
 }

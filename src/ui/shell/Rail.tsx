@@ -1,28 +1,26 @@
 import { useUi } from '../../state/uiStore';
-import { MotionIcon } from '../icons/MotionIcon';
+import { CompareIcon } from '../icons/CompareIcon';
+import { ImageIcon } from '../icons/ImageIcon';
 import { TextIcon } from '../icons/TextIcon';
 import { SparkleIcon } from '../icons/SparkleIcon';
 import { LayersIcon } from '../icons/LayersIcon';
-import { ImageIcon } from '../icons/ImageIcon';
-import { FolderIcon } from '../icons/FolderIcon';
 import { RailButton } from './RailButton';
 
 const SECTIONS = [
-  { k: 'motion', label: 'Motion', Icon: MotionIcon },
-  { k: 'text', label: 'Text', Icon: TextIcon },
-  { k: 'styles', label: 'Styles', Icon: SparkleIcon },
-  { k: 'materials', label: 'Materials', Icon: LayersIcon },
+  { k: 'templates', label: 'Templates', Icon: CompareIcon },
   { k: 'media', label: 'Media', Icon: ImageIcon },
-  { k: 'project', label: 'Project', Icon: FolderIcon },
+  { k: 'elements', label: 'Elements', Icon: TextIcon },
+  { k: 'styles', label: 'Styles & FX', Icon: SparkleIcon },
+  { k: 'layers', label: 'Layers', Icon: LayersIcon },
 ] as const;
 
-/** The narrow icon rail down the left edge. */
+/** The narrow icon rail down the left edge (Create & Organize). */
 export function Rail() {
   const active = useUi(s => s.rail);
   const leftOpen = useUi(s => s.leftOpen);
 
   return (
-    <nav className="float-rail float-rail-l" aria-label="Sections">
+    <nav className="float-rail float-rail-l" id="rail" aria-label="Library sections">
       {SECTIONS.map(({ k, label, Icon }) => (
         <RailButton
           key={k}

@@ -20,15 +20,13 @@ export type CanvasSelection =
 
 interface UiStore {
   /** Which left-hand rail button is active. */
-  rail: 'motion' | 'text' | 'styles' | 'materials' | 'media' | 'project';
+  rail: 'templates' | 'media' | 'elements' | 'styles' | 'layers';
   /** Whether the left panel is expanded. */
   leftOpen: boolean;
   /** Left panel width in px (desktop). */
   leftWidth: number;
-  /** Sub-tab inside the Motion rail section. */
-  leftTab: 'templates' | 'controls';
-  /** Which right-hand inspector tab is showing. */
-  rightTab: 'visual' | 'export' | 'cards';
+  /** Which right-hand scene inspector sub-tab is showing (Motion = template controls, Look = scene look). */
+  rightTab: 'motion' | 'look';
   /** Whether the right panel is expanded. */
   rightOpen: boolean;
   /** Right panel width in px (desktop). */
@@ -66,7 +64,7 @@ interface UiStore {
   /** Currently selected on-canvas element (preview only, never exported). */
   canvasSelection: CanvasSelection;
   /** Active mobile bottom-drawer tab (<= 860px). */
-  mobileTab: 'templates' | 'controls' | 'styles' | 'materials' | 'media' | 'visual' | 'project' | 'export';
+  mobileTab: 'templates' | 'media' | 'elements' | 'styles' | 'layers' | 'motion' | 'look' | 'export';
   /** Whether the mobile bottom-drawer is expanded. */
   mobileDrawerOpen: boolean;
   /** Stage viewport zoom (0 = Fit, or scale factor 0.5..2). */
@@ -84,7 +82,6 @@ interface UiStore {
   toggleRailSection: (rail: UiStore['rail']) => void;
   setLeftOpen: (open: boolean) => void;
   setLeftWidth: (width: number) => void;
-  setLeftTab: (tab: UiStore['leftTab']) => void;
   setRightTab: (tab: UiStore['rightTab']) => void;
   toggleRightSection: (tab: UiStore['rightTab']) => void;
   setRightOpen: (open: boolean) => void;
@@ -93,6 +90,7 @@ interface UiStore {
   setMobileDrawerOpen: (open: boolean) => void;
   setStageZoom: (zoom: number) => void;
   setStagePan: (pan: { x: number; y: number }) => void;
+  selectStageCursor: () => void;
   toggleStageHand: () => void;
   toggleStagePen: () => void;
   toggleStageVectorEdit: () => void;
@@ -167,11 +165,10 @@ function savePanelWidths(left: number, right: number): void {
 const initialWidths = loadPanelWidths();
 
 export const useUi = create<UiStore>(set => ({
-  rail: 'motion',
+  rail: 'templates',
   leftOpen: true,
   leftWidth: initialWidths.left,
-  leftTab: 'templates',
-  rightTab: 'visual',
+  rightTab: 'look',
   rightOpen: true,
   rightWidth: initialWidths.right,
   guides: false,
@@ -208,7 +205,6 @@ export const useUi = create<UiStore>(set => ({
       savePanelWidths(leftWidth, s.rightWidth);
       return { leftWidth };
     }),
-  setLeftTab: leftTab => set({ leftTab }),
   setRightTab: rightTab => set({ rightTab, rightOpen: true, transitionShotId: null }),
   toggleRightSection: tab =>
     set(s =>
@@ -232,6 +228,7 @@ export const useUi = create<UiStore>(set => ({
       stageHand: stageZoom === 0 ? false : s.stageHand,
     })),
   setStagePan: stagePan => set({ stagePan }),
+  selectStageCursor: () => set({ stageHand: false, stagePen: false, stageVectorEdit: false }),
   toggleStageHand: () => set(s => ({ stageHand: !s.stageHand, stagePen: false, stageVectorEdit: false })),
   toggleStagePen: () => set(s => ({ stagePen: !s.stagePen, stageHand: false, stageVectorEdit: false })),
   toggleStageVectorEdit: () => set(s => ({ stageVectorEdit: !s.stageVectorEdit, stageHand: false, stagePen: false })),

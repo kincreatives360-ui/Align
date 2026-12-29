@@ -11,7 +11,7 @@ describe('Multishot Timeline UI', () => {
   beforeEach(() => {
     useProject.getState().reset();
     useUi.setState({
-      rightTab: 'visual',
+      rightTab: 'look',
       trimShotId: null,
       transitionShotId: null,
       timelineZoom: 1,
@@ -59,9 +59,9 @@ describe('Multishot Timeline UI', () => {
     expect(screen.getByRole('button', { name: 'Duplicate shot' }).getAttribute('title')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Trim shot' }).getAttribute('title')).toBeTruthy();
 
-    // Close transition back to Visual/Export tabs
+    // Close transition back to Look/Motion tabs
     fireEvent.click(screen.getByRole('button', { name: 'Back to scene' }));
-    expect(screen.getAllByRole('tab').map(t => t.textContent)).toEqual(['Visual', 'Export', 'Cards']);
+    expect(screen.getAllByRole('tab').map(t => t.textContent)).toEqual(['Look', 'Motion']);
 
     // Zoom timeline in
     fireEvent.click(screen.getByRole('button', { name: 'Zoom in timeline' }));

@@ -115,7 +115,7 @@ export function PenToolOverlay() {
         };
       });
       useUi.getState().setSelectedLayerId(layer.id);
-      useUi.getState().setRightTab('visual');
+      useUi.getState().setRightOpen(true);
     }
 
     if (commit) useProject.getState().commit();

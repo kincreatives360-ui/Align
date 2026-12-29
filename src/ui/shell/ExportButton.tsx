@@ -1,12 +1,13 @@
-import { useUi } from '../../state/uiStore';
+import { useModal } from '../../state/modalStore';
 import { DownloadIcon } from '../icons/DownloadIcon';
 
-/** Jumps to the Export inspector on the right. */
+/** Opens the Export dialog from the top bar. */
 export function ExportButton() {
   return (
     <button
+      id="exportTop"
       className="btn-primary"
-      onClick={() => useUi.getState().setRightTab('export')}
+      onClick={() => useModal.getState().open('export')}
     >
       <DownloadIcon />
       <span>Export</span>

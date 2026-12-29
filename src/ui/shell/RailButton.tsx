@@ -3,7 +3,7 @@ import type { IconProps } from '../icons/IconBase';
 import type { ReactElement } from 'react';
 
 interface Props {
-  section: 'motion' | 'text' | 'styles' | 'materials' | 'media' | 'project';
+  section: 'templates' | 'media' | 'elements' | 'styles' | 'layers';
   label: string;
   Icon: (props: IconProps) => ReactElement;
   active: boolean;

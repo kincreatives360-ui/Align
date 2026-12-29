@@ -115,7 +115,7 @@ export function TextPanel() {
 
     if (targetId) {
       useUi.getState().setSelectedLayerId(targetId);
-      useUi.getState().setRightTab('visual');
+      useUi.getState().setRightOpen(true);
     }
     useProject.getState().commit();
     toast(`Applied "${preset.name}" preset`);
@@ -132,7 +132,7 @@ export function TextPanel() {
     });
     useProject.getState().commit();
     useUi.getState().setSelectedLayerId(layer.id);
-    useUi.getState().setRightTab('visual');
+    useUi.getState().setRightOpen(true);
     toast('Added "Heading" text layer');
   };
 

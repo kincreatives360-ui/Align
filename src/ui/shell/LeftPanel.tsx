@@ -1,15 +1,14 @@
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import { DEFAULT_LEFT_WIDTH, useUi } from '../../state/uiStore';
-import { MotionPanel } from '../panels/MotionPanel';
-import { TextPanel } from '../panels/TextPanel';
-import { StylesPanel } from '../panels/StylesPanel';
-import { MaterialsPanel } from '../panels/MaterialsPanel';
+import { TemplateBrowser } from '../panels/TemplateBrowser';
 import { MediaPanel } from '../panels/MediaPanel';
-import { ProjectPanel } from '../panels/ProjectPanel';
+import { ElementsPanel } from '../panels/ElementsPanel';
+import { StylesPanel } from '../panels/StylesPanel';
+import { LayersPanel } from '../panels/LayersPanel';
 
 /**
- * The left column. Which panel shows is pure UI state — it is never saved
- * into the project. Supports collapsing via the rail and dragging to resize.
+ * The left column: Library & Organization (Templates, Media, Elements, Styles & FX, Layers).
+ * Supports collapsing via the rail and dragging to resize.
  */
 export function LeftPanel() {
   const rail = useUi(s => s.rail);
@@ -47,12 +46,11 @@ export function LeftPanel() {
         onPointerDown={startResize}
         onDoubleClick={() => useUi.getState().setLeftWidth(DEFAULT_LEFT_WIDTH)}
       />
-      {rail === 'motion' && <MotionPanel />}
-      {rail === 'text' && <TextPanel />}
-      {rail === 'styles' && <StylesPanel />}
-      {rail === 'materials' && <MaterialsPanel />}
+      {rail === 'templates' && <TemplateBrowser />}
       {rail === 'media' && <MediaPanel />}
-      {rail === 'project' && <ProjectPanel />}
+      {rail === 'elements' && <ElementsPanel />}
+      {rail === 'styles' && <StylesPanel />}
+      {rail === 'layers' && <LayersPanel />}
     </aside>
   );
 }

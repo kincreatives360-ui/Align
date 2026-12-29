@@ -1,6 +1,7 @@
 import { useProject } from '../../state/store';
 import { useUi } from '../../state/uiStore';
 import type { CardOverride } from '../../state/types';
+import { BackIcon } from '../icons/BackIcon';
 
 /** Parameter panel shown when a template card is selected on the canvas. */
 export function CardParameterPanel() {
@@ -55,9 +56,21 @@ export function CardParameterPanel() {
 
   return (
     <div className="card-param-panel">
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-        <h3>Card {cardIdx + 1}</h3>
-        <button type="button" className="ib" onClick={resetCard}>
+      <div className="trans-head">
+        <button
+          type="button"
+          className="ib ghost"
+          aria-label="Back to scene"
+          title="Return to scene inspector"
+          onClick={() => useUi.getState().setCanvasSelection(null)}
+        >
+          <BackIcon />
+        </button>
+        <div>
+          <div className="trans-title">Card {cardIdx + 1}</div>
+          <div className="trans-sub">Per-card override</div>
+        </div>
+        <button type="button" className="ib ghost sm" onClick={resetCard}>
           Reset
         </button>
       </div>

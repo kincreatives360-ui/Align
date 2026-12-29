@@ -132,7 +132,7 @@ export function TimelineLayerTracks({
   const addLayer = (layer: ShotLayer) => {
     updateShotLayers(prev => [...prev, layer]);
     useUi.getState().setSelectedLayerId(layer.id);
-    useUi.getState().setRightTab('visual');
+    useUi.getState().setRightOpen(true);
   };
 
   const pasteLayer = () => {
@@ -173,8 +173,8 @@ export function TimelineLayerTracks({
             onClick={e => {
               e.stopPropagation();
               useUi.getState().setSelectedLayerId(null);
-              useUi.getState().setRail('motion');
-              useUi.getState().setLeftTab('controls');
+              useUi.getState().setCanvasSelection(null);
+              useUi.getState().setRightTab('motion');
             }}
           >
             <span className="tl-layer-lbl">{template.name}</span>
@@ -202,7 +202,7 @@ export function TimelineLayerTracks({
               onClick={e => {
                 e.stopPropagation();
                 useUi.getState().setSelectedLayerId(layer.id);
-                useUi.getState().setRightTab('visual');
+                useUi.getState().setRightOpen(true);
               }}
             >
               <div

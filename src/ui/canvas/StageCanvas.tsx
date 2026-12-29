@@ -475,8 +475,8 @@ export function StageCanvas() {
       const hitSolar = hitTestSurfaceSolarLayer(nx, ny);
       if (hitSolar) {
         ui.setCanvasSelection({ kind: 'solar-layer', id: hitSolar });
-        ui.setRail('motion');
-        ui.setLeftTab('controls');
+        ui.setSelectedLayerId(null);
+        ui.setRightTab('motion');
         ui.openSection('solar-elements');
         return;
       }
@@ -489,7 +489,7 @@ export function StageCanvas() {
       const box = overlayLayerBox(ov, 1000, 1000, state.composition.padding);
       if (Math.abs(nx - box.cx) <= Math.max(0.06, box.w / 2) && Math.abs(ny - box.cy) <= Math.max(0.05, box.h / 2)) {
         ui.setCanvasSelection({ kind: 'overlay', id: ov.id });
-        ui.setRail('text');
+        ui.setRail('elements');
         ui.openSection('layouts-overlays');
         return;
       }
@@ -521,7 +521,7 @@ export function StageCanvas() {
       if (Math.abs(nx - lcx) <= lw / 2 && Math.abs(ny - lcy) <= lh / 2) {
         ui.setCanvasSelection({ kind: 'shot-layer', id: layer.id });
         ui.setSelectedLayerId(layer.id);
-        ui.setRightTab('visual');
+        ui.setRightOpen(true);
         return;
       }
     }
@@ -530,7 +530,7 @@ export function StageCanvas() {
       const ty = state.style.title.y ?? 0.5;
       if (Math.abs(ny - ty) < 0.08 && nx > 0.12 && nx < 0.88) {
         ui.setCanvasSelection({ kind: 'title' });
-        ui.setRail('text');
+        ui.setRail('elements');
         return;
       }
     }
@@ -540,7 +540,7 @@ export function StageCanvas() {
       const inCornerY = ny < 0.16 || ny > 0.84;
       if (inCornerX && inCornerY) {
         ui.setCanvasSelection({ kind: 'labels' });
-        ui.setRail('text');
+        ui.setRail('elements');
         return;
       }
     }
@@ -555,7 +555,7 @@ export function StageCanvas() {
         (pos === 'center' && Math.abs(nx - 0.5) < 0.18 && Math.abs(ny - 0.5) < 0.18);
       if (hitLogo) {
         ui.setCanvasSelection({ kind: 'logo' });
-        ui.setRail('text');
+        ui.setRail('elements');
         return;
       }
     }
@@ -576,14 +576,13 @@ export function StageCanvas() {
       }
       ui.setCanvasSelection({ kind: 'card', index: cardIdx });
       ui.setSelectedLayerId(null);
-      ui.setRail('motion');
-      ui.setLeftTab('controls');
-      ui.setRightTab('cards');
+      ui.setRightOpen(true);
       return;
     }
 
     ui.setCanvasSelection({ kind: 'camera' });
-    ui.setRightTab('visual');
+    ui.setSelectedLayerId(null);
+    ui.setRightTab('look');
     ui.openSection('v-cam');
   };
 

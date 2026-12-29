@@ -6,11 +6,13 @@ import { createStyleLayer } from '../../state/layerDefaults';
 import { setPath } from '../../state/path';
 import { STYLES_SECTIONS } from './sections';
 import { SHADER_CATALOG, SHADER_RECIPES } from '../../render/shaderPipeline';
+import { MATERIAL_CATALOG } from '../../engine/kineticLayerRenderer';
+import type { CardMaterial } from '../../state/types';
 import { EffectPreviewCard } from '../controls/EffectPreviewCard';
 import { FilterAccordion } from '../controls/FilterAccordion';
 import { toast } from '../../state/toastStore';
 
-type StyleFilter = 'all' | 'look' | 'styles' | 'recipes';
+type StyleFilter = 'all' | 'look' | 'materials' | 'styles' | 'recipes';
 
 /**
  * Left-panel Styles browser: combines Look Styles (moved from RightPanel),
@@ -21,14 +23,37 @@ export function StylesPanel() {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<StyleFilter>('all');
   const selectedLayerId = useUi(s => s.selectedLayerId);
-  const selectedStyleLayer = useProject(s => {
-    if (!selectedLayerId) return null;
-    const shot = s.state.shots[getActiveShotIndex(s.state)];
-    const found = (shot?.layers ?? []).find(
-      l => l.id === selectedLayerId && (l.kind === 'style' || l.kind === 'shader'),
-    );
-    return found ?? null;
-  });
+  const state = useProject(s => s.state);
+  const activeShot = state.shots[getActiveShotIndex(state)];
+  const selectedStyleLayer = (activeShot?.layers ?? []).find(
+    l => l.id === selectedLayerId && (l.kind === 'style' || l.kind === 'shader'),
+  ) ?? null;
+  const selectedObjectLayer = (activeShot?.layers ?? []).find(
+    l => l.id === selectedLayerId && l.kind !== 'style' && l.kind !== 'shader',
+  ) ?? null;
+
+  const applyMaterial = (matId: CardMaterial, label: string) => {
+    if (selectedObjectLayer) {
+      useProject.getState().mutate(s => {
+        const idx = getActiveShotIndex(s);
+        return {
+          ...s,
+          shots: s.shots.map((sh, i) =>
+            i === idx
+              ? { ...sh, layers: (sh.layers ?? []).map(l => (l.id === selectedObjectLayer.id ? { ...l, material: matId } : l)) }
+              : sh,
+          ),
+        };
+      });
+      toast(`Applied "${label}" to ${selectedObjectLayer.name}`);
+    } else {
+      useProject.getState().set('style.card.material', matId);
+      toast(`Applied "${label}" material to cards`);
+    }
+    useProject.getState().commit();
+  };
+
+  const activeMaterial = selectedObjectLayer ? (selectedObjectLayer.material ?? 'none') : (state.style.card.material ?? 'none');
 
   const q = query.trim().toLowerCase();
 
@@ -97,7 +122,7 @@ export function StylesPanel() {
 
     if (targetLayerId) {
       useUi.getState().setSelectedLayerId(targetLayerId);
-      useUi.getState().setRightTab('visual');
+      useUi.getState().setRightOpen(true);
     }
     useProject.getState().commit();
     toast(selectedStyleLayer ? `Stacked "${label}" on adjustment layer` : `Created "${label}" style layer`);
@@ -105,6 +130,9 @@ export function StylesPanel() {
 
   const lookItems = STYLES_SECTIONS.filter(
     s => !q || s.title.toLowerCase().includes(q) || (s.subtitle ?? '').toLowerCase().includes(q),
+  );
+  const materialItems = MATERIAL_CATALOG.filter(
+    m => !q || m.label.toLowerCase().includes(q) || m.group.toLowerCase().includes(q),
   );
   const styleItems = SHADER_CATALOG.filter(
     s => !q || s.name.toLowerCase().includes(q) || s.category.includes(q),
@@ -127,13 +155,24 @@ export function StylesPanel() {
 
       <FilterAccordion
         label="Filter"
-        summary={filter === 'all' ? 'All' : filter === 'look' ? 'Look' : filter === 'styles' ? 'Styles' : 'Recipes'}
+        summary={
+          filter === 'all'
+            ? 'All'
+            : filter === 'look'
+              ? 'Look'
+              : filter === 'materials'
+                ? 'Materials'
+                : filter === 'styles'
+                  ? 'Styles'
+                  : 'Recipes'
+        }
         active={filter !== 'all'}
       >
         <div className="chips tpl-filters" role="group" aria-label="Filter styles">
           {([
             ['all', 'All'],
             ['look', 'Look'],
+            ['materials', 'Materials (32)'],
             ['styles', 'Styles (58)'],
             ['recipes', 'Recipes (40)'],
           ] as const).map(([id, lbl]) => (
@@ -183,6 +222,28 @@ export function StylesPanel() {
                 subtitle={sec.subtitle}
                 active={Boolean(selectedStyleLayer?.styles?.some(e => e.id === sec.id))}
                 onClick={() => applyToAdjustmentLayer(sec.id, sec.title, { isLookSection: true, togglePath: sec.togglePath })}
+              />
+            ))}
+          </div>
+        </>
+      )}
+
+      {(filter === 'all' || filter === 'materials') && materialItems.length > 0 && (
+        <>
+          <div className="cat-h open cat-h-static">
+            <span className="nm">Materials</span>
+            <span className="ct">{materialItems.length}</span>
+          </div>
+          <div className="tgrid">
+            {materialItems.map(m => (
+              <EffectPreviewCard
+                key={m.id}
+                kind="material"
+                id={m.id}
+                label={m.label}
+                subtitle={m.group}
+                active={activeMaterial === m.id}
+                onClick={() => applyMaterial(m.id, m.label)}
               />
             ))}
           </div>

@@ -135,7 +135,7 @@ export function usePointerUp(
     const ty = state.style.title.y ?? 0.5;
     if (Math.abs(ny - ty) < 0.08 && nx > 0.12 && nx < 0.88) {
       ui.setCanvasSelection({ kind: 'title' });
-      ui.setRail('text');
+      ui.setRail('elements');
       return;
     }
   }
@@ -146,7 +146,7 @@ export function usePointerUp(
     const inCornerY = ny < 0.16 || ny > 0.84;
     if (inCornerX && inCornerY) {
       ui.setCanvasSelection({ kind: 'labels' });
-      ui.setRail('text');
+      ui.setRail('elements');
       return;
     }
   }
@@ -162,13 +162,14 @@ export function usePointerUp(
       (pos === 'center' && Math.abs(nx - 0.5) < 0.18 && Math.abs(ny - 0.5) < 0.18);
     if (hitLogo) {
       ui.setCanvasSelection({ kind: 'logo' });
-      ui.setRail('text');
+      ui.setRail('elements');
       return;
     }
   }
 
   // Default: select camera
   ui.setCanvasSelection({ kind: 'camera' });
-  ui.setRightTab('visual');
+  ui.setSelectedLayerId(null);
+  ui.setRightTab('look');
   ui.openSection('v-cam');
 }

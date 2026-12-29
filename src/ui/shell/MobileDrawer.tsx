@@ -1,23 +1,22 @@
 import { useUi } from '../../state/uiStore';
 import { TemplateBrowser } from '../panels/TemplateBrowser';
-import { ControlsPanel } from '../panels/ControlsPanel';
-import { StylesPanel } from '../panels/StylesPanel';
-import { MaterialsPanel } from '../panels/MaterialsPanel';
 import { MediaPanel } from '../panels/MediaPanel';
+import { ElementsPanel } from '../panels/ElementsPanel';
+import { StylesPanel } from '../panels/StylesPanel';
+import { LayersPanel } from '../panels/LayersPanel';
+import { ControlsPanel } from '../panels/ControlsPanel';
 import { VisualPanel } from '../panels/VisualPanel';
-import { ProjectPanel } from '../panels/ProjectPanel';
 import { ExportPanel } from '../panels/ExportPanel';
 import { TransitionPanel } from '../panels/TransitionPanel';
-import { TextPanel } from '../panels/TextPanel';
 
 const TABS = [
   { id: 'templates', label: 'Templates' },
-  { id: 'controls', label: 'Controls' },
-  { id: 'styles', label: 'Styles' },
-  { id: 'materials', label: 'Materials' },
   { id: 'media', label: 'Media' },
-  { id: 'visual', label: 'Visual' },
-  { id: 'project', label: 'Project' },
+  { id: 'elements', label: 'Elements' },
+  { id: 'styles', label: 'Styles' },
+  { id: 'layers', label: 'Layers' },
+  { id: 'motion', label: 'Motion' },
+  { id: 'look', label: 'Look' },
   { id: 'export', label: 'Export' },
 ] as const;
 
@@ -28,7 +27,6 @@ const TABS = [
 export function MobileDrawer() {
   const mobileTab = useUi(s => s.mobileTab);
   const open = useUi(s => s.mobileDrawerOpen);
-  const rail = useUi(s => s.rail);
   const transitionShotId = useUi(s => s.transitionShotId);
 
   return (
@@ -39,7 +37,7 @@ export function MobileDrawer() {
       <div className="mob-drawer-bar">
         <div className="mob-drawer-tabs" role="tablist" aria-label="Inspector tabs">
           {TABS.map(tab => {
-            const active = mobileTab === tab.id && !(rail === 'text' && tab.id === 'controls');
+            const active = mobileTab === tab.id;
             return (
               <button
                 key={tab.id}
@@ -47,27 +45,12 @@ export function MobileDrawer() {
                 role="tab"
                 aria-selected={active}
                 className={`mob-tab${active ? ' on' : ''}`}
-                onClick={() => {
-                  if (tab.id === 'controls') useUi.getState().setRail('motion');
-                  useUi.getState().setMobileTab(tab.id);
-                }}
+                onClick={() => useUi.getState().setMobileTab(tab.id)}
               >
                 {tab.label}
               </button>
             );
           })}
-          <button
-            type="button"
-            role="tab"
-            aria-selected={rail === 'text' && mobileTab === 'controls'}
-            className={`mob-tab${rail === 'text' && mobileTab === 'controls' ? ' on' : ''}`}
-            onClick={() => {
-              useUi.getState().setRail('text');
-              useUi.getState().setMobileTab('controls');
-            }}
-          >
-            Text
-          </button>
         </div>
 
         <button
@@ -83,22 +66,22 @@ export function MobileDrawer() {
 
       {open && (
         <div className="mob-drawer-body">
-          {transitionShotId && mobileTab === 'visual' ? (
+          {transitionShotId && mobileTab === 'look' ? (
             <TransitionPanel />
           ) : mobileTab === 'templates' ? (
             <TemplateBrowser />
-          ) : mobileTab === 'controls' ? (
-            rail === 'text' ? <TextPanel /> : <ControlsPanel />
-          ) : mobileTab === 'styles' ? (
-            <StylesPanel />
-          ) : mobileTab === 'materials' ? (
-            <MaterialsPanel />
           ) : mobileTab === 'media' ? (
             <MediaPanel />
-          ) : mobileTab === 'visual' ? (
+          ) : mobileTab === 'elements' ? (
+            <ElementsPanel />
+          ) : mobileTab === 'styles' ? (
+            <StylesPanel />
+          ) : mobileTab === 'layers' ? (
+            <LayersPanel />
+          ) : mobileTab === 'motion' ? (
+            <ControlsPanel />
+          ) : mobileTab === 'look' ? (
             <VisualPanel />
-          ) : mobileTab === 'project' ? (
-            <ProjectPanel />
           ) : (
             <ExportPanel />
           )}

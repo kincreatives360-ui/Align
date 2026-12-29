@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useUi } from '../../state/uiStore';
 import { useModal } from '../../state/modalStore';
 
-type Rail = 'motion' | 'media' | 'text' | 'project';
+type Rail = 'templates' | 'media' | 'elements' | 'styles' | 'layers';
 
 interface TourStep {
   sel?: string;
@@ -13,15 +13,14 @@ interface TourStep {
 }
 
 const STEPS: TourStep[] = [
-  { title: 'Welcome to AlignCanvas', text: 'Turn your images and videos into 3D motion in a few clicks. This quick tour shows you around; it takes about 30 seconds.' },
-  { sel: '#left', rail: 'motion', title: 'Pick a template', text: 'Templates are grouped by style. Click any one to see it play on the canvas straight away.' },
-  { sel: '#rail [data-k="media"]', title: 'Add your media', text: 'Upload images or videos, or pick from the AlignCanvas library. You can also drop files anywhere on the page.' },
+  { title: 'Welcome to Align', text: 'Turn your images and videos into 3D motion in a few clicks. This quick tour shows you around; it takes about 30 seconds.' },
+  { sel: '#left', rail: 'templates', title: 'Pick a template', text: 'Templates are grouped by style. Click any one to see it play on the canvas straight away.' },
+  { sel: '#rail [data-k="media"]', title: 'Add your media', text: 'Upload images or videos, or pick from the library. You can also drop files anywhere on the page.' },
   { sel: '#view', title: 'Live preview', text: 'This is your composition, rendered in real time. Press Space to play or pause.' },
-  { sel: '#timeline', title: 'Timeline', text: 'Scrub through the loop. Every template loops seamlessly, so exports repeat without a jump.' },
-  { sel: '#right', title: 'Style it', text: 'One-click looks, backgrounds, liquid glass, blur and more. Changes show instantly.' },
-  { sel: '#left .bigtab:nth-child(2)', rail: 'motion', title: 'Fine-tune the motion', text: 'Under Controls: speed, card count, spacing, bend, camera angle and each template’s own settings.' },
-  { sel: '#rail [data-k="project"]', title: 'Save your projects', text: 'Save your work as a project and come back to it any time. Projects stay in this browser.' },
-  { sel: '#exportTop', title: 'Export', text: 'When it looks right, export an MP4, GIF, image or PNG sequence.', last: true },
+  { sel: '#timeline', title: 'Timeline', text: 'Scrub through the loop, add shots, and sequence layers with seamless transitions.' },
+  { sel: '#right', title: 'Inspect & tune', text: 'All Look and Motion settings live in one context-aware inspector on the right. Click any card or layer to edit it directly.' },
+  { sel: '#projectTop', title: 'Save your projects', text: 'Save, open, or bundle your project with media from the Files menu in the top bar.' },
+  { sel: '#exportTop', title: 'Export', text: 'When it looks right, export an MP4, WebM, GIF, image, or PNG sequence.', last: true },
 ];
 
 const TOUR_KEY = 'ac-tour';

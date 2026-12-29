@@ -45,7 +45,22 @@ export function useShortcuts(): void {
         case 'e':
         case 'E':
           e.preventDefault();
-          useUi.getState().setRightTab('export');
+          useModal.getState().open('export');
+          break;
+        case 'v':
+        case 'V':
+          e.preventDefault();
+          useUi.getState().selectStageCursor();
+          break;
+        case 'h':
+        case 'H':
+          e.preventDefault();
+          useUi.getState().toggleStageHand();
+          break;
+        case 'p':
+        case 'P':
+          e.preventDefault();
+          useUi.getState().toggleStagePen();
           break;
         case ' ':
           e.preventDefault();
