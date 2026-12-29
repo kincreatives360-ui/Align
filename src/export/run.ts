@@ -14,6 +14,7 @@ import { exportVideo, exportGif, exportImage, exportSequence, download, type Exp
 import { useClock } from '../state/clockStore';
 import { TextAnimationRenderer } from '../textEffects/TextAnimationRenderer';
 import { isTextAnimation } from '../templates/textAnimations';
+import { getMedia } from '../media/store';
 import { getLogoElement } from '../brand/brand';
 import { applyShotKeyframes } from '../engine/keyframes';
 import { applyAudioBeatReact } from '../media/audio';
@@ -69,8 +70,67 @@ function resolveExportStates(state: ProjectState, T: number) {
   return { resolved, primaryState, primaryTime, primaryShot, primaryDur: primaryDuration, incState };
 }
 
-function makeAppLike(state: ProjectState, renderer: Renderer, logos: Map<string, HTMLImageElement>, textRenderer: TextAnimationRenderer): AppLike {
+function makeAppLike(
+  state: ProjectState,
+  renderer: Renderer,
+  logos: Map<string, HTMLImageElement>,
+  textRenderer: TextAnimationRenderer,
+  forceTransparent?: boolean,
+): AppLike {
   let textOverlay: HTMLCanvasElement | null = null;
+
+  const buildResolvedFrame = (
+    T: number,
+    W: number,
+    H: number,
+    transparentOverride?: boolean,
+  ) => {
+    const { resolved, primaryState: rawPrimaryState, primaryTime, primaryShot, primaryDur, incState } = resolveExportStates(state, T);
+    let primaryState = rawPrimaryState;
+
+    if (transparentOverride !== undefined && primaryState.style.bg.transparent !== transparentOverride) {
+      primaryState = {
+        ...primaryState,
+        style: {
+          ...primaryState.style,
+          bg: { ...primaryState.style.bg, transparent: transparentOverride },
+        },
+      };
+    }
+
+    if (primaryShot?.cameraStops && primaryShot.cameraStops.length > 0) {
+      const normT = primaryDur > 0 ? primaryTime / primaryDur : 0;
+      const camInterp = evalCameraStops(
+        primaryShot.cameraStops,
+        primaryShot.cameraPathMode ?? 'spline',
+        normT,
+        primaryState.style.camera,
+      );
+      primaryState = {
+        ...primaryState,
+        style: {
+          ...primaryState.style,
+          camera: { ...primaryState.style.camera, ...camInterp },
+        },
+      };
+    }
+
+    const desc = buildFrame(primaryState, primaryTime, W, H, { resBoost: 1.15 });
+    syncLabels({ state: primaryState, logos, labelCanvas: null, renderer, textOverlay }, W, H, primaryTime);
+    const primaryLayer = byId(primaryState.templateId).kind === 'surface'
+      ? renderSurfaceFrame(primaryState, primaryTime, W, H)
+      : null;
+
+    const toDesc = resolved?.incoming && resolved.transition && incState
+      ? buildFrame(incState, resolved.incoming.localTime, W, H, { resBoost: 1.15 })
+      : null;
+    const incomingLayer = resolved?.incoming && resolved.transition && incState && byId(incState.templateId).kind === 'surface'
+      ? renderSurfaceFrame(incState, resolved.incoming.localTime, W, H)
+      : null;
+
+    return { resolved, primaryState, primaryTime, primaryShot, primaryDur, incState, desc, primaryLayer, toDesc, incomingLayer };
+  };
+
   return {
     prepareFrame: async (T: number) => {
       await prepareFrame(T);
@@ -87,30 +147,8 @@ function makeAppLike(state: ProjectState, renderer: Renderer, logos: Map<string,
         : null;
     },
     drawExport: (T: number, W: number, H: number) => {
-      const { resolved, primaryState, primaryTime, primaryShot, primaryDur, incState } = resolveExportStates(state, T);
-      if (primaryShot?.cameraStops && primaryShot.cameraStops.length > 0) {
-        const normT = primaryDur > 0 ? primaryTime / primaryDur : 0;
-        const camInterp = evalCameraStops(
-          primaryShot.cameraStops,
-          primaryShot.cameraPathMode ?? 'spline',
-          normT,
-          primaryState.style.camera,
-        );
-        primaryState.style = {
-          ...primaryState.style,
-          camera: { ...primaryState.style.camera, ...camInterp },
-        };
-      }
-      const desc = buildFrame(primaryState, primaryTime, W, H, { resBoost: 1.15 });
-      syncLabels({ state: primaryState, logos, labelCanvas: null, renderer, textOverlay }, W, H, primaryTime);
-      const primaryLayer = byId(primaryState.templateId).kind === 'surface'
-        ? renderSurfaceFrame(primaryState, primaryTime, W, H)
-        : null;
-      if (resolved?.incoming && resolved.transition && incState) {
-        const toDesc = buildFrame(incState, resolved.incoming.localTime, W, H, { resBoost: 1.15 });
-        const incomingLayer = byId(incState.templateId).kind === 'surface'
-          ? renderSurfaceFrame(incState, resolved.incoming.localTime, W, H)
-          : null;
+      const { resolved, primaryState, primaryTime, primaryShot, primaryDur, incState, desc, primaryLayer, toDesc, incomingLayer } = buildResolvedFrame(T, W, H, forceTransparent ? true : undefined);
+      if (resolved?.incoming && resolved.transition && incState && toDesc) {
         const tr = resolved.transition.transition;
         if (tr.kind === 'morph') {
           if (primaryLayer && incomingLayer) {
@@ -159,93 +197,63 @@ function makeAppLike(state: ProjectState, renderer: Renderer, logos: Map<string,
       }
     },
     snapshot: (T: number, W: number, H: number, opts = {}) => {
-      const bg = state.style.bg;
-      const wasTransparent = bg.transparent;
-      try {
-        // explicit opts.transparent === false overrides project background
-        // opts.opaque forces opaque regardless
-        bg.transparent = opts.opaque ? false : (opts.transparent === undefined ? wasTransparent : opts.transparent);
-        const { resolved, primaryState, primaryTime, primaryShot, primaryDur, incState } = resolveExportStates(state, T);
-        if (primaryShot?.cameraStops && primaryShot.cameraStops.length > 0) {
-          const normT = primaryDur > 0 ? primaryTime / primaryDur : 0;
-          const camInterp = evalCameraStops(
-            primaryShot.cameraStops,
-            primaryShot.cameraPathMode ?? 'spline',
-            normT,
-            primaryState.style.camera,
-          );
-          primaryState.style = {
-            ...primaryState.style,
-            camera: { ...primaryState.style.camera, ...camInterp },
-          };
-        }
-        const desc = buildFrame(primaryState, primaryTime, W, H, { resBoost: 1.15 });
-        syncLabels({ state: primaryState, logos, labelCanvas: null, renderer, textOverlay }, W, H, primaryTime);
-        const primaryLayer = byId(primaryState.templateId).kind === 'surface'
-          ? renderSurfaceFrame(primaryState, primaryTime, W, H)
-          : null;
-        let imgData: ImageData;
-        if (resolved?.incoming && resolved.transition && incState) {
-          const toDesc = buildFrame(incState, resolved.incoming.localTime, W, H, { resBoost: 1.15 });
-          const incomingLayer = byId(incState.templateId).kind === 'surface'
-            ? renderSurfaceFrame(incState, resolved.incoming.localTime, W, H)
-            : null;
-          const tr = resolved.transition.transition;
-          if (tr.kind === 'morph') {
-            if (primaryLayer && incomingLayer) {
-              const morphedLayer = renderSurfaceMorph(
-                primaryState,
-                incState,
-                primaryTime,
-                resolved.incoming.localTime,
-                resolved.transition.progress,
-                W,
-                H,
-                tr.morphSpread ?? 0.45,
-              );
-              imgData = renderer.snapshot(morphFrame(desc, toDesc, resolved.transition.progress, tr), undefined, morphedLayer);
-            } else if (primaryLayer || incomingLayer) {
-              imgData = renderer.snapshotTransition(desc, toDesc, {
-                ...tr,
-                kind: 'blur',
-                progress: resolved.transition.progress,
-              }, undefined, primaryLayer, incomingLayer);
-            } else {
-              imgData = renderer.snapshot(morphFrame(desc, toDesc, resolved.transition.progress, tr));
-            }
-          } else {
-            imgData = renderer.snapshotTransition(desc, toDesc, {
-              ...tr,
-              progress: resolved.transition.progress,
-            }, undefined, primaryLayer, incomingLayer);
-          }
-        } else {
-          imgData = renderer.snapshot(desc, undefined, primaryLayer);
-        }
-        if (primaryShot?.layers && primaryShot.layers.some(l => l.visible) && typeof document !== 'undefined') {
-          const tmp = document.createElement('canvas');
-          tmp.width = W;
-          tmp.height = H;
-          const tCtx = tmp.getContext('2d');
-          if (tCtx) {
-            tCtx.putImageData(imgData, 0, 0);
-            const composited = renderShotLayers(
-              primaryShot.layers,
-              tmp,
+      const transparentOverride = opts.opaque ? false : opts.transparent;
+      const { resolved, primaryState, primaryTime, primaryShot, primaryDur, incState, desc, primaryLayer, toDesc, incomingLayer } = buildResolvedFrame(T, W, H, transparentOverride);
+      let imgData: ImageData;
+      if (resolved?.incoming && resolved.transition && incState && toDesc) {
+        const tr = resolved.transition.transition;
+        if (tr.kind === 'morph') {
+          if (primaryLayer && incomingLayer) {
+            const morphedLayer = renderSurfaceMorph(
+              primaryState,
+              incState,
+              primaryTime,
+              resolved.incoming.localTime,
+              resolved.transition.progress,
               W,
               H,
-              primaryTime,
-              primaryDur,
-              primaryState.media.images,
+              tr.morphSpread ?? 0.45,
             );
-            const cCtx = composited?.getContext('2d');
-            if (cCtx) return cCtx.getImageData(0, 0, W, H);
+            imgData = renderer.snapshot(morphFrame(desc, toDesc, resolved.transition.progress, tr), undefined, morphedLayer);
+          } else if (primaryLayer || incomingLayer) {
+            imgData = renderer.snapshotTransition(desc, toDesc, {
+              ...tr,
+              kind: 'blur',
+              progress: resolved.transition.progress,
+            }, undefined, primaryLayer, incomingLayer);
+          } else {
+            imgData = renderer.snapshot(morphFrame(desc, toDesc, resolved.transition.progress, tr));
           }
+        } else {
+          imgData = renderer.snapshotTransition(desc, toDesc, {
+            ...tr,
+            progress: resolved.transition.progress,
+          }, undefined, primaryLayer, incomingLayer);
         }
-        return imgData;
-      } finally {
-        bg.transparent = wasTransparent;
+      } else {
+        imgData = renderer.snapshot(desc, undefined, primaryLayer);
       }
+      if (primaryShot?.layers && primaryShot.layers.some(l => l.visible) && typeof document !== 'undefined') {
+        const tmp = document.createElement('canvas');
+        tmp.width = W;
+        tmp.height = H;
+        const tCtx = tmp.getContext('2d');
+        if (tCtx) {
+          tCtx.putImageData(imgData, 0, 0);
+          const composited = renderShotLayers(
+            primaryShot.layers,
+            tmp,
+            W,
+            H,
+            primaryTime,
+            primaryDur,
+            primaryState.media.images,
+          );
+          const cCtx = composited?.getContext('2d');
+          if (cCtx) return cCtx.getImageData(0, 0, W, H);
+        }
+      }
+      return imgData;
     },
     canvas: renderer.canvas,
     logos,
@@ -257,36 +265,41 @@ export async function runExport(state: ProjectState): Promise<void> {
   const store = useExport.getState();
   let renderer: Renderer | null = null;
   const textRenderer = new TextAnimationRenderer();
-  
+
   // Pause preview during export to prevent conflicts with shared video pool
   const clock = useClock.getState();
   const wasPlaying = clock.playing;
-  if (wasPlaying) clock.advance(0); // ensure clean state
+  if (wasPlaying) clock.pause();
   setVideosPlaying(false);
 
   try {
-    store.start('Preparing frames…');
+    const controller = store.start('Preparing frames…');
 
     const ex = state.export;
     const kind = ex.kind;
     const frame = state.frame;
-    
-    // Calculate dimensions
+
+    // Calculate dimensions using long-edge sizing; video/gif/sequence require even dimensions for H.264/VP9
     const aspects: Record<string, [number, number]> = {
       '16:9': [16, 9], '4:3': [4, 3], '4:5': [4, 5], '1:1': [1, 1],
       '9:16': [9, 16], '5:4': [5, 4], '3:4': [3, 4], '2:3': [2, 3],
     };
     const [a, b] = aspects[frame.aspect] || [16, 9];
-    // ex.scale is the still export's long edge in pixels.
-    // for video/sequence/gif, ex.res is the long-edge pixel dimension
-    const W = kind === 'image' ? Math.round(ex.scale * a / Math.max(a, b)) : ex.res;
-    const H = kind === 'image' ? Math.round(ex.scale * b / Math.max(a, b)) : Math.round(ex.res * b / a);
-    
+    const longEdge = kind === 'image' ? ex.scale : ex.res;
+    const maxSide = Math.max(a, b);
+    const even = (n: number) => Math.max(2, Math.round(n / 2) * 2);
+    const W = kind === 'image' ? Math.round((longEdge * a) / maxSide) : even((longEdge * a) / maxSide);
+    const H = kind === 'image' ? Math.round((longEdge * b) / maxSide) : even((longEdge * b) / maxSide);
+    const useSupersample = kind === 'video' && Boolean(ex.supersample);
+    const ssScale = useSupersample ? Math.min(2, 3840 / Math.max(W, H)) : 1;
+    const renderW = ssScale > 1.05 ? even(W * ssScale) : W;
+    const renderH = ssScale > 1.05 ? even(H * ssScale) : H;
+
     const exportCanvas = document.createElement('canvas');
-    exportCanvas.width = W;
-    exportCanvas.height = H;
+    exportCanvas.width = renderW;
+    exportCanvas.height = renderH;
     renderer = new Renderer(exportCanvas);
-    
+
     const naturalDuration = clipLength(state);
     const duration = ex.duration || naturalDuration;
     // Seamless mode: retime to fit whole number of loops
@@ -300,7 +313,7 @@ export async function runExport(state: ProjectState): Promise<void> {
     const quality = ex.quality;
     const format = ex.format;
     const motionBlurSamples = ex.motionBlur ? 4 : 1;
-    
+
     // We need logos for label rendering - get from mediaSource across all shots
     const { elementFor } = await import('../media/mediaSource');
     const logos = new Map<string, HTMLImageElement>();
@@ -329,17 +342,30 @@ export async function runExport(state: ProjectState): Promise<void> {
         if (brandLogo) logos.set(logoId, brandLogo);
       }
     }
-    
-    const appLike = makeAppLike(state, renderer!, logos, textRenderer);
-    const signal = { aborted: false } as AbortSignal;
-    
+
+    const videoAlpha = kind === 'video' && format === 'webm' && Boolean(ex.alpha);
+    let exportAudio: { blob: Blob; volume: number; offset: number } | null = null;
+    if (kind === 'video' && state.audio && ex.includeAudio !== false) {
+      const rec = await getMedia(state.audio.id).catch(() => undefined);
+      if (rec?.blob) {
+        exportAudio = {
+          blob: rec.blob,
+          volume: state.audio.volume,
+          offset: state.audio.offset,
+        };
+      }
+    }
+
+    const appLike = makeAppLike(state, renderer!, logos, textRenderer, videoAlpha);
+    const signal = controller.signal;
+
     const onProgress = (p: number) => store.update(p);
 
     let result: ExportResult;
 
     switch (kind) {
       case 'video':
-        result = await exportVideo(appLike, { format, W, H, fps, quality, duration: effectiveDuration, motionBlurSamples, onProgress, signal });
+        result = await exportVideo(appLike, { format, W, H, renderW, renderH, fps, quality, duration: effectiveDuration, motionBlurSamples, alpha: videoAlpha, audio: exportAudio, onProgress, signal });
         break;
       case 'gif':
         result = await exportGif(appLike, { W, H, fps: ex.gifFps || 25, colors: ex.gifColors || 256, duration: effectiveDuration, motionBlurSamples, onProgress, signal });
@@ -371,9 +397,55 @@ export async function runExport(state: ProjectState): Promise<void> {
     throw err;
   } finally {
     // Restore preview playback state
-    if (wasPlaying) setVideosPlaying(true);
+    if (wasPlaying) {
+      useClock.getState().play();
+      setVideosPlaying(true);
+    }
     renderer?.dispose();
     textRenderer.dispose();
+  }
+}
+
+let queueDraining = false;
+
+/** Enqueue an export job so users can keep queuing formats/aspects without blocking. */
+export function enqueueExport(state: ProjectState, label?: string): string {
+  const store = useExport.getState();
+  const kind = state.export.kind;
+  const tag = label || `${kind.toUpperCase()} · ${state.frame.aspect}`;
+  const id = store.enqueue({
+    label: tag,
+    kind,
+    aspect: state.frame.aspect,
+    state: structuredClone(state),
+  });
+  void drainExportQueue();
+  return id;
+}
+
+async function drainExportQueue(): Promise<void> {
+  if (queueDraining) return;
+  queueDraining = true;
+  try {
+    while (true) {
+      const next = useExport.getState().queue.find(j => j.status === 'queued');
+      if (!next) break;
+      useExport.getState().updateJob(next.id, { status: 'running', progress: 0 });
+      try {
+        await runExport(next.state);
+        useExport.getState().updateJob(next.id, { status: 'done', progress: 1 });
+      } catch (err) {
+        const isAbort = err instanceof DOMException && err.name === 'AbortError';
+        useExport.getState().updateJob(next.id, {
+          status: isAbort ? 'cancelled' : 'error',
+          error: err instanceof Error ? err.message : 'Export failed',
+        });
+      } finally {
+        useExport.getState().reset();
+      }
+    }
+  } finally {
+    queueDraining = false;
   }
 }
 
@@ -409,12 +481,5 @@ export async function runBatchExport(state: ProjectState, aspects: FrameState['a
       })),
     };
     await runExport(variant);
-  }
-}
-
-export class ExportNotReady extends Error {
-  constructor(kind: string) {
-    super(`The ${kind} exporter is not built yet.`);
-    this.name = 'ExportNotReady';
   }
 }

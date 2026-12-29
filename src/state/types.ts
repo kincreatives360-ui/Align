@@ -131,6 +131,12 @@ export interface ExportSettings {
   seqFps: number;
   /** Enable 4x sub-frame temporal motion blur on video/GIF/sequence export. */
   motionBlur?: boolean;
+  /** Mux timeline audio track into MP4/WebM exports (defaults to true when audio exists). */
+  includeAudio?: boolean;
+  /** Preserve alpha transparency on WebM (VP9) exports. */
+  alpha?: boolean;
+  /** Render video frames at 2x resolution and downsample for sharper anti-aliased edges. */
+  supersample?: boolean;
 }
 
 /* ------------------------------------------------------------------ */
@@ -200,13 +206,20 @@ export type LogoPos = 'tl' | 'tr' | 'center' | 'bl' | 'br';
 export type KineticSplitMode = 'none' | 'chars' | 'words' | 'lines';
 export type KineticSplitOrder = 'forward' | 'reverse' | 'center' | 'edges' | 'random';
 
+export type CardBodyMode = 'smooth' | 'flat';
+export type CardTangentMode = 'auto' | 'cylindrical' | 'spherical' | 'helical' | 'arch';
+
 export interface StyleTree {
   card: {
     radius: number;
     border: number;
     aspect: CardAspect;
     material?: CardMaterial;
-    back: 'mirror' | 'solid';
+    bodyMode?: CardBodyMode;
+    tangent?: CardTangentMode;
+    /** Dynamic motion inertia / flex deformation (0..1). */
+    inertia?: number;
+    back: 'mirror' | 'same' | 'solid' | 'inverted';
     backColor: string;
     brightness: number;
     opacity: number;
@@ -430,6 +443,8 @@ export interface Keyframe {
   /** Normalized time in [0, 1] across the shot's duration. */
   time: number;
   value: number;
+  /** Optional per-segment cubic-bezier [x1, y1, x2, y2] easing from this keyframe to the next. */
+  curve?: [number, number, number, number];
 }
 
 export interface AudioTrackState {
@@ -470,7 +485,7 @@ export interface ShotTransition {
 /* Per-Shot Layers, Modular Animators, Shaders, Camera Stops & SFX    */
 /* ------------------------------------------------------------------ */
 
-export type LayerKind = 'text' | 'shape' | 'style' | 'shader' | 'media';
+export type LayerKind = 'text' | 'shape' | 'style' | 'shader' | 'media' | 'vector';
 
 export interface StyleStackEntry {
   id: string;
@@ -693,6 +708,7 @@ export interface ShotLayer {
   name: string;
   kind: LayerKind;
   visible: boolean;
+  locked?: boolean;
   opacity: number;
   blendMode: LayerBlendMode;
   /** Normalized timeline window [0..1] within the shot */
@@ -765,6 +781,28 @@ export interface ShotLayer {
     mediaId: string;
     fit: 'cover' | 'contain';
     cornerRadius: number;
+  };
+
+  // Vector / SVG / animated sticker / drawn path layer payload
+  vector?: {
+    /** Built-in sticker/badge preset id, 'custom' for SVG markup, or 'path' for Pen-drawn paths. */
+    preset: 'sparkle' | 'badge-new' | 'arrow-burst' | 'vinyl' | 'star-seal' | 'custom' | 'path';
+    /** Custom SVG markup when preset === 'custom'. */
+    svgMarkup?: string;
+    /** Normalized (-0.5..0.5) control points when preset === 'path'. */
+    points?: Array<{ x: number; y: number }>;
+    /** Stroke width in px (relative to min(W,H)) when preset === 'path'. */
+    strokeWidth?: number;
+    /** Close and fill the drawn path when preset === 'path'. */
+    closed?: boolean;
+    /** Optional badge label text for badge presets. */
+    label?: string;
+    color: string;
+    accentColor?: string;
+    /** Continuous spin speed in degrees/sec (0 = static). */
+    spin?: number;
+    /** Subtle breathing pulse amplitude (0..0.3). */
+    pulse?: number;
   };
 }
 

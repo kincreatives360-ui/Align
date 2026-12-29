@@ -41,7 +41,7 @@ export function sampleKeyframes(
     if (u >= a.time && u <= b.time) {
       const span = Math.max(1e-5, b.time - a.time);
       const local = (u - a.time) / span;
-      const e = evalCubicBezier(curve, local);
+      const e = evalCubicBezier(a.curve ?? curve, local);
       return a.value + (b.value - a.value) * e;
     }
   }

@@ -19,14 +19,15 @@ type StyleFilter = 'all' | 'look' | 'styles' | 'recipes';
 export function StylesPanel() {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<StyleFilter>('all');
-  const state = useProject(s => s.state);
   const selectedLayerId = useUi(s => s.selectedLayerId);
-  const activeIdx = getActiveShotIndex(state);
-  const shot = state.shots[activeIdx];
-  const layers = shot?.layers ?? [];
-  const selectedStyleLayer = layers.find(
-    l => l.id === selectedLayerId && (l.kind === 'style' || l.kind === 'shader'),
-  ) ?? null;
+  const selectedStyleLayer = useProject(s => {
+    if (!selectedLayerId) return null;
+    const shot = s.state.shots[getActiveShotIndex(s.state)];
+    const found = (shot?.layers ?? []).find(
+      l => l.id === selectedLayerId && (l.kind === 'style' || l.kind === 'shader'),
+    );
+    return found ?? null;
+  });
 
   const q = query.trim().toLowerCase();
 

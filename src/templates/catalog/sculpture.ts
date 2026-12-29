@@ -116,7 +116,14 @@ export const SCULPTURE_TEMPLATES: Template[] = [
       const ga = TAU * E.p * num(P.whirl, 1), G = RY(ga), burst = num(P.burst), sizeFactor = 1 + burst * 0.6 * Math.sin(PI * e);
       const pos = p0.map((value, c) => (lerp(value, p1[c], e) + (E.rnd(i, 1 + c) - 0.5) * num(P.scatter)) * sizeFactor) as Vec3;
       const wz = -pos[0] * Math.sin(ga) + pos[2] * Math.cos(ga);
-      return { m: M(G, T(...pos), RY(A0.ry + dy * e), RX(lerp(A0.rx, A1.rx, e)), RZ(num(P.tumble) * PI * Math.sin(PI * e))), zBias: 0, b: 1 - num(P.backShade) * clamp01(0.5 - wz / (1.3 * size)) };
+      const tangents: [number, number][] = [
+        [1 / Math.max(0.35, 0.95 * size), 1 / Math.max(0.35, 0.95 * size)],
+        [0, 0],
+        [wallCurve * 1.4, 0],
+        [1 / Math.max(0.35, 0.62 * size), 0.18 / Math.max(0.35, 0.62 * size)],
+      ];
+      const [bx0, by0] = tangents[k % 4], [bx1, by1] = tangents[(k + 1) % 4];
+      return { m: M(G, T(...pos), RY(A0.ry + dy * e), RX(lerp(A0.rx, A1.rx, e)), RZ(num(P.tumble) * PI * Math.sin(PI * e))), bend: lerp(bx0, bx1, e), bendY: lerp(by0, by1, e), zBias: 0, b: 1 - num(P.backShade) * clamp01(0.5 - wz / (1.3 * size)) };
     } },
 
   { ...NEW, id: 'gyroscope', name: 'Gyroscope', cat: 'sculpture', n: 36, aspect: 0.8, cardH: 0.26, dur: 20,
@@ -145,7 +152,7 @@ export const SCULPTURE_TEMPLATES: Template[] = [
       const P0 = path(u), P1 = path(u + 0.001), a = u * TAU, C: Vec3 = [R * Math.cos(winds * a), R * Math.sin(winds * a), 0];
       const tangent: Vec3 = [P1[0] - P0[0], P1[1] - P0[1], P1[2] - P0[2]], normal: Vec3 = [P0[0] - C[0], P0[1] - C[1], P0[2] - C[2] + 0.3], lit = clamp01(0.5 + P0[2]);
       const G = M(RX(0.42), RY(TAU * E.p * num(P.whirl)));
-      return { m: M(G, frame3(...P0, tangent, normal)), b: 1 - num(P.depthShade, 0.22) + num(P.depthShade, 0.22) * lit, blur: num(P.dof) * (1 - lit) * 0.8 };
+      return { m: M(G, frame3(...P0, tangent, normal)), bend: 0.45 / Math.max(0.3, R), bendY: 0.35 / Math.max(0.25, r), b: 1 - num(P.depthShade, 0.22) + num(P.depthShade, 0.22) * lit, blur: num(P.dof) * (1 - lit) * 0.8 };
     } },
 
   { ...NEW, id: 'kaleido', name: 'Kaleidoscope', cat: 'sculpture', n: 17, aspect: 0.8, cardH: 0.3, dur: 20,
@@ -176,7 +183,7 @@ export const SCULPTURE_TEMPLATES: Template[] = [
       const phi = k / per * TAU + layer * num(P.layerOff, 0.32) + t * num(P.whirl, 1);
       const beta = lerp(1.45 - layer * 0.12, (0.1 + layer * 0.12) * num(P.cup, 0.3) * 2 - 0.05 * layer, open) + num(P.flutter) * open * Math.sin(2 * t + k * 1.7 + layer);
       const h = E.h * (0.72 + num(P.petalGrow, 0.22) * layer);
-      return { m: M(RZ(phi), RX(beta), T(0, h * 0.52, -layer * 0.004)), h, aspect: 0.55, b: 1 - num(P.budShade, 0.2) + num(P.budShade, 0.2) * open, img: layer * 4 + 1 };
+      return { m: M(RZ(phi), RX(beta), T(0, h * 0.52, -layer * 0.004)), h, aspect: 0.55, bend: 0.45 * num(P.cup, 0.3), bendY: -0.55 * (1 - open * 0.5), b: 1 - num(P.budShade, 0.2) + num(P.budShade, 0.2) * open, img: layer * 4 + 1 };
     } },
 
   { ...NEW, id: 'braid', name: 'Braid', cat: 'sculpture', n: 18, aspect: 0.8, cardH: 0.32, dur: 24,
@@ -249,6 +256,6 @@ export const SCULPTURE_TEMPLATES: Template[] = [
       const st = offset * wave * (requestedStagger > 0 ? totalStagger / requestedStagger : 1), win = 1 - totalStagger - pause - 0.05;
       const e = E.ez(clamp01((f - st - pause) / win)), th = (k + e) * TAU / 3;
       const ap = E.w / (2 * Math.tan(PI / 3)), x = (j - (slats - 1) / 2) * E.w * (1 + num(P.gap, 0.04)), curve = num(P.curve), pop = num(P.pop), ce = Math.sin(PI * e), ang = th + face * TAU / 3;
-      return { m: M(T(x, 0, -curve * 0.3 * x * x + pop * ce), RY(Math.atan(curve * 0.6 * x)), T(0, 0, -ap), RY(-ang), T(0, 0, ap)), b: 1 - num(P.faceShade, 0.3) + num(P.faceShade, 0.3) * Math.max(0, Math.cos(ang)), blur: num(P.turnBlur) * 0.6 * ce, img: face * slats + j };
+      return { m: M(T(x, 0, -curve * 0.3 * x * x + pop * ce), RY(Math.atan(curve * 0.6 * x)), T(0, 0, -ap), RY(-ang), T(0, 0, ap)), bend: -curve * 0.6, b: 1 - num(P.faceShade, 0.3) + num(P.faceShade, 0.3) * Math.max(0, Math.cos(ang)), blur: num(P.turnBlur) * 0.6 * ce, img: face * slats + j };
     } },
 ];

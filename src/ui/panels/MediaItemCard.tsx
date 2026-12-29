@@ -1,6 +1,6 @@
 import type { MediaItem } from '../../state/types';
 import { useProject } from '../../state/store';
-import { thumbFor } from '../../media/objectUrls';
+import { dropUrl, thumbFor } from '../../media/objectUrls';
 import { CloseIcon } from '../icons/CloseIcon';
 import { VideoPlayIcon } from '../icons/VideoPlayIcon';
 import { DragIcon } from '../icons/DragIcon';
@@ -22,6 +22,11 @@ export function MediaItemCard({ item, index, dragProps }: Props) {
       media: { ...s.media, images: s.media.images.filter(m => m.id !== item.id) },
     }));
     useProject.getState().commit();
+    const after = useProject.getState().state;
+    const stillUsed =
+      after.media.images.some(m => m.id === item.id) ||
+      after.shots.some(sh => sh.media.images.some(m => m.id === item.id));
+    if (!stillUsed) dropUrl(item.id);
   };
 
   const thumb = thumbFor(item);
@@ -44,7 +49,7 @@ export function MediaItemCard({ item, index, dragProps }: Props) {
       {...props}
     >
       {thumb ? (
-        <img src={thumb} alt={item.name} />
+        <img src={thumb} alt={item.name} loading="lazy" decoding="async" />
       ) : (
         <span className="miss">{item.name}</span>
       )}

@@ -162,3 +162,33 @@ export function createMediaLayer(mediaId: string, name = 'Media Layer'): ShotLay
     },
   };
 }
+
+export function createVectorLayer(
+  preset: NonNullable<ShotLayer['vector']>['preset'] = 'sparkle',
+  name = 'Vector Sticker',
+): ShotLayer {
+  return {
+    id: nextLayerId('vec'),
+    name,
+    kind: 'vector',
+    visible: true,
+    opacity: 1,
+    blendMode: 'normal',
+    start: 0,
+    end: 1,
+    x: 0,
+    y: 0,
+    scale: 0.35,
+    rotation: 0,
+    material: 'none',
+    animators: [],
+    vector: {
+      preset,
+      label: preset === 'badge-new' ? 'NEW' : preset === 'star-seal' ? '2026' : '',
+      color: '#ffffff',
+      accentColor: '#0055ff',
+      spin: preset === 'vinyl' || preset === 'star-seal' ? 28 : 0,
+      pulse: preset === 'sparkle' ? 0.12 : 0.05,
+    },
+  };
+}

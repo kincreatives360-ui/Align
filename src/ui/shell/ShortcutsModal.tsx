@@ -23,7 +23,7 @@ export function ShortcutsModal() {
 
   return (
     <>
-      <h3>Keyboard shortcuts</h3>
+      <h3 id="modal-title">Keyboard shortcuts</h3>
       <div className="kbd">
         {SHORTCUTS.map(([keys, action]) => (
           <Fragment key={keys}>

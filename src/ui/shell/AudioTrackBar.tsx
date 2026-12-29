@@ -1,6 +1,8 @@
 import { useProject } from '../../state/store';
 import { useClock } from '../../state/clockStore';
 import { syncAudioPlayback } from '../../media/audio';
+import { shotEffectiveDuration } from '../../engine/timing';
+import { toast } from '../../state/toastStore';
 import { CloseIcon } from '../icons/CloseIcon';
 import { Switch } from '../controls/Toggle';
 
@@ -37,6 +39,30 @@ export function AudioTrackBar({ totalDuration }: Props) {
     if (commitNow) useProject.getState().commit();
   };
 
+  const syncCutsToBeats = () => {
+    const beatPeriod = 60 / Math.max(40, bpm);
+    const curShots = useProject.getState().state.shots;
+    useProject.getState().mutate(s => ({
+      ...s,
+      shots: s.shots.map(sh => {
+        const eff = shotEffectiveDuration(sh);
+        const beats = Math.max(2, Math.round(eff / beatPeriod));
+        const snappedDur = Number((beats * beatPeriod).toFixed(2));
+        const tr = sh.transitionIn.kind !== 'cut'
+          ? { ...sh.transitionIn, duration: Number(Math.min(snappedDur * 0.4, beatPeriod).toFixed(2)) }
+          : sh.transitionIn;
+        return {
+          ...sh,
+          animation: { ...sh.animation, duration: snappedDur },
+          timing: { trimIn: 0, trimOut: 0 },
+          transitionIn: tr,
+        };
+      }),
+    }));
+    useProject.getState().commit();
+    toast(`Synced ${curShots.length} shot${curShots.length === 1 ? '' : 's'} to ${bpm} BPM`);
+  };
+
   return (
     <div className="audio-bar">
       <div className="audio-meta">
@@ -46,6 +72,14 @@ export function AudioTrackBar({ totalDuration }: Props) {
         <span className="audio-bpm" title="Detected tempo (editable)">
           {bpm} BPM
         </span>
+        <button
+          type="button"
+          className="ib ghost sm"
+          title="Snap shot durations and transitions to detected audio beats"
+          onClick={syncCutsToBeats}
+        >
+          Sync cuts
+        </button>
         <label className="audio-vol" title="Audio volume">
           <span>Vol</span>
           <input
@@ -113,6 +147,22 @@ export function AudioTrackBar({ totalDuration }: Props) {
           if (rect.width <= 0) return;
           const frac = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
           useClock.getState().seek(frac * spanDuration);
+        }}
+        onKeyDown={e => {
+          const step = e.shiftKey ? Math.max(0.5, spanDuration * 0.1) : Math.max(0.1, spanDuration * 0.02);
+          if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
+            e.preventDefault();
+            useClock.getState().seek(Math.min(spanDuration, t + step));
+          } else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
+            e.preventDefault();
+            useClock.getState().seek(Math.max(0, t - step));
+          } else if (e.key === 'Home') {
+            e.preventDefault();
+            useClock.getState().seek(0);
+          } else if (e.key === 'End') {
+            e.preventDefault();
+            useClock.getState().seek(spanDuration);
+          }
         }}
       >
         {(

@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import type { ShotLayer } from './types';
 
 /**
  * Everything that is *interface* state rather than *project* state.
@@ -52,6 +53,8 @@ interface UiStore {
   timelineLayersOpen: boolean;
   /** Currently selected ShotLayer id across Timeline and LayersPanel. */
   selectedLayerId: string | null;
+  /** In-memory clipboard for copying/pasting layers across shots. */
+  copiedLayer: ShotLayer | null;
   /** Whether scrubbing the playhead auto-selects the shot under the playhead. */
   followPlayhead: boolean;
   /** Whether timeline drags snap to grid, shot edges, and audio beats. */
@@ -63,9 +66,17 @@ interface UiStore {
   /** Currently selected on-canvas element (preview only, never exported). */
   canvasSelection: CanvasSelection;
   /** Active mobile bottom-drawer tab (<= 860px). */
-  mobileTab: 'templates' | 'controls' | 'media' | 'visual' | 'export';
+  mobileTab: 'templates' | 'controls' | 'styles' | 'materials' | 'media' | 'visual' | 'project' | 'export';
   /** Whether the mobile bottom-drawer is expanded. */
   mobileDrawerOpen: boolean;
+  /** Stage viewport zoom (0 = Fit, or scale factor 0.5..2). */
+  stageZoom: number;
+  /** Stage viewport pan offset in px when zoomed. */
+  stagePan: { x: number; y: number };
+  /** Whether Hand (pan) tool is active on the stage. */
+  stageHand: boolean;
+  /** Whether Pen (vector path drawing) tool is active on the stage. */
+  stagePen: boolean;
 
   setRail: (rail: UiStore['rail']) => void;
   toggleRailSection: (rail: UiStore['rail']) => void;
@@ -78,6 +89,11 @@ interface UiStore {
   setRightWidth: (width: number) => void;
   setMobileTab: (tab: UiStore['mobileTab']) => void;
   setMobileDrawerOpen: (open: boolean) => void;
+  setStageZoom: (zoom: number) => void;
+  setStagePan: (pan: { x: number; y: number }) => void;
+  toggleStageHand: () => void;
+  toggleStagePen: () => void;
+  resetStageView: () => void;
   toggleGuides: () => void;
   setSearch: (q: string) => void;
   toggleCat: (id: string) => void;
@@ -91,6 +107,7 @@ interface UiStore {
   toggleTimelineCollapsed: () => void;
   toggleTimelineLayers: () => void;
   setSelectedLayerId: (id: string | null) => void;
+  setCopiedLayer: (layer: ShotLayer | null) => void;
   toggleFollowPlayhead: () => void;
   toggleSnapToGrid: () => void;
   setWorkIn: (t: number) => void;
@@ -163,6 +180,7 @@ export const useUi = create<UiStore>(set => ({
   timelineCollapsed: false,
   timelineLayersOpen: false,
   selectedLayerId: null,
+  copiedLayer: null,
   followPlayhead: true,
   snapToGrid: true,
   workArea: { in: null, out: null, enabled: false },
@@ -170,6 +188,10 @@ export const useUi = create<UiStore>(set => ({
   canvasSelection: null,
   mobileTab: 'templates',
   mobileDrawerOpen: true,
+  stageZoom: 0,
+  stagePan: { x: 0, y: 0 },
+  stageHand: false,
+  stagePen: false,
 
   setRail: rail => set({ rail, leftOpen: true }),
   toggleRailSection: rail =>
@@ -198,6 +220,16 @@ export const useUi = create<UiStore>(set => ({
     }),
   setMobileTab: mobileTab => set({ mobileTab, mobileDrawerOpen: true }),
   setMobileDrawerOpen: mobileDrawerOpen => set({ mobileDrawerOpen }),
+  setStageZoom: stageZoom =>
+    set(s => ({
+      stageZoom,
+      stagePan: stageZoom === 0 ? { x: 0, y: 0 } : s.stagePan,
+      stageHand: stageZoom === 0 ? false : s.stageHand,
+    })),
+  setStagePan: stagePan => set({ stagePan }),
+  toggleStageHand: () => set(s => ({ stageHand: !s.stageHand, stagePen: false })),
+  toggleStagePen: () => set(s => ({ stagePen: !s.stagePen, stageHand: false })),
+  resetStageView: () => set({ stageZoom: 0, stagePan: { x: 0, y: 0 }, stageHand: false, stagePen: false }),
   toggleGuides: () => set(s => ({ guides: !s.guides })),
   setSearch: search => set({ search }),
   toggleCat: id =>
@@ -219,6 +251,7 @@ export const useUi = create<UiStore>(set => ({
   toggleTimelineCollapsed: () => set(s => ({ timelineCollapsed: !s.timelineCollapsed })),
   toggleTimelineLayers: () => set(s => ({ timelineLayersOpen: !s.timelineLayersOpen })),
   setSelectedLayerId: selectedLayerId => set({ selectedLayerId }),
+  setCopiedLayer: copiedLayer => set({ copiedLayer }),
   toggleFollowPlayhead: () => set(s => ({ followPlayhead: !s.followPlayhead })),
   toggleSnapToGrid: () => set(s => ({ snapToGrid: !s.snapToGrid })),
   setWorkIn: t =>

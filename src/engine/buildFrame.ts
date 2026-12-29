@@ -341,10 +341,41 @@ export function buildFrame(
     );
     const dBlur = style.blur.on ? style.blur.depth * Math.abs(dist - focusDist) * 0.45 : 0;
 
-    // Bend
+    // Bend & surface body mode (Smooth surface vs. Flat cards, plus tangent profile override)
     const bend = bendFor(P, L, p, k);
     const restCurl = numOr(P.restCurl, 0);
     if (restCurl) bend.bend += restCurl;
+
+    const bodyMode = sc.bodyMode ?? 'smooth';
+    const tangentMode = sc.tangent ?? 'auto';
+    const inertia = sc.inertia ?? 0;
+    if (bodyMode === 'flat') {
+      bend.bend = 0;
+      bend.bendY = 0;
+    } else {
+      if (tangentMode !== 'auto') {
+        const mag = Math.max(Math.abs(bend.bend), Math.abs(bend.bendY), 0.72);
+        const sgnX = bend.bend < 0 ? -1 : 1;
+        const sgnY = bend.bendY < 0 ? -1 : 1;
+        if (tangentMode === 'cylindrical') {
+          bend.bend = sgnX * mag;
+          bend.bendY = 0;
+        } else if (tangentMode === 'spherical') {
+          bend.bend = sgnX * mag;
+          bend.bendY = sgnX * mag;
+        } else if (tangentMode === 'helical') {
+          bend.bend = sgnX * mag;
+          bend.bendY = sgnX * mag * 0.28;
+        } else if (tangentMode === 'arch') {
+          bend.bend = 0;
+          bend.bendY = sgnY * mag;
+        }
+      }
+      if (inertia > 0) {
+        bend.bend += inertia * Math.sin(p * TAU * 2 + k * 0.45) * 0.65;
+        bend.bendY += inertia * Math.cos(p * TAU * 2 + k * 0.35) * 0.25;
+      }
+    }
 
     // Glare phase
     const glareP = L.glareP ?? (wrap(p, 1) * 2.8 - 0.8);
@@ -382,7 +413,7 @@ export function buildFrame(
       border: cardOv?.border ?? sc.border,
       glare: ((L.glare || 0) + (sh.on && sh.sweep ? 0.35 : 0)) * (sh.on ? sh.glare : 0),
       glareP,
-      backMix: sc.back === 'solid' ? 0 : 1,
+      backMix: sc.back === 'solid' ? 0 : sc.back === 'same' ? 2 : sc.back === 'inverted' ? 3 : 1,
       backCol: hexToRgb(sc.backColor),
       bright: (L.b ?? 1) * sc.brightness,
       tint: hexToRgb(sc.tint),

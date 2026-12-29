@@ -1,8 +1,11 @@
 import { useUi } from '../../state/uiStore';
 import { TemplateBrowser } from '../panels/TemplateBrowser';
 import { ControlsPanel } from '../panels/ControlsPanel';
+import { StylesPanel } from '../panels/StylesPanel';
+import { MaterialsPanel } from '../panels/MaterialsPanel';
 import { MediaPanel } from '../panels/MediaPanel';
 import { VisualPanel } from '../panels/VisualPanel';
+import { ProjectPanel } from '../panels/ProjectPanel';
 import { ExportPanel } from '../panels/ExportPanel';
 import { TransitionPanel } from '../panels/TransitionPanel';
 import { TextPanel } from '../panels/TextPanel';
@@ -10,8 +13,11 @@ import { TextPanel } from '../panels/TextPanel';
 const TABS = [
   { id: 'templates', label: 'Templates' },
   { id: 'controls', label: 'Controls' },
+  { id: 'styles', label: 'Styles' },
+  { id: 'materials', label: 'Materials' },
   { id: 'media', label: 'Media' },
   { id: 'visual', label: 'Visual' },
+  { id: 'project', label: 'Project' },
   { id: 'export', label: 'Export' },
 ] as const;
 
@@ -83,10 +89,16 @@ export function MobileDrawer() {
             <TemplateBrowser />
           ) : mobileTab === 'controls' ? (
             rail === 'text' ? <TextPanel /> : <ControlsPanel />
+          ) : mobileTab === 'styles' ? (
+            <StylesPanel />
+          ) : mobileTab === 'materials' ? (
+            <MaterialsPanel />
           ) : mobileTab === 'media' ? (
             <MediaPanel />
           ) : mobileTab === 'visual' ? (
             <VisualPanel />
+          ) : mobileTab === 'project' ? (
+            <ProjectPanel />
           ) : (
             <ExportPanel />
           )}

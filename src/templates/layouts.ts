@@ -188,6 +188,7 @@ export function orbMarqueeLayout(i: number, P: P, E: Env): CardPose {
     z: -num(P.dish) * 0.15 * x * x,
     ry: Math.atan(0.3 * num(P.dish) * x),
     rz: Math.atan(-0.3 * num(P.arc) * x) - num(P.roll) * x / (E.h * 0.5),
+    bend: -0.3 * num(P.dish),
     s: (1 - num(P.sizeVar) * E.rnd(i % E.n, 5)) * (1 + num(P.pop) * g * g),
     o: wrapFade(r, E.m),
     b: 1 - num(P.edgeShade) * e,
@@ -243,6 +244,7 @@ export function feedLayout(i: number, P: P, E: Env): CardPose {
       ),
       RX(Math.atan(-2 * c * y))
     ),
+    bendY: -2 * c,
     s: 1 + num(P.pop) * g * g,
     o: wrapFade(r, E.m),
     b: 1 - num(P.edgeShade) * e,
@@ -334,12 +336,17 @@ export function orbitLayout(i: number, P: P, E: Env): CardPose {
   const a0 = (i / E.n) * TAU + E.p * TAU;
   const a = a0 + num(P.surge) * Math.sin(a0);
   const c = Math.cos(a);
-  
+  const out = str(P.facing) === 'out';
+  const rx = num(P.rx, 1.9);
+  const rz = num(P.rz, 1.5);
+  const avgR = Math.max(0.5, (rx + rz) * 0.5);
+
   return {
-    x: num(P.rx, 1.9) * Math.sin(a),
-    y: num(P.incline) * num(P.rz, 1.5) * 0.4 * c + num(P.bob) * 0.25 * Math.sin(3 * a),
-    z: num(P.rz, 1.5) * c - 0.4,
-    ry: str(P.facing) === 'out' ? a : 0,
+    x: rx * Math.sin(a),
+    y: num(P.incline) * rz * 0.4 * c + num(P.bob) * 0.25 * Math.sin(3 * a),
+    z: rz * c - 0.4,
+    ry: out ? a : 0,
+    bend: out ? 1 / avgR : 0,
     s: 1 + num(P.pop) * Math.max(0, c) ** 3,
     b: 1 - num(P.backShade) * (1 - c) * 0.5,
     o: 1 - num(P.backFade) * Math.max(0, -c),
@@ -671,6 +678,7 @@ export function arcWheelLayout(i: number, P: P, E: Env): CardPose {
   
   return {
     m: M(RX(-num(P.tiltBack)), T(R * Math.sin(a), y, 0), RZ(-a * (1 - num(P.upright)))),
+    bend: num(P.upright) < 0.5 ? 1 / Math.max(0.6, R) : 0,
     s: 1 + num(P.crest) * Math.max(0, 1 - ab(a) / step),
     o: clamp01((num(P.visArc, 1.9) - ab(a)) * 3) * wrapFade(r, E.n),
     b: 1 - num(P.sideShade) * f,
@@ -792,6 +800,7 @@ export function meltRowLayout(i: number, P: P, E: Env): CardPose {
     z: -num(P.dish) * 0.15 * x * x,
     ry: Math.atan(0.3 * num(P.dish) * x),
     rz: Math.atan(-0.3 * num(P.arc) * x),
+    bend: -0.3 * num(P.dish),
     s: (1 - num(P.sizeVar) * E.rnd(k, 5)) * (1 + num(P.pop) * g * g),
     o: wrapFade(r, E.m),
     b: 1 - num(P.edgeShade) * e,
@@ -854,6 +863,7 @@ export function prismSliderLayout(i: number, P: P, E: Env): CardPose {
       RY(a),
       T(0, 0, apo)
     ),
+    bend: 1 / Math.max(0.5, apo),
     o: Math.max(0, Math.min(1, (Math.cos(a) + num(P.reach, 0.05)) * 6)),
     s: 1 + num(P.pop) * (1 - k),
     b: 1 - num(P.sideShade) * k * 0.6,
@@ -934,16 +944,23 @@ export function helixLayout(i: number, P: P, E: Env): CardPose {
   const j = cl ? wrap(i + E.p * n * cl, n) : i;
   const f = (j - (n - 1) / 2) / Math.max(1, n - 1);
   const R = 1.25 * num(P.radius, 1) * (1 + num(P.taper, 0) * f * 1.5);
-  const a = j * num(P.turns, 0.55) + E.p * TAU * Math.round(num(P.laps, 1));
-  const y = (j - (n - 1) / 2) * num(P.pitch, 0.16);
+  const turns = num(P.turns, 0.55);
+  const pitch = num(P.pitch, 0.16);
+  const a = j * turns + E.p * TAU * Math.round(num(P.laps, 1));
+  const y = (j - (n - 1) / 2) * pitch;
   const c = Math.cos(a);
-  
+  const curl = num(P.curl, 1);
+  const safeR = Math.max(0.3, Math.abs(R));
+  const pitchSlope = Math.atan2(pitch, Math.max(0.25, safeR * Math.abs(turns)));
+
   return {
     x: R * Math.sin(a),
     z: R * c * num(P.squash, 1),
     y,
     ry: a,
-    bend: num(P.curl, 1) / R,
+    rz: pitchSlope * 0.5,
+    bend: curl / safeR,
+    bendY: (curl * 0.18) / safeR,
     b: 1 - num(P.dim, 0.5) + num(P.dim, 0.5) * Math.max(0, c),
     o: (cl ? wrapFade(j - n / 2, n) : 1) * (1 - num(P.fadeBack) * Math.max(0, Math.min(1, -c))),
     s: 1 + num(P.pop) * Math.pow(Math.max(0, c), 4),
@@ -953,19 +970,23 @@ export function helixLayout(i: number, P: P, E: Env): CardPose {
 /** Sphere - images tiled over a turning globe. */
 export function sphereLayout(i: number, P: P, E: Env): CardPose {
   const R = 1.35 * num(P.radius, 1) * (1 + num(P.breathe, 0) * Math.sin(E.p * TAU * 2));
+  const flat = num(P.flat, 1);
   const y = 1 - 2 * (i + 0.5) / E.n;
   const r = Math.sqrt(Math.max(0, 1 - y * y));
   const ph = i * 2.39996 + E.p * TAU * Math.round(num(P.laps, 1)) * (num(P.counter, 0) && y < 0 ? -1 : 1);
-  const [X, Y, Z] = tiltPt(Math.sin(ph) * r * R, y * R * num(P.flat, 1), Math.cos(ph) * r * R, num(P.axis, 0.25), 0);
+  const [X, Y, Z] = tiltPt(Math.sin(ph) * r * R, y * R * flat, Math.cos(ph) * r * R, num(P.axis, 0.25), 0);
   const cam = String(P.face || 'out') === 'cam';
   const k = Math.max(0, Math.min(1, Z / R * 0.5 + 0.6));
-  
+  const safeR = Math.max(0.35, R);
+
   return {
     x: X,
     y: Y,
     z: Z - 0.4,
     ry: cam ? 0 : ph,
     rx: cam ? 0 : -Math.asin(Math.max(-1, Math.min(1, y))) + num(P.axis, 0.25) * Math.cos(ph),
+    bend: cam ? 0 : 1 / safeR,
+    bendY: cam ? 0 : 1 / Math.max(0.35, safeR * flat),
     b: 1 - 0.6 * num(P.dim, 1) * (1 - k),
     o: 1 - num(P.fadeBack) * (1 - k),
     s: 1 + num(P.pop) * Math.pow(k, 4),
@@ -1009,7 +1030,7 @@ export function tunnelLayout(i: number, P: P, E: Env): CardPose {
   const b = 1 - num(P.dim) * q;
   
   if (String(P.face || 'cam') === 'wall') {
-    return { m: M(T(x, y, z), RZ(a + Math.PI / 2), RX(-Math.PI / 2)), o, b };
+    return { m: M(T(x, y, z), RZ(a + Math.PI / 2), RX(-Math.PI / 2)), bend: -1 / Math.max(0.4, R), o, b };
   }
   return { x, y, z, rz: a + Math.PI / 2, o, b };
 }
@@ -1041,6 +1062,7 @@ export function saturnLayout(i: number, P: P, E: Env): CardPose {
   return {
     x, y: y + num(P.rise, 0), z,
     ry: face ? a : 0,
+    bend: face ? 1 / Math.max(0.5, R) : 0,
     s: num(P.moon, 1),
     b: 1 - num(P.dim, 0.3) + num(P.dim, 0.3) * Math.max(0, Math.cos(a)),
   };

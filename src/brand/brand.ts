@@ -172,11 +172,15 @@ export async function getLogoElement(id: string): Promise<HTMLImageElement | nul
   const rec = await getMedia(id);
   if (!rec || !rec.blob) return null;
   const url = URL.createObjectURL(rec.blob);
-  const img = new Image();
-  img.src = url;
-  await img.decode();
-  logoCache.set(id, img);
-  return img;
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    logoCache.set(id, img);
+    return img;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
 }
 
 export function getCachedLogo(id: string): HTMLImageElement | null {

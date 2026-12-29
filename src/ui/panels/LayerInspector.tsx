@@ -7,12 +7,16 @@ import { STYLES_SECTIONS } from './sections';
 import { SHADER_CATALOG, SHADER_RECIPES } from '../../render/shaderPipeline';
 import { MATERIAL_CATALOG } from '../../engine/kineticLayerRenderer';
 import { Section } from '../controls/Section';
+import { Row } from '../controls/Row';
 import { Slider } from '../controls/Slider';
 import { Select } from '../controls/Select';
 import { Toggle } from '../controls/Toggle';
 import { ControlRenderer } from '../controls/ControlRenderer';
+import { ColorInput } from '../controls/ColorInput';
 import { BackIcon } from '../icons/BackIcon';
+import { CopyIcon } from '../icons/CopyIcon';
 import { CloseIcon } from '../icons/CloseIcon';
+import { toast } from '../../state/toastStore';
 import { createDefaultAnimator } from '../../state/layerDefaults';
 import { ANIMATOR_CATALOG, EASING_OPTIONS } from '../../engine/layerAnimators';
 import { byTextPresetId } from '../../templates/textPresets';
@@ -66,7 +70,118 @@ export function LayerInspector({ layer }: Props) {
           <div className="trans-title">{layer.name}</div>
           <div className="trans-sub">{isStyle ? 'Style adjustment layer' : `${layer.kind} layer`}</div>
         </div>
+        <button
+          type="button"
+          className="ib ghost sm"
+          title="Copy layer to paste into another shot"
+          aria-label={`Copy ${layer.name}`}
+          onClick={() => {
+            useUi.getState().setCopiedLayer(structuredClone(layer));
+            toast(`Copied "${layer.name}"`);
+          }}
+        >
+          <CopyIcon size={12} />
+        </button>
       </div>
+
+      {layer.kind === 'vector' && layer.vector && (
+        <Section id="li-vector" title="Vector & Sticker" flat>
+          <Select
+            def={{
+              type: 'select',
+              path: 'li.vector.preset',
+              label: 'Preset',
+              options: [
+                { value: 'sparkle', label: 'Sparkle Star' },
+                { value: 'badge-new', label: 'Pill Badge' },
+                { value: 'arrow-burst', label: 'Arrow Burst' },
+                { value: 'vinyl', label: 'Spinning Vinyl' },
+                { value: 'star-seal', label: 'Promo Seal' },
+                { value: 'path', label: 'Drawn Path' },
+                { value: 'custom', label: 'Custom SVG' },
+              ],
+              def: 'sparkle',
+            }}
+            value={layer.vector.preset}
+            onChange={v =>
+              updateLayer(l => ({
+                ...l,
+                vector: { ...l.vector!, preset: v as NonNullable<ShotLayer['vector']>['preset'] },
+              }))
+            }
+            onCommit={() => {}}
+          />
+          {(layer.vector.preset === 'badge-new' || layer.vector.preset === 'star-seal') && (
+            <div className="row">
+              <label>Label</label>
+              <div className="ctl">
+                <input
+                  className="txt"
+                  aria-label="Sticker label"
+                  value={layer.vector.label ?? ''}
+                  onChange={e => updateLayer(l => ({ ...l, vector: { ...l.vector!, label: e.target.value } }), false)}
+                  onBlur={() => useProject.getState().commit()}
+                />
+              </div>
+            </div>
+          )}
+          {layer.vector.preset === 'path' && (
+            <>
+              <Slider
+                def={{ type: 'range', path: 'li.vector.strokeWidth', label: 'Stroke', min: 1, max: 24, step: 0.5, def: 4 }}
+                value={layer.vector.strokeWidth ?? 4}
+                onChange={v => updateLayer(l => ({ ...l, vector: { ...l.vector!, strokeWidth: v } }), false)}
+                onCommit={() => useProject.getState().commit()}
+              />
+              <Toggle
+                def={{ type: 'toggle', path: 'li.vector.closed', label: 'Closed fill', def: false }}
+                value={Boolean(layer.vector.closed)}
+                onChange={v => updateLayer(l => ({ ...l, vector: { ...l.vector!, closed: v } }))}
+                onCommit={() => {}}
+              />
+            </>
+          )}
+          {layer.vector.preset === 'custom' && (
+            <div className="row">
+              <label>SVG</label>
+              <div className="ctl">
+                <textarea
+                  className="txt txt-multiline"
+                  aria-label="Custom SVG markup"
+                  placeholder='<svg viewBox="0 0 64 64">…</svg>'
+                  value={layer.vector.svgMarkup ?? ''}
+                  onChange={e => updateLayer(l => ({ ...l, vector: { ...l.vector!, svgMarkup: e.target.value } }), false)}
+                  onBlur={() => useProject.getState().commit()}
+                />
+              </div>
+            </div>
+          )}
+          <ColorInput
+            def={{ type: 'color', path: 'li.vector.color', label: 'Primary', def: '#ffffff' }}
+            value={layer.vector.color}
+            onChange={v => updateLayer(l => ({ ...l, vector: { ...l.vector!, color: v } }), false)}
+            onCommit={() => useProject.getState().commit()}
+          />
+          <ColorInput
+            def={{ type: 'color', path: 'li.vector.accentColor', label: 'Accent', def: '#0055ff' }}
+            value={layer.vector.accentColor ?? '#0055ff'}
+            onChange={v => updateLayer(l => ({ ...l, vector: { ...l.vector!, accentColor: v } }), false)}
+            onCommit={() => useProject.getState().commit()}
+          />
+          <Slider
+            def={{ type: 'range', path: 'li.vector.spin', label: 'Spin °/s', min: -180, max: 180, step: 2, def: 0 }}
+            value={layer.vector.spin ?? 0}
+            onChange={v => updateLayer(l => ({ ...l, vector: { ...l.vector!, spin: v } }), false)}
+            onCommit={() => useProject.getState().commit()}
+          />
+          <Slider
+            def={{ type: 'range', path: 'li.vector.pulse', label: 'Pulse', min: 0, max: 0.3, step: 0.01, def: 0.08, format: 'percent' }}
+            value={layer.vector.pulse ?? 0}
+            onChange={v => updateLayer(l => ({ ...l, vector: { ...l.vector!, pulse: v } }), false)}
+            onCommit={() => useProject.getState().commit()}
+          />
+        </Section>
+      )}
 
       <Section id="li-base" title="Layer Compositing" flat>
         <Slider
@@ -77,6 +192,42 @@ export function LayerInspector({ layer }: Props) {
         />
         {!isStyle && (
           <>
+            <Row label="Align">
+              <div className="sg" role="group" aria-label="Align layer">
+                <button type="button" title="Align left" onClick={() => updateLayer(l => ({ ...l, x: -0.35 }))}>L</button>
+                <button type="button" title="Center horizontally" onClick={() => updateLayer(l => ({ ...l, x: 0 }))}>C</button>
+                <button type="button" title="Align right" onClick={() => updateLayer(l => ({ ...l, x: 0.35 }))}>R</button>
+                <button type="button" title="Align top" onClick={() => updateLayer(l => ({ ...l, y: -0.35 }))}>T</button>
+                <button type="button" title="Center vertically" onClick={() => updateLayer(l => ({ ...l, y: 0 }))}>M</button>
+                <button type="button" title="Align bottom" onClick={() => updateLayer(l => ({ ...l, y: 0.35 }))}>B</button>
+              </div>
+            </Row>
+            <Row label="Flip / Turn">
+              <div className="sg" role="group" aria-label="Flip and rotate layer">
+                <button
+                  type="button"
+                  className={layer.flipX ? 'on' : ''}
+                  aria-pressed={Boolean(layer.flipX)}
+                  onClick={() => updateLayer(l => ({ ...l, flipX: !l.flipX }))}
+                >
+                  Flip H
+                </button>
+                <button
+                  type="button"
+                  className={layer.flipY ? 'on' : ''}
+                  aria-pressed={Boolean(layer.flipY)}
+                  onClick={() => updateLayer(l => ({ ...l, flipY: !l.flipY }))}
+                >
+                  Flip V
+                </button>
+                <button
+                  type="button"
+                  onClick={() => updateLayer(l => ({ ...l, rotation: ((l.rotation || 0) + 90) % 360 }))}
+                >
+                  +90°
+                </button>
+              </div>
+            </Row>
             <Slider
               def={{ type: 'range', path: 'li.x', label: 'X Offset', min: -0.5, max: 0.5, step: 0.01, def: 0 }}
               value={layer.x}
@@ -378,22 +529,48 @@ export function LayerInspector({ layer }: Props) {
       })()}
 
       {!isStyle && (
-        <Section id="li-anims" title={`Animators (${layer.animators.length})`} flat>
-          <button
-            type="button"
-            className="ib panel-full-center"
-            onClick={() => updateLayer(l => ({ ...l, animators: [...l.animators, createDefaultAnimator()] }))}
-          >
-            + Add Animator
-          </button>
+        <Section id="li-anims" title={`Motion Stack (${layer.animators.length})`} flat>
+          <div className="chips mb-sm" role="group" aria-label="Quick motion presets">
+            {([
+              { label: '+ Float', type: 'move', selector: 'wave' as const, amount: 0.25, speed: 0.8 },
+              { label: '+ Pulse', type: 'scale', selector: 'pulse' as const, amount: 0.2, speed: 1.2 },
+              { label: '+ Wave', type: 'rotate', selector: 'wave' as const, amount: 0.35, speed: 1 },
+              { label: '+ Reveal', type: 'fade', selector: 'once' as const, amount: 1, speed: 1 },
+              { label: '+ Spin', type: 'rotate', selector: 'constant' as const, amount: 0.6, speed: 1 },
+              ...(layer.kind === 'text' ? [{ label: '+ Scramble', type: 'scramble', selector: 'once' as const, amount: 1, speed: 1.4 }] : []),
+            ]).map(p => (
+              <button
+                key={p.label}
+                type="button"
+                className="chip"
+                onClick={() =>
+                  updateLayer(l => ({
+                    ...l,
+                    animators: [
+                      ...l.animators,
+                      createDefaultAnimator({
+                        type: p.type,
+                        selector: p.selector,
+                        amount: p.amount,
+                        speed: p.speed,
+                      }),
+                    ],
+                  }))
+                }
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
           {layer.animators.map((anim, aIdx) => (
             <div key={anim.id} className="anim-card">
               <div className="anim-card-h">
-                <span>Animator {aIdx + 1}</span>
+                <span>Motion {aIdx + 1} · {anim.type}</span>
                 <button
                   type="button"
                   className="ib layer-act"
-                  title="Remove animator"
+                  title="Remove motion"
+                  aria-label={`Remove motion ${aIdx + 1}`}
                   onClick={() => updateLayer(l => ({ ...l, animators: l.animators.filter(x => x.id !== anim.id) }))}
                 >
                   <CloseIcon size={12} />
@@ -421,6 +598,18 @@ export function LayerInspector({ layer }: Props) {
                 def={{ type: 'range', path: 'la.amt', label: 'Amount', min: 0, max: 2, step: 0.05, def: 0.4 }}
                 value={anim.amount}
                 onChange={v => updateLayer(l => ({ ...l, animators: l.animators.map(x => (x.id === anim.id ? { ...x, amount: v } : x)) }), false)}
+                onCommit={() => useProject.getState().commit()}
+              />
+              <Slider
+                def={{ type: 'range', path: 'la.in', label: 'Fade in', min: 0, max: 0.5, step: 0.02, def: 0.15, format: 'percent' }}
+                value={anim.blendIn}
+                onChange={v => updateLayer(l => ({ ...l, animators: l.animators.map(x => (x.id === anim.id ? { ...x, blendIn: v } : x)) }), false)}
+                onCommit={() => useProject.getState().commit()}
+              />
+              <Slider
+                def={{ type: 'range', path: 'la.out', label: 'Fade out', min: 0, max: 0.5, step: 0.02, def: 0.15, format: 'percent' }}
+                value={anim.blendOut}
+                onChange={v => updateLayer(l => ({ ...l, animators: l.animators.map(x => (x.id === anim.id ? { ...x, blendOut: v } : x)) }), false)}
                 onCommit={() => useProject.getState().commit()}
               />
             </div>

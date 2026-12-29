@@ -127,7 +127,11 @@ void main(){
     float sheen = pow(max(0., 1. - abs(thread)), 5.) * uFabricSheen * uWeave;
     col += sheen * vec3(.22, .21, .18);
   }
-  if (!gl_FrontFacing) col = mix(uBackCol, col * .5, uBackMix);
+  if (!gl_FrontFacing){
+    if (uBackMix > 2.5) col = (vec3(1.) - col) * .85;
+    else if (uBackMix > 1.5) col = lay(lv, vec2(1. - uv.x, uv.y)) * .75;
+    else col = mix(uBackCol, col * .5, uBackMix);
+  }
   col = mix(col, uTint, uTintA);
   vec3 N = normalize(vN); if (!gl_FrontFacing) N = -N;
   vec3 V = normalize(uCam - vW);

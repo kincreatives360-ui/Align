@@ -11,6 +11,7 @@ import { getUrl } from '../../media/objectUrls';
 import { migrate } from '../../state/migrate';
 import { restoreMedia } from '../../media/restore';
 import { listRecovery, onRecoveryChange, readRecovery, saveRecovery, type RecoveryEntry } from '../../state/recovery';
+import { exportAlignBundle } from '../../state/projectFiles';
 import { useState, useEffect } from 'react';
 
 const FILE_ID = 'fileProj';
@@ -188,6 +189,22 @@ export function ProjectPanel() {
     }
   };
 
+  const exportBundleZip = async () => {
+    try {
+      const state = useProject.getState().state;
+      const blob = await exportAlignBundle(state);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${(state.name || 'project').replace(/[^\w-]+/g, '-')}.align.zip`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+      toast('Saved .align.zip bundle with all media');
+    } catch {
+      toast('Could not create .align.zip bundle');
+    }
+  };
+
   return (
     <>
       <Section id="p-file" title="Project" flat>
@@ -213,8 +230,11 @@ export function ProjectPanel() {
         <button type="button" className="ib panel-full" onClick={saveAs}>
           Save as copy…
         </button>
+        <button type="button" className="ib panel-full" onClick={exportBundleZip}>
+          Export .align.zip bundle…
+        </button>
         <button type="button" className="ib panel-full" onClick={exportProjectWithMedia}>
-          Export file with media…
+          Export JSON with images…
         </button>
         <button type="button" className="ib panel-full" onClick={open}>
           Open project file…
@@ -268,6 +288,8 @@ export function ProjectPanel() {
                         src={p.thumbUrl}
                         alt={p.name}
                         className="proj-thumb"
+                        loading="lazy"
+                        decoding="async"
                       />
                     )}
                     <div className="proj-meta">

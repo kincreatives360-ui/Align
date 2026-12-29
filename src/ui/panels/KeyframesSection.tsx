@@ -30,6 +30,7 @@ export function KeyframesSection() {
   const state = useProject(s => s.state);
   const t = useClock(s => s.t);
   const [param, setParam] = useState<string>(KEYFRAME_PARAMS[0].value);
+  const [selectedKfTime, setSelectedKfTime] = useState<number | null>(null);
 
   const activeShot = getActiveShot(state);
   const seq = sequenceTimeline(state.shots);
@@ -46,7 +47,13 @@ export function KeyframesSection() {
   const keyframesMap = activeShot.keyframes ?? {};
   const list: Keyframe[] = keyframesMap[param] ?? [];
   const totalCount = Object.values(keyframesMap).reduce((sum, arr) => sum + arr.length, 0);
-  const curve: CubicCurve = activeShot.easingCurve ?? DEFAULT_CURVE;
+  const shotCurve: CubicCurve = activeShot.easingCurve ?? DEFAULT_CURVE;
+  const selectedIdx = selectedKfTime !== null ? list.findIndex(k => k.time === selectedKfTime) : -1;
+  const editingSegment = selectedIdx >= 0 && selectedIdx < list.length - 1;
+  const activeCurve: CubicCurve = editingSegment ? (list[selectedIdx].curve ?? shotCurve) : shotCurve;
+  const curveLabel = editingSegment
+    ? `Segment ${Math.round(list[selectedIdx].time * 100)}% → ${Math.round(list[selectedIdx + 1].time * 100)}% curve`
+    : 'Default interpolation curve';
 
   const updateShot = (updater: (shot: typeof activeShot) => typeof activeShot, commitNow = true) => {
     useProject.getState().mutate(s => ({
@@ -124,30 +131,38 @@ export function KeyframesSection() {
 
       {list.length > 0 ? (
         <div className="kf-list">
-          {list.map(kf => (
-            <div key={kf.time} className="kf-chip">
-              <button
-                type="button"
-                className="kf-chip-jump"
-                onClick={() => {
-                  const start = span?.start ?? 0;
-                  useClock.getState().pause();
-                  useClock.getState().seek(start + kf.time * duration);
-                }}
-                title="Seek playhead to this keyframe"
-              >
-                {Math.round(kf.time * 100)}% · {kf.value}
-              </button>
-              <button
-                type="button"
-                className="kf-chip-del"
-                aria-label={`Delete keyframe at ${Math.round(kf.time * 100)}%`}
-                onClick={() => removeKeyframe(kf.time)}
-              >
-                <CloseIcon size={11} />
-              </button>
-            </div>
-          ))}
+          {list.map((kf, idx) => {
+            const isSel = selectedKfTime === kf.time;
+            const hasNext = idx < list.length - 1;
+            return (
+              <div key={kf.time} className={`kf-chip${isSel ? ' on' : ''}`}>
+                <button
+                  type="button"
+                  className="kf-chip-jump"
+                  onClick={() => {
+                    setSelectedKfTime(isSel ? null : kf.time);
+                    const start = span?.start ?? 0;
+                    useClock.getState().pause();
+                    useClock.getState().seek(start + kf.time * duration);
+                  }}
+                  title={hasNext ? 'Seek and edit this segment easing curve' : 'Seek playhead to this keyframe'}
+                >
+                  {Math.round(kf.time * 100)}% · {kf.value}
+                </button>
+                <button
+                  type="button"
+                  className="kf-chip-del"
+                  aria-label={`Delete keyframe at ${Math.round(kf.time * 100)}%`}
+                  onClick={() => {
+                    if (isSel) setSelectedKfTime(null);
+                    removeKeyframe(kf.time);
+                  }}
+                >
+                  <CloseIcon size={11} />
+                </button>
+              </div>
+            );
+          })}
         </div>
       ) : (
         <p className="hint">
@@ -156,10 +171,38 @@ export function KeyframesSection() {
       )}
 
       <BezierCurveEditor
-        label="Interpolation curve"
-        value={curve}
-        onChange={next => updateShot(sh => ({ ...sh, easingCurve: next }), false)}
-        onCommit={next => updateShot(sh => ({ ...sh, easingCurve: next }), true)}
+        label={curveLabel}
+        value={activeCurve}
+        onChange={next => {
+          if (editingSegment && selectedKfTime !== null) {
+            updateShot(sh => ({
+              ...sh,
+              keyframes: {
+                ...(sh.keyframes ?? {}),
+                [param]: (sh.keyframes?.[param] ?? []).map(k =>
+                  k.time === selectedKfTime ? { ...k, curve: next } : k,
+                ),
+              },
+            }), false);
+          } else {
+            updateShot(sh => ({ ...sh, easingCurve: next }), false);
+          }
+        }}
+        onCommit={next => {
+          if (editingSegment && selectedKfTime !== null) {
+            updateShot(sh => ({
+              ...sh,
+              keyframes: {
+                ...(sh.keyframes ?? {}),
+                [param]: (sh.keyframes?.[param] ?? []).map(k =>
+                  k.time === selectedKfTime ? { ...k, curve: next } : k,
+                ),
+              },
+            }), true);
+          } else {
+            updateShot(sh => ({ ...sh, easingCurve: next }), true);
+          }
+        }}
       />
     </Section>
   );

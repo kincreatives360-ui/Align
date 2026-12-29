@@ -19,6 +19,9 @@ function getDb(): Promise<IDBPDatabase> {
           db.createObjectStore(PROJECT_STORE, { keyPath: 'id' });
         }
       },
+    }).catch(err => {
+      dbPromise = null;
+      throw err;
     });
   }
   return dbPromise;
@@ -95,14 +98,4 @@ export async function getAllProjects(): Promise<StoredProject[]> {
 export async function deleteProject(id: string): Promise<void> {
   const db = await getDb();
   await db.delete(PROJECT_STORE, id);
-}
-
-/** Create an object URL for a stored media item. */
-export function createObjectUrl(item: StoredMediaItem): string {
-  return URL.createObjectURL(item.blob);
-}
-
-/** Revoke an object URL. */
-export function revokeObjectUrl(url: string): void {
-  URL.revokeObjectURL(url);
 }

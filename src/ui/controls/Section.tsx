@@ -49,26 +49,21 @@ export function Section({
 
   return (
     <section className={cls}>
-      <div
-        className="sh"
-        role="button"
-        tabIndex={0}
-        aria-expanded={open}
-        onClick={() => useUi.getState().toggleSection(id)}
-        onKeyDown={e => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
-            useUi.getState().toggleSection(id);
-          }
-        }}
-      >
-        <span className="chev">
-          <ChevronIcon />
-        </span>
-        <div className="tt">
-          <div className="t1">{title}</div>
-          {subtitle && <div className="t2">{subtitle}</div>}
-        </div>
+      <div className="sh">
+        <button
+          type="button"
+          className="sh-btn"
+          aria-expanded={open}
+          onClick={() => useUi.getState().toggleSection(id)}
+        >
+          <span className="chev" aria-hidden="true">
+            <ChevronIcon />
+          </span>
+          <span className="tt">
+            <span className="t1">{title}</span>
+            {subtitle && <span className="t2">{subtitle}</span>}
+          </span>
+        </button>
 
         {onToggle !== undefined && (
           <Switch checked={!!toggleOn} label={title} onChange={onToggle} />
@@ -80,10 +75,7 @@ export function Section({
             className="ib ghost sm"
             title={`Reset ${title}`}
             aria-label={`Reset ${title}`}
-            onClick={e => {
-              e.stopPropagation();
-              onReset();
-            }}
+            onClick={() => onReset()}
           >
             <ResetIcon />
           </button>

@@ -10,6 +10,10 @@ import type { MediaItem } from '../state/types';
 const urls = new Map<string, string>();
 
 export function putUrl(id: string, url: string): void {
+  const prev = urls.get(id);
+  if (prev && prev !== url) {
+    URL.revokeObjectURL(prev);
+  }
   urls.set(id, url);
 }
 

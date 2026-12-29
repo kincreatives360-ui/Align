@@ -155,6 +155,34 @@ export function ExportVideoSettings() {
           </div>
         </Row>
 
+        <Row label="2× Sharp">
+          <Switch
+            checked={Boolean(state.export.supersample)}
+            label="2x supersampled anti-aliased export"
+            onChange={v => set('export.supersample', v)}
+          />
+        </Row>
+
+        {format === 'webm' && (
+          <Row label="Transparent">
+            <Switch
+              checked={Boolean(state.export.alpha)}
+              label="Transparent WebM alpha channel"
+              onChange={v => set('export.alpha', v)}
+            />
+          </Row>
+        )}
+
+        {state.audio && (
+          <Row label="Audio">
+            <Switch
+              checked={state.export.includeAudio !== false}
+              label="Mux timeline audio track into video"
+              onChange={v => set('export.includeAudio', v)}
+            />
+          </Row>
+        )}
+
       </>}
 
       <Slider

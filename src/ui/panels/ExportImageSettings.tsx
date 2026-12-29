@@ -4,6 +4,9 @@ import { Row } from '../controls/Row';
 import { Switch } from '../controls/Toggle';
 import { CopyIcon } from '../icons/CopyIcon';
 import { copyFramePng } from '../../export/copyPng';
+import { buildShotLottie, buildShotSvg } from '../../export/vectorExport';
+import { download } from '../../engine/export';
+import { toast } from '../../state/toastStore';
 import { ExportRunButton } from './ExportRunButton';
 
 const FORMATS = [
@@ -87,6 +90,37 @@ export function ExportImageSettings() {
       >
         <CopyIcon /> Copy frame to clipboard
       </button>
+
+      <div className="order-row mt-sm">
+        <button
+          type="button"
+          className="ib order-flex"
+          title="Export active shot's vector, text, and shape layers as SVG"
+          onClick={async () => {
+            const state = useProject.getState().state;
+            const svg = buildShotSvg(state, width, height);
+            const slug = (state.name || 'align').replace(/[^\w-]+/g, '-');
+            await download(new Blob([svg], { type: 'image/svg+xml' }), `${slug}.svg`);
+            toast('Exported SVG');
+          }}
+        >
+          Export SVG
+        </button>
+        <button
+          type="button"
+          className="ib order-flex"
+          title="Export active shot's 2D vector, shape, and text layers as Lottie JSON"
+          onClick={async () => {
+            const state = useProject.getState().state;
+            const lottie = buildShotLottie(state, width, height);
+            const slug = (state.name || 'align').replace(/[^\w-]+/g, '-');
+            await download(new Blob([JSON.stringify(lottie, null, 2)], { type: 'application/json' }), `${slug}.lottie.json`);
+            toast('Exported Lottie JSON');
+          }}
+        >
+          Export Lottie
+        </button>
+      </div>
     </Section>
   );
 }

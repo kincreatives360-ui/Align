@@ -6,8 +6,10 @@ import type { ShotSpan } from '../../engine/timing';
 import { snapTime } from '../../engine/timelineSnap';
 import type { ShotLayer } from '../../state/types';
 import { byId } from '../../templates/registry';
-import { createShapeLayer, createStyleLayer, createTextLayer } from '../../state/layerDefaults';
+import { createShapeLayer, createStyleLayer, createTextLayer, createVectorLayer, nextLayerId } from '../../state/layerDefaults';
+import { toast } from '../../state/toastStore';
 import { EyeIcon, EyeOffIcon } from '../icons/EyeIcon';
+import { LockIcon } from '../icons/LockIcon';
 import { CloseIcon } from '../icons/CloseIcon';
 
 interface Props {
@@ -17,14 +19,6 @@ interface Props {
   snapTargets?: number[];
   snapThreshold?: number;
   shotInterior?: boolean;
-}
-
-interface Props {
-  activeSpan: ShotSpan | undefined;
-  totalDuration: number;
-  trackWidthPx: number;
-  snapTargets?: number[];
-  snapThreshold?: number;
 }
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
@@ -70,6 +64,7 @@ export function TimelineLayerTracks({
     e.stopPropagation();
     e.preventDefault();
     useUi.getState().setSelectedLayerId(layer.id);
+    if (layer.locked) return;
     const startX = e.clientX;
     const initStart = layer.start;
     const initEnd = layer.end;
@@ -120,16 +115,32 @@ export function TimelineLayerTracks({
     const onUp = () => {
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+      window.removeEventListener('blur', onUp);
       useProject.getState().commit();
     };
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+    window.addEventListener('blur', onUp);
   };
+
+  const copiedLayer = useUi(s => s.copiedLayer);
 
   const addLayer = (layer: ShotLayer) => {
     updateShotLayers(prev => [...prev, layer]);
     useUi.getState().setSelectedLayerId(layer.id);
     useUi.getState().setRightTab('visual');
+  };
+
+  const pasteLayer = () => {
+    if (!copiedLayer) return;
+    addLayer({
+      ...structuredClone(copiedLayer),
+      id: nextLayerId(copiedLayer.kind.slice(0, 3)),
+      name: `${copiedLayer.name} copy`,
+    });
+    toast(`Pasted "${copiedLayer.name}"`);
   };
 
   return (
@@ -140,7 +151,13 @@ export function TimelineLayerTracks({
           <div className="tl-layers-add">
             <button type="button" className="chip" onClick={() => addLayer(createTextLayer('Kinetic Type'))}>+ Text</button>
             <button type="button" className="chip" onClick={() => addLayer(createShapeLayer('capsule'))}>+ Shape</button>
+            <button type="button" className="chip" onClick={() => addLayer(createVectorLayer('sparkle', 'Sparkle Sticker'))}>+ Sticker</button>
             <button type="button" className="chip" onClick={() => addLayer(createStyleLayer('halftone', false, 'Halftone'))}>+ Style</button>
+            {copiedLayer && (
+              <button type="button" className="chip on" onClick={pasteLayer} title={`Paste "${copiedLayer.name}"`}>
+                Paste
+              </button>
+            )}
           </div>
         </div>
       )}
@@ -204,6 +221,10 @@ export function TimelineLayerTracks({
                 {layer.visible ? <EyeIcon size={11} /> : <EyeOffIcon size={11} />}
               </button>
               <span className="tl-layer-lbl">{layer.name}</span>
+              {layer.animators.length > 0 && (
+                <span className="tl-layer-tag">{layer.animators.length} fx</span>
+              )}
+              {layer.locked && <LockIcon size={10} />}
               <span className="tl-layer-tag">{layer.kind === 'shader' ? 'style' : layer.kind}</span>
               <button
                 type="button"

@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { useProject } from '../../state/store';
 import { useUi } from '../../state/uiStore';
 import { useClock } from '../../state/clockStore';
+import { toast } from '../../state/toastStore';
 import { sequenceTimeline } from '../../engine/timing';
 import type { MorphSequence, TransitionDirection, TransitionKind } from '../../state/types';
 import { ChevronLeftIcon } from '../icons/ChevronLeftIcon';
@@ -183,6 +184,24 @@ export function TransitionPanel() {
             <PlayIcon size={13} />
             <span>Preview transition</span>
           </button>
+
+          {shots.length > 2 && (
+            <button
+              type="button"
+              className="ib ghost sm panel-full-center"
+              onClick={() => {
+                const clone = structuredClone(tr);
+                useProject.getState().mutate(s => ({
+                  ...s,
+                  shots: s.shots.map((sh, i) => (i === 0 ? sh : { ...sh, transitionIn: structuredClone(clone) })),
+                }));
+                useProject.getState().commit();
+                toast(`Applied ${tr.kind} transition to all shot joins`);
+              }}
+            >
+              Apply to all joins
+            </button>
+          )}
 
           <Section id="x-transition" title="Settings" flat>
             <Slider

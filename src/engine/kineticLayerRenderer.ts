@@ -50,6 +50,176 @@ export const MATERIAL_CATALOG: Array<{ id: CardMaterial; label: string; group: s
 
 const SCRAMBLE_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!@#$%&*';
 
+const svgImageCache = new Map<string, HTMLImageElement>();
+
+function getSvgImage(markup: string): HTMLImageElement | null {
+  if (typeof Image === 'undefined' || !markup.trim()) return null;
+  const cached = svgImageCache.get(markup);
+  if (cached) return cached.complete && cached.naturalWidth > 0 ? cached : null;
+  const img = new Image();
+  img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(markup)}`;
+  svgImageCache.set(markup, img);
+  return null;
+}
+
+function drawVectorLayerInstance(
+  ctx: CanvasRenderingContext2D,
+  layer: ShotLayer,
+  w: number,
+  h: number,
+  tInst: number,
+): void {
+  const vec = layer.vector;
+  if (!vec) return;
+  const size = Math.min(w, h) * 0.42;
+  const half = size * 0.5;
+  const spinDeg = (vec.spin ?? 0) * tInst;
+  const pulseAmp = vec.pulse ?? 0;
+  const pulseScale = pulseAmp > 0 ? 1 + Math.sin(tInst * Math.PI * 2.2) * pulseAmp : 1;
+
+  ctx.save();
+  if (spinDeg !== 0) ctx.rotate((spinDeg * Math.PI) / 180);
+  if (pulseScale !== 1) ctx.scale(pulseScale, pulseScale);
+
+  const primary = vec.color || '#ffffff';
+  const accent = vec.accentColor || '#0055ff';
+
+  if (vec.preset === 'path' && vec.points && vec.points.length > 1) {
+    const pts = vec.points;
+    ctx.beginPath();
+    ctx.moveTo(pts[0].x * w, pts[0].y * h);
+    for (let i = 1; i < pts.length - 1; i++) {
+      const mx = ((pts[i].x + pts[i + 1].x) * 0.5) * w;
+      const my = ((pts[i].y + pts[i + 1].y) * 0.5) * h;
+      ctx.quadraticCurveTo(pts[i].x * w, pts[i].y * h, mx, my);
+    }
+    const last = pts[pts.length - 1];
+    ctx.lineTo(last.x * w, last.y * h);
+    if (vec.closed) {
+      ctx.closePath();
+      ctx.fillStyle = accent;
+      ctx.fill();
+    }
+    ctx.strokeStyle = primary;
+    ctx.lineWidth = Math.max(1, (vec.strokeWidth ?? 4) * (Math.min(w, h) / 600));
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.stroke();
+    ctx.restore();
+    return;
+  }
+
+  if (vec.preset === 'custom' && vec.svgMarkup) {
+    const img = getSvgImage(vec.svgMarkup);
+    if (img) {
+      ctx.drawImage(img, -half, -half, size, size);
+    }
+    ctx.restore();
+    return;
+  }
+
+  switch (vec.preset) {
+    case 'sparkle': {
+      ctx.fillStyle = primary;
+      ctx.beginPath();
+      const spikes = 4;
+      for (let i = 0; i < spikes * 2; i++) {
+        const r = i % 2 === 0 ? half : half * 0.24;
+        const a = (i * Math.PI) / spikes - Math.PI / 2;
+        const px = Math.cos(a) * r;
+        const py = Math.sin(a) * r;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = accent;
+      ctx.beginPath();
+      ctx.arc(half * 0.55, -half * 0.55, half * 0.14, 0, Math.PI * 2);
+      ctx.fill();
+      break;
+    }
+    case 'badge-new': {
+      const bw = size * 1.15;
+      const bh = size * 0.48;
+      ctx.fillStyle = accent;
+      ctx.beginPath();
+      ctx.roundRect(-bw / 2, -bh / 2, bw, bh, bh / 2);
+      ctx.fill();
+      ctx.fillStyle = primary;
+      ctx.font = `700 ${Math.round(bh * 0.46)}px "Host Grotesk", system-ui, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText((vec.label || 'NEW').toUpperCase(), 0, 1);
+      break;
+    }
+    case 'arrow-burst': {
+      ctx.fillStyle = accent;
+      ctx.beginPath();
+      ctx.arc(0, 0, half, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = primary;
+      ctx.lineWidth = Math.max(3, size * 0.08);
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-half * 0.36, half * 0.36);
+      ctx.lineTo(half * 0.32, -half * 0.32);
+      ctx.moveTo(-half * 0.08, -half * 0.32);
+      ctx.lineTo(half * 0.32, -half * 0.32);
+      ctx.lineTo(half * 0.32, half * 0.08);
+      ctx.stroke();
+      break;
+    }
+    case 'vinyl': {
+      ctx.fillStyle = '#141418';
+      ctx.beginPath();
+      ctx.arc(0, 0, half, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.16)';
+      ctx.lineWidth = Math.max(1.5, size * 0.015);
+      for (const frac of [0.82, 0.68, 0.54]) {
+        ctx.beginPath();
+        ctx.arc(0, 0, half * frac, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.fillStyle = accent;
+      ctx.beginPath();
+      ctx.arc(0, 0, half * 0.34, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = primary;
+      ctx.beginPath();
+      ctx.arc(0, 0, half * 0.09, 0, Math.PI * 2);
+      ctx.fill();
+      break;
+    }
+    case 'star-seal': {
+      const pts = 12;
+      ctx.fillStyle = accent;
+      ctx.beginPath();
+      for (let i = 0; i < pts * 2; i++) {
+        const r = i % 2 === 0 ? half : half * 0.8;
+        const a = (i * Math.PI) / pts;
+        const px = Math.cos(a) * r;
+        const py = Math.sin(a) * r;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fill();
+      if (vec.label) {
+        ctx.fillStyle = primary;
+        ctx.font = `700 ${Math.round(size * 0.2)}px "Host Grotesk", system-ui, sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(vec.label.toUpperCase(), 0, 1);
+      }
+      break;
+    }
+  }
+  ctx.restore();
+}
+
 function traceShapePath(
   ctx: CanvasRenderingContext2D,
   kind: ShapeKind,
@@ -563,6 +733,8 @@ export function renderShotLayers(
           ctx.drawImage(el, -mw / 2, -mh / 2, mw, mh);
           ctx.restore();
         }
+      } else if (layer.kind === 'vector' && layer.vector) {
+        drawVectorLayerInstance(ctx, layer, w, h, tInst);
       }
 
       ctx.restore();

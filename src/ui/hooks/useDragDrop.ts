@@ -1,10 +1,16 @@
 import { useEffect } from 'react';
 import { useDrop } from '../../state/dropStore';
 import { addFiles } from '../../media/ingest';
+import { openProject } from '../../state/projectFiles';
 import { toast } from '../../state/toastStore';
 
 const hasFiles = (e: DragEvent) =>
   Array.from(e.dataTransfer?.items ?? []).some(i => i.kind === 'file');
+
+const isProjectFile = (file: File) => {
+  const n = file.name.toLowerCase();
+  return n.endsWith('.align.zip') || n.endsWith('.aligncanvas.json') || n.endsWith('.json');
+};
 
 /**
  * Window-wide drag-and-drop and paste-to-import.
@@ -32,7 +38,13 @@ export function useDragDrop(): void {
       e.preventDefault();
       useDrop.getState().reset();
       const files = Array.from(e.dataTransfer?.files ?? []);
-      if (files.length) void addFiles(files);
+      if (!files.length) return;
+      const proj = files.find(isProjectFile);
+      if (proj) {
+        void openProject(proj);
+        return;
+      }
+      void addFiles(files);
     };
 
     const onPaste = (e: ClipboardEvent) => {

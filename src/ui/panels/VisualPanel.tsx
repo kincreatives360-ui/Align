@@ -5,10 +5,96 @@ import { sectionModified, type ControlSection } from '../../state/controls';
 import { BASE_SECTIONS } from './sections';
 import { PRESET_KEYS, STYLE_PRESETS, presetBg } from '../presets';
 import { CloseIcon } from '../icons/CloseIcon';
+import { toast } from '../../state/toastStore';
 import { loadCustomLooks, saveCustomLook, deleteCustomLook, type CustomLook } from '../../state/customLooks';
 import { Section } from '../controls/Section';
+import { ColorInput } from '../controls/ColorInput';
 import { ControlRenderer } from '../controls/ControlRenderer';
 import { BackgroundSectionControls } from './BackgroundSectionControls';
+import { getActiveShotIndex } from '../../state/shots';
+import type { ProjectState } from '../../state/types';
+
+function collectSceneColors(state: ProjectState): Array<{ hex: string; label: string }> {
+  const seen = new Map<string, string>();
+  const add = (hex: string | undefined, label: string) => {
+    if (!hex || !/^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(hex)) return;
+    const norm = hex.toLowerCase();
+    if (!seen.has(norm)) seen.set(norm, label);
+  };
+  const s = state.style;
+  if (!s.bg.transparent) {
+    add(s.bg.c[0], 'Background');
+    if (s.bg.mode !== 'solid') {
+      add(s.bg.c[1], 'BG 2');
+      add(s.bg.c[2], 'BG 3');
+    }
+  }
+  if (s.title.on) add(s.title.color, 'Title');
+  if (s.card.back === 'solid') add(s.card.backColor, 'Card back');
+  if (s.card.tintA > 0) add(s.card.tint, 'Card tint');
+  if (s.shadow.on) add(s.shadow.color, 'Shadow');
+  for (const ov of s.overlays ?? []) {
+    if (!ov.on) continue;
+    add(ov.color, ov.label || 'Overlay');
+    if (ov.kind !== 'text') add(ov.bgColor, `${ov.label || 'Overlay'} fill`);
+  }
+  const activeShot = state.shots[getActiveShotIndex(state)];
+  for (const l of activeShot?.layers ?? []) {
+    if (!l.visible) continue;
+    if (l.text) add(l.text.color, l.name);
+    if (l.shape) add(l.shape.color, l.name);
+    if (l.vector) {
+      add(l.vector.color, l.name);
+      add(l.vector.accentColor, `${l.name} accent`);
+    }
+  }
+  return Array.from(seen.entries()).map(([hex, label]) => ({ hex, label }));
+}
+
+function replaceSceneColor(state: ProjectState, fromHex: string, toHex: string): ProjectState {
+  const match = (v?: string) => Boolean(v && v.toLowerCase() === fromHex);
+  const swap = (v: string) => (match(v) ? toHex : v);
+  const nextStyle = {
+    ...state.style,
+    bg: { ...state.style.bg, c: state.style.bg.c.map(swap) },
+    title: { ...state.style.title, color: swap(state.style.title.color) },
+    card: {
+      ...state.style.card,
+      backColor: swap(state.style.card.backColor),
+      tint: swap(state.style.card.tint),
+    },
+    shadow: { ...state.style.shadow, color: swap(state.style.shadow.color) },
+    overlays: (state.style.overlays ?? []).map(ov => ({
+      ...ov,
+      color: swap(ov.color),
+      bgColor: swap(ov.bgColor),
+    })),
+  };
+  const idx = getActiveShotIndex(state);
+  const nextShots = state.shots.map((sh, i) =>
+    i !== idx
+      ? sh
+      : {
+          ...sh,
+          style: nextStyle,
+          layers: (sh.layers ?? []).map(l => ({
+            ...l,
+            ...(l.text ? { text: { ...l.text, color: swap(l.text.color) } } : {}),
+            ...(l.shape ? { shape: { ...l.shape, color: swap(l.shape.color) } } : {}),
+            ...(l.vector
+              ? {
+                  vector: {
+                    ...l.vector,
+                    color: swap(l.vector.color),
+                    accentColor: l.vector.accentColor ? swap(l.vector.accentColor) : l.vector.accentColor,
+                  },
+                }
+              : {}),
+          })),
+        },
+  );
+  return { ...state, style: nextStyle, shots: nextShots };
+}
 
 const CAMERA_PRESETS = [
   { id: 'iso', label: 'Isometric', fov: 28, zoom: 1, orbit: 35, tilt: -22 },
@@ -162,8 +248,9 @@ export function VisualPanel() {
         <div className="grp-h">My looks</div>
         <div className="mylook-save">
           <input
-            className="ti"
+            className="txt"
             type="text"
+            aria-label="Look name"
             placeholder="Name this look…"
             value={lookName}
             onChange={e => setLookName(e.target.value)}
@@ -210,9 +297,65 @@ export function VisualPanel() {
             ))}
           </div>
         )}
+        {state.shots.length > 1 && (
+          <button
+            type="button"
+            className="ib ghost sm mt-xs panel-full-center"
+            onClick={() => {
+              const src = useProject.getState().state.style;
+              useProject.getState().mutate(s => ({
+                ...s,
+                shots: s.shots.map(sh => ({
+                  ...sh,
+                  style: {
+                    ...structuredClone(src),
+                    title: { ...structuredClone(src.title), text: sh.style.title.text },
+                    labels: {
+                      ...structuredClone(src.labels),
+                      tl: sh.style.labels.tl,
+                      tr: sh.style.labels.tr,
+                      bl: sh.style.labels.bl,
+                      br: sh.style.labels.br,
+                    },
+                    logo: { ...structuredClone(src.logo), id: sh.style.logo.id },
+                  },
+                })),
+              }));
+              useProject.getState().commit();
+              toast(`Copied look to all ${state.shots.length} shots`);
+            }}
+          >
+            Copy look to all {state.shots.length} shots
+          </button>
+        )}
       </div>
 
       {BASE_SECTIONS.map(renderSection)}
+
+      {(() => {
+        const sceneColors = collectSceneColors(state);
+        if (sceneColors.length === 0) return null;
+        return (
+          <Section
+            id="v-colors"
+            title="Selected colours"
+            subtitle={`${sceneColors.length} active in shot`}
+            flat
+          >
+            {sceneColors.map(({ hex, label }) => (
+              <ColorInput
+                key={`${hex}-${label}`}
+                def={{ type: 'color', path: `scene.color.${hex}`, label, def: hex }}
+                value={hex}
+                onChange={nextHex => {
+                  useProject.getState().mutate(s => replaceSceneColor(s, hex, nextHex));
+                }}
+                onCommit={() => useProject.getState().commit()}
+              />
+            ))}
+          </Section>
+        );
+      })()}
     </>
   );
 }

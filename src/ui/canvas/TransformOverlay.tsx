@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import { useProject } from '../../state/store';
 import { useUi } from '../../state/uiStore';
@@ -65,6 +65,9 @@ function shotLayerBox(layer: ShotLayer): Box {
   } else if (layer.kind === 'media') {
     w = clamp(0.6 * sc, 0.05, 0.95);
     h = clamp(0.6 * sc, 0.05, 0.95);
+  } else if (layer.kind === 'vector') {
+    w = clamp(0.42 * sc, 0.06, 0.95);
+    h = clamp(0.42 * sc, 0.06, 0.95);
   } else if (layer.kind === 'text' && layer.text) {
     const textLen = Math.max(3, layer.text.content.length);
     w = clamp(textLen * layer.text.size * 0.55 * sc, 0.1, 0.92);
@@ -88,6 +91,7 @@ export function TransformOverlay({ getDesc }: { getDesc?: () => FrameDescriptor 
   const sel = useUi(s => s.canvasSelection);
   const state = useProject(s => s.state);
   const overlayRef = useRef<HTMLDivElement>(null);
+  const [editingText, setEditingText] = useState<string | null>(null);
   const dragRef = useRef<{
     mode: 'move' | 'scale' | 'rotate';
     startX: number;
@@ -372,13 +376,63 @@ export function TransformOverlay({ getDesc }: { getDesc?: () => FrameDescriptor 
     useProject.getState().commit();
   };
 
+  const getEditableText = (): string | null => {
+    if (!sel) return null;
+    if (sel.kind === 'title') return state.style.title.text ?? '';
+    if (sel.kind === 'overlay') {
+      const ov = (state.style.overlays ?? []).find(o => o.id === sel.id);
+      if (ov && (ov.kind === 'text' || ov.kind === 'pill')) return ov.text ?? '';
+    }
+    if (sel.kind === 'shot-layer') {
+      const activeIdx = getActiveShotIndex(state);
+      const layer = (state.shots[activeIdx]?.layers ?? []).find(l => l.id === sel.id);
+      if (layer?.kind === 'text' && layer.text) return layer.text.content;
+    }
+    return null;
+  };
+
+  const commitInlineText = (value: string) => {
+    if (!sel) return;
+    if (sel.kind === 'title') {
+      useProject.getState().set('style.title.text', value);
+      useProject.getState().commit();
+    } else if (sel.kind === 'overlay') {
+      useProject.getState().mutate(s => ({
+        ...s,
+        style: {
+          ...s.style,
+          overlays: (s.style.overlays ?? []).map(o => (o.id === sel.id ? { ...o, text: value } : o)),
+        },
+      }));
+      useProject.getState().commit();
+    } else if (sel.kind === 'shot-layer') {
+      const activeIdx = getActiveShotIndex(useProject.getState().state);
+      useProject.getState().mutate(s => ({
+        ...s,
+        shots: s.shots.map((sh, i) =>
+          i === activeIdx
+            ? {
+                ...sh,
+                layers: (sh.layers ?? []).map(l =>
+                  l.id === sel.id && l.text ? { ...l, name: value.slice(0, 22) || l.name, text: { ...l.text, content: value } } : l,
+                ),
+              }
+            : sh,
+        ),
+      }));
+      useProject.getState().commit();
+    }
+    setEditingText(null);
+  };
+
   const leftPct = (box.cx - box.w / 2) * 100;
   const topPct = (box.cy - box.h / 2) * 100;
   const widthPct = box.w * 100;
   const heightPct = box.h * 100;
+  const canEditInline = getEditableText() !== null;
 
   return (
-    <div ref={overlayRef} className="xf-overlay" aria-hidden="true">
+    <div ref={overlayRef} className="xf-overlay" aria-hidden={editingText === null}>
       <div
         className="xf-box"
         style={{
@@ -388,11 +442,46 @@ export function TransformOverlay({ getDesc }: { getDesc?: () => FrameDescriptor 
           height: `${heightPct}%`,
           transform: box.rotation ? `rotate(${box.rotation}deg)` : undefined,
         }}
-        onPointerDown={e => startDrag('move', e)}
+        title={canEditInline ? 'Drag to move · Double-click to edit text' : 'Drag to move'}
+        onPointerDown={e => {
+          if (editingText !== null) return;
+          if (sel?.kind === 'shot-layer') {
+            const activeIdx = getActiveShotIndex(state);
+            const l = (state.shots[activeIdx]?.layers ?? []).find(x => x.id === sel.id);
+            if (l?.locked) return;
+          }
+          startDrag('move', e);
+        }}
         onPointerMove={onMove}
         onPointerUp={endDrag}
         onPointerCancel={endDrag}
+        onDoubleClick={e => {
+          const cur = getEditableText();
+          if (cur === null) return;
+          e.stopPropagation();
+          setEditingText(cur);
+        }}
       >
+        {editingText !== null && (
+          <input
+            className="txt xf-inline-input"
+            aria-label="Edit on-canvas text"
+            autoFocus
+            value={editingText}
+            onPointerDown={e => e.stopPropagation()}
+            onChange={e => setEditingText(e.target.value)}
+            onBlur={() => commitInlineText(editingText)}
+            onKeyDown={e => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                commitInlineText(editingText);
+              } else if (e.key === 'Escape') {
+                e.preventDefault();
+                setEditingText(null);
+              }
+            }}
+          />
+        )}
         {box.canRotate && (
           <>
             <span className="xf-rotate-line" />

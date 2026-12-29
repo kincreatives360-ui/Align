@@ -51,6 +51,9 @@ function classify(file: File): 'image' | 'video' | null {
   return null;
 }
 
+const MAX_ZIP_FILES = 100;
+const MAX_ZIP_BYTES = 250 * 1024 * 1024;
+
 async function expandZipFiles(files: Iterable<File>): Promise<File[]> {
   const expanded: File[] = [];
   for (const file of files) {
@@ -63,12 +66,25 @@ async function expandZipFiles(files: Iterable<File>): Promise<File[]> {
       continue;
     }
     try {
-      const entries = unzipSync(new Uint8Array(await file.arrayBuffer()));
+      let acceptedCount = 0;
+      let totalBytes = 0;
+      const entries = unzipSync(new Uint8Array(await file.arrayBuffer()), {
+        filter(info) {
+          if (info.name.endsWith('/') || info.name.includes('__MACOSX/')) return false;
+          const base = info.name.split('/').pop() ?? info.name;
+          if (!base || base.startsWith('.')) return false;
+          const ext = base.split('.').pop()?.toLowerCase() ?? '';
+          if (!EXT_MIME[ext]) return false;
+          if (acceptedCount >= MAX_ZIP_FILES) return false;
+          if (totalBytes + info.originalSize > MAX_ZIP_BYTES) return false;
+          acceptedCount += 1;
+          totalBytes += info.originalSize;
+          return true;
+        },
+      });
       const names = Object.keys(entries).sort();
       for (const name of names) {
-        if (name.endsWith('/') || name.includes('__MACOSX/')) continue;
         const base = name.split('/').pop() ?? name;
-        if (!base || base.startsWith('.')) continue;
         const ext = base.split('.').pop()?.toLowerCase() ?? '';
         const mime = EXT_MIME[ext];
         if (!mime) continue;

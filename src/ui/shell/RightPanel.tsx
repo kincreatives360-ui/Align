@@ -15,11 +15,11 @@ export function RightPanel() {
   const rightOpen = useUi(s => s.rightOpen);
   const transitionShotId = useUi(s => s.transitionShotId);
   const selectedLayerId = useUi(s => s.selectedLayerId);
-  const project = useProject(s => s.state);
-  const activeShot = project.shots[getActiveShotIndex(project)];
-  const selectedLayer = selectedLayerId
-    ? (activeShot?.layers ?? []).find(l => l.id === selectedLayerId) ?? null
-    : null;
+  const selectedLayer = useProject(s => {
+    if (!selectedLayerId) return null;
+    const activeShot = s.state.shots[getActiveShotIndex(s.state)];
+    return (activeShot?.layers ?? []).find(l => l.id === selectedLayerId) ?? null;
+  });
 
   if (!rightOpen && !transitionShotId) return null;
 
@@ -33,9 +33,13 @@ export function RightPanel() {
     const onUp = () => {
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+      window.removeEventListener('blur', onUp);
     };
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+    window.addEventListener('blur', onUp);
   };
 
   return (

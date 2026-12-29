@@ -187,8 +187,9 @@ export function OverlaysSection() {
               {(active.kind === 'text' || active.kind === 'pill') && (
                 <Row label="Text">
                   <input
-                    className="ti"
+                    className="txt"
                     type="text"
+                    aria-label="Overlay text"
                     value={active.text}
                     onChange={e => patchActive({ text: e.target.value }, false)}
                     onBlur={() => useProject.getState().commit()}

@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "marquee",
+        "value": "*",
+        "files": [
+          "index.html"
+        ],
+        "createdAt": "2026-12-29T12:03:03.917Z",
+        "reason": "Indeterminate boot-screen progress bar, not a text marquee"
+      }
+    ]
+  }
+}

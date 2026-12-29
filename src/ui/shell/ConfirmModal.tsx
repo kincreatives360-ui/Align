@@ -14,13 +14,13 @@ export function ConfirmModal() {
 
   return (
     <>
-      <h3>{payload.title}</h3>
+      <h3 id="modal-title">{payload.title}</h3>
       {payload.body && <p className="mp">{payload.body}</p>}
       <div className="modal-actions">
-        <button className="ib" onClick={close}>
+        <button type="button" className="ib" onClick={close}>
           Cancel
         </button>
-        <button className="btn-primary danger" onClick={confirm}>
+        <button type="button" className="btn-primary danger" onClick={confirm}>
           {payload.confirmLabel ?? 'Confirm'}
         </button>
       </div>

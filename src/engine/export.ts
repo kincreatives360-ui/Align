@@ -1,18 +1,25 @@
 // Exports. Video and sequences render every frame at an exact timestamp, so the output is frame-perfect
 // at any fps regardless of how long each frame takes to draw.
 
-const CDN = {
-  mp4: 'https://cdn.jsdelivr.net/npm/mp4-muxer@5.1.3/+esm',
-  webm: 'https://cdn.jsdelivr.net/npm/webm-muxer@5.0.3/+esm',
-  gif: 'https://cdn.jsdelivr.net/npm/gifenc@1.0.3/+esm',
-  zip: 'https://cdn.jsdelivr.net/npm/fflate@0.8.2/+esm',
-};
+import { zipSync } from 'fflate';
 
-const libs: Record<string, Promise<any>> = {};
+type EncoderLibKey = 'mp4' | 'webm' | 'gif';
+const libs: Partial<Record<EncoderLibKey, Promise<any>>> = {};
 
-async function lib(k: string): Promise<any> {
-  if (!libs[k]) libs[k] = import(/* @vite-ignore */ CDN[k as keyof typeof CDN]);
-  return libs[k];
+async function lib(k: EncoderLibKey): Promise<any> {
+  if (!libs[k]) {
+    const loader =
+      k === 'mp4'
+        ? () => import('mp4-muxer')
+        : k === 'webm'
+          ? () => import('webm-muxer')
+          : () => import('gifenc');
+    libs[k] = loader().catch(err => {
+      delete libs[k];
+      throw err;
+    });
+  }
+  return libs[k]!;
 }
 
 export const QUALITY = { low: .05, medium: .09, high: .14, max: .22 };
@@ -22,15 +29,137 @@ export const canEncode = (): boolean => 'VideoEncoder' in window && 'VideoFrame'
 export const bitrateFor = (W: number, H: number, fps: number, q: string): number =>
   Math.min(150e6, Math.max(2e6, W * H * fps * (QUALITY[q as keyof typeof QUALITY] || .14)));
 
-async function pickConfig(format: string, W: number, H: number, fps: number, bitrate: number): Promise<VideoEncoderConfig | null> {
+async function pickConfig(
+  format: string,
+  W: number,
+  H: number,
+  fps: number,
+  bitrate: number,
+  alpha = false,
+): Promise<VideoEncoderConfig | null> {
   const list = format === 'webm'
     ? ['vp09.00.51.08', 'vp09.00.41.08', 'vp09.00.31.08', 'vp8']
     : ['avc1.640034', 'avc1.640033', 'avc1.640032', 'avc1.64002a', 'avc1.640028', 'avc1.4d0034', 'avc1.42003e', 'avc1.42001f'];
   for (const codec of list) {
-    const c: VideoEncoderConfig = { codec, width: W, height: H, bitrate, framerate: fps, latencyMode: 'quality' };
+    const c: VideoEncoderConfig = {
+      codec,
+      width: W,
+      height: H,
+      bitrate,
+      framerate: fps,
+      latencyMode: 'quality',
+      ...(format === 'webm' && alpha ? { alpha: 'keep' as const } : {}),
+    };
     try { if ((await VideoEncoder.isConfigSupported(c)).supported) return c; } catch (e) {}
   }
   return null;
+}
+
+export interface ExportAudioInput {
+  blob: Blob;
+  volume: number;
+  offset: number;
+}
+
+async function decodeAudioForExport(
+  audio: ExportAudioInput,
+  duration: number,
+  targetSampleRate?: number,
+): Promise<{ sampleRate: number; numberOfChannels: number; channels: Float32Array[]; totalFrames: number } | null> {
+  if (typeof AudioEncoder === 'undefined' || typeof AudioData === 'undefined') return null;
+  const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!AudioCtx) return null;
+  const ctx = new AudioCtx();
+  try {
+    let decoded = await ctx.decodeAudioData(await audio.blob.arrayBuffer());
+    const numberOfChannels = Math.min(2, Math.max(1, decoded.numberOfChannels));
+    if (
+      targetSampleRate &&
+      decoded.sampleRate !== targetSampleRate &&
+      typeof OfflineAudioContext !== 'undefined'
+    ) {
+      const targetLen = Math.max(1, Math.ceil(decoded.duration * targetSampleRate));
+      const offline = new OfflineAudioContext(numberOfChannels, targetLen, targetSampleRate);
+      const srcNode = offline.createBufferSource();
+      srcNode.buffer = decoded;
+      srcNode.connect(offline.destination);
+      srcNode.start(0);
+      decoded = await offline.startRendering();
+    }
+    const sampleRate = decoded.sampleRate;
+    const totalFrames = Math.max(1, Math.floor(duration * sampleRate));
+    const startOffset = Math.max(0, Math.floor((audio.offset || 0) * sampleRate));
+    const vol = Math.max(0, Math.min(1, audio.volume));
+    const channels: Float32Array[] = [];
+    for (let ch = 0; ch < numberOfChannels; ch++) {
+      const src = decoded.getChannelData(Math.min(ch, decoded.numberOfChannels - 1));
+      const out = new Float32Array(totalFrames);
+      const srcLen = src.length;
+      if (srcLen > 0) {
+        for (let i = 0; i < totalFrames; i++) {
+          out[i] = src[(startOffset + i) % srcLen] * vol;
+        }
+      }
+      channels.push(out);
+    }
+    return { sampleRate, numberOfChannels, channels, totalFrames };
+  } catch {
+    return null;
+  } finally {
+    void ctx.close().catch(() => {});
+  }
+}
+
+async function encodeAudioTrack(
+  format: 'mp4' | 'webm',
+  muxer: any,
+  pcm: { sampleRate: number; numberOfChannels: number; channels: Float32Array[]; totalFrames: number },
+): Promise<void> {
+  const codec = format === 'webm' ? 'opus' : 'mp4a.40.2';
+  const cfg: AudioEncoderConfig = {
+    codec,
+    sampleRate: pcm.sampleRate,
+    numberOfChannels: pcm.numberOfChannels,
+    bitrate: 128_000,
+  };
+  try {
+    const support = await AudioEncoder.isConfigSupported(cfg);
+    if (!support.supported) return;
+  } catch {
+    return;
+  }
+
+  let audioErr: Error | null = null;
+  const aEnc = new AudioEncoder({
+    output: (chunk, meta) => muxer.addAudioChunk(chunk, meta),
+    error: e => { audioErr = e; },
+  });
+  try {
+    aEnc.configure(cfg);
+    const chunkFrames = 4096;
+    for (let offset = 0; offset < pcm.totalFrames; offset += chunkFrames) {
+      if (audioErr) throw audioErr;
+      const frames = Math.min(chunkFrames, pcm.totalFrames - offset);
+      const planar = new Float32Array(frames * pcm.numberOfChannels);
+      for (let ch = 0; ch < pcm.numberOfChannels; ch++) {
+        planar.set(pcm.channels[ch].subarray(offset, offset + frames), ch * frames);
+      }
+      const data = new AudioData({
+        format: 'f32-planar',
+        sampleRate: pcm.sampleRate,
+        numberOfFrames: frames,
+        numberOfChannels: pcm.numberOfChannels,
+        timestamp: Math.round((offset / pcm.sampleRate) * 1e6),
+        data: planar,
+      });
+      aEnc.encode(data);
+      data.close();
+    }
+    await aEnc.flush();
+    if (audioErr) throw audioErr;
+  } finally {
+    aEnc.close();
+  }
 }
 
 const tick = (): Promise<void> => new Promise(r => setTimeout(r, 0));
@@ -39,10 +168,14 @@ export interface ExportVideoOptions {
   format: 'mp4' | 'webm';
   W: number;
   H: number;
+  renderW?: number;
+  renderH?: number;
   fps: number;
   quality: string;
   duration: number;
   motionBlurSamples?: number;
+  alpha?: boolean;
+  audio?: ExportAudioInput | null;
   onProgress?: (p: number) => void;
   signal?: AbortSignal;
 }
@@ -107,28 +240,49 @@ function makeResult(blob: Blob, mimeType: string, filename: string): ExportResul
 
 export async function exportVideo(
   app: AppLike,
-  { format, W, H, fps, quality, duration, motionBlurSamples = 1, onProgress, signal }: ExportVideoOptions
+  { format, W, H, renderW = W, renderH = H, fps, quality, duration, motionBlurSamples = 1, alpha = false, audio = null, onProgress, signal }: ExportVideoOptions
 ): Promise<ExportResult> {
   if (!canEncode()) throw new Error('This browser has no WebCodecs video encoder. Use Chrome, Edge or a recent Safari.');
   const bitrate = bitrateFor(W, H, fps, quality);
-  const config = await pickConfig(format, W, H, fps, bitrate);
+  const config = await pickConfig(format, W, H, fps, bitrate, alpha);
   if (!config) throw new Error(`${format.toUpperCase()} at ${W}×${H} isn't supported by this browser's encoder. Try a lower resolution or the other format.`);
+  const pcm = audio ? await decodeAudioForExport(audio, duration, format === 'webm' ? 48000 : undefined) : null;
   const M = await lib(format === 'webm' ? 'webm' : 'mp4');
   const muxer = format === 'webm'
-    ? new M.Muxer({ target: new M.ArrayBufferTarget(), video: { codec: config.codec.startsWith('vp8') ? 'V_VP8' : 'V_VP9', width: W, height: H, frameRate: fps } })
-    : new M.Muxer({ target: new M.ArrayBufferTarget(), video: { codec: 'avc', width: W, height: H, frameRate: fps }, fastStart: 'in-memory' });
+    ? new M.Muxer({
+        target: new M.ArrayBufferTarget(),
+        video: {
+          codec: config.codec.startsWith('vp8') ? 'V_VP8' : 'V_VP9',
+          width: W,
+          height: H,
+          frameRate: fps,
+          ...(alpha ? { alpha: true } : {}),
+        },
+        ...(pcm ? { audio: { codec: 'A_OPUS', numberOfChannels: pcm.numberOfChannels, sampleRate: pcm.sampleRate } } : {}),
+      })
+    : new M.Muxer({
+        target: new M.ArrayBufferTarget(),
+        video: { codec: 'avc', width: W, height: H, frameRate: fps },
+        ...(pcm ? { audio: { codec: 'aac', numberOfChannels: pcm.numberOfChannels, sampleRate: pcm.sampleRate } } : {}),
+        fastStart: 'in-memory',
+      });
   let failure: Error | null = null;
   const enc = new VideoEncoder({
     output: (chunk, meta) => muxer.addVideoChunk(chunk, meta),
     error: e => { failure = e; }
   });
   const samples = Math.max(1, Math.min(8, Math.round(motionBlurSamples)));
-  const accumCanvas = samples > 1 ? document.createElement('canvas') : null;
-  if (accumCanvas) {
-    accumCanvas.width = W;
-    accumCanvas.height = H;
+  const needsDownsample = renderW !== W || renderH !== H;
+  const outCanvas = (samples > 1 || needsDownsample) ? document.createElement('canvas') : null;
+  if (outCanvas) {
+    outCanvas.width = W;
+    outCanvas.height = H;
   }
-  const accumCtx = accumCanvas ? accumCanvas.getContext('2d') : null;
+  const outCtx = outCanvas ? outCanvas.getContext('2d') : null;
+  if (outCtx) {
+    outCtx.imageSmoothingEnabled = true;
+    outCtx.imageSmoothingQuality = 'high';
+  }
 
   try {
     enc.configure(config);
@@ -139,18 +293,26 @@ export async function exportVideo(
       if (signal?.aborted) { throw new DOMException('Export cancelled', 'AbortError'); }
       if (failure) throw failure;
       const baseT = i / fps;
-      if (samples > 1 && accumCanvas && accumCtx) {
-        accumCtx.clearRect(0, 0, W, H);
+      if (samples > 1 && outCanvas && outCtx) {
+        outCtx.clearRect(0, 0, W, H);
         for (let s = 0; s < samples; s++) {
           const offset = ((s + 0.5) / samples - 0.5) * shutter;
           const st = Math.max(0, baseT + offset);
           await prep(st);
-          app.drawExport(st, W, H);
-          accumCtx.globalAlpha = 1 / (s + 1);
-          accumCtx.drawImage(app.canvas, 0, 0, W, H);
+          app.drawExport(st, renderW, renderH);
+          outCtx.globalAlpha = 1 / (s + 1);
+          outCtx.drawImage(app.canvas, 0, 0, W, H);
         }
-        accumCtx.globalAlpha = 1;
-        const vf = new VideoFrame(accumCanvas, { timestamp: Math.round(i * 1e6 / fps), duration: Math.round(1e6 / fps) });
+        outCtx.globalAlpha = 1;
+        const vf = new VideoFrame(outCanvas, { timestamp: Math.round(i * 1e6 / fps), duration: Math.round(1e6 / fps) });
+        enc.encode(vf, { keyFrame: i % (fps * 2) === 0 });
+        vf.close();
+      } else if (needsDownsample && outCanvas && outCtx) {
+        await prep(baseT);
+        app.drawExport(baseT, renderW, renderH);
+        outCtx.clearRect(0, 0, W, H);
+        outCtx.drawImage(app.canvas, 0, 0, W, H);
+        const vf = new VideoFrame(outCanvas, { timestamp: Math.round(i * 1e6 / fps), duration: Math.round(1e6 / fps) });
         enc.encode(vf, { keyFrame: i % (fps * 2) === 0 });
         vf.close();
       } else {
@@ -165,6 +327,9 @@ export async function exportVideo(
     }
     await enc.flush();
     if (failure) throw failure;
+    if (pcm) {
+      await encodeAudioTrack(format, muxer, pcm);
+    }
     muxer.finalize();
     onProgress?.(1);
     return makeResult(new Blob([muxer.target.buffer], { type: format === 'webm' ? 'video/webm' : 'video/mp4' }), format === 'webm' ? 'video/webm' : 'video/mp4', `align-${Date.now()}.${format}`);
@@ -217,8 +382,7 @@ export async function exportSequence(
   app: AppLike,
   { W, H, fps, duration, transparent, onProgress, signal }: ExportSequenceOptions
 ): Promise<ExportResult> {
-  const { zipSync } = await lib('zip');
-  const files: Record<string, [Uint8Array, { level: number }]> = {};
+  const files: Record<string, [Uint8Array, { level: 0 }]> = {};
   const N = Math.max(1, Math.round(duration * fps));
   const prep = app.prepareFrame ?? (() => Promise.resolve());
   for (let i = 0; i < N; i++) {

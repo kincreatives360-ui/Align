@@ -290,7 +290,7 @@ export function SolarElementsSection() {
                                 )
                               }
                             >
-                              <img src={src} alt={`Layer: ${layerSummary(layer, idx)}`} />
+                              <img src={src} alt={`Layer: ${layerSummary(layer, idx)}`} loading="lazy" decoding="async" />
                             </button>
                           );
                         })}

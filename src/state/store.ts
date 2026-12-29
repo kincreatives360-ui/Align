@@ -340,7 +340,8 @@ export function seedHistory(): void {
  * path changed it — set, mutate, undo, redo or a file open. Snapshots store
  * only ids, so this is what makes an id resolvable again later.
  */
-useProject.subscribe(state => {
+useProject.subscribe((state, prev) => {
+  if (state.state.media === prev.state.media && state.state.shots === prev.state.shots) return;
   const images = [
     ...state.state.media.images,
     ...state.state.shots.flatMap(s => s.media.images),

@@ -19,11 +19,18 @@
       }
     </script>
 
+    <link rel="preload" href="/text-animations/fonts/HostGrotesk-Latin.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;600;700&family=Fraunces:opsz,wght@9..144,400..700&family=Instrument+Serif:ital@0;1&family=Inter:wght@100..900&family=JetBrains+Mono:wght@400;600&family=Manrope:wght@400;600;700&family=Oswald:wght@500;700&family=Outfit:wght@400;600;700&family=Playfair+Display:wght@400;700&family=Poppins:wght@400;600;700&family=Sora:wght@400;600;700&family=Space+Grotesk:wght@400;600;700&family=Space+Mono:wght@400;700&family=Syne:wght@400;600;700;800&family=Unbounded:wght@400;600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&display=swap"
       rel="stylesheet"
+    />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;600;700&family=Fraunces:opsz,wght@9..144,400..700&family=Instrument+Serif:ital@0;1&family=Manrope:wght@400;600;700&family=Oswald:wght@500;700&family=Outfit:wght@400;600;700&family=Playfair+Display:wght@400;700&family=Poppins:wght@400;600;700&family=Sora:wght@400;600;700&family=Space+Grotesk:wght@400;600;700&family=Space+Mono:wght@400;700&family=Syne:wght@400;600;700;800&family=Unbounded:wght@400;600;700&display=swap"
+      rel="stylesheet"
+      media="print"
+      onload="this.media='all'"
     />
 
     <style>
@@ -35,7 +42,7 @@
         --boot-line: #232327;
         --boot-text: #ececef;
         --boot-dim: #8b8b93;
-        --boot-accent: #eac1ff;
+        --boot-accent: #0055ff;
         --boot-shadow: 0 10px 40px rgba(0, 0, 0, 0.45);
       }
       [data-theme="light"] {
@@ -46,7 +53,7 @@
         --boot-line: #e4e4e8;
         --boot-text: #121214;
         --boot-dim: #767680;
-        --boot-accent: #eac1ff;
+        --boot-accent: #0055ff;
         --boot-shadow: 0 10px 36px rgba(20, 20, 30, 0.12);
       }
       html, body, #root {
@@ -54,7 +61,7 @@
         height: 100%;
         background: var(--boot-app);
         color: var(--boot-text);
-        font: 12.5px/1.4 Inter, system-ui, sans-serif;
+        font: 12.5px/1.4 "Host Grotesk", system-ui, sans-serif;
         -webkit-font-smoothing: antialiased;
       }
       .sr-only {
@@ -76,7 +83,7 @@
         place-items: center;
         padding: 24px;
         background:
-          radial-gradient(600px circle at 50% 42%, rgba(234, 193, 255, 0.06), transparent 65%),
+          radial-gradient(600px circle at 50% 42%, rgba(0, 85, 255, 0.08), transparent 65%),
           var(--boot-app);
       }
       .boot-card {
@@ -110,12 +117,12 @@
         display: block;
       }
       .boot-beta {
-        font-size: 10px;
+        font-size: 11px;
         font-weight: 600;
         letter-spacing: 0.02em;
         text-transform: uppercase;
         color: var(--boot-dim);
-        border: 1px solid var(--boot-line);
+        border: 1px solid var(--line, var(--boot-line));
         border-radius: 99px;
         padding: 2px 7px;
       }
@@ -165,7 +172,7 @@
           max-width: 640px;
           margin: 48px auto;
           padding: 0 16px;
-          font: 16px/1.6 Inter, system-ui, sans-serif;
+          font: 16px/1.6 'Host Grotesk', system-ui, sans-serif;
         "
       >
         <h2>Align needs JavaScript</h2>
@@ -191,10 +198,6 @@
         </div>
       </div>
     </div>
-
-    <script src="/text-animations/js/gsap.min.js"></script>
-    <script src="/text-animations/js/SplitText.min.js"></script>
-    <script src="/text-animations/js/Flip.min.js"></script>
 
     <script type="module" src="/src/main.tsx"></script>
   </body>

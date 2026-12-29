@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createShot, newProject } from '../state/defaults';
+import { useClock } from '../state/clockStore';
 import { useExport } from '../state/exportStore';
 import { runExport } from './run';
 import { exportVideo } from '../engine/export';
@@ -117,5 +118,38 @@ describe('runExport', () => {
       expect.objectContaining({ duration: 8 }),
     );
     expect(fakeRenderer.renderTransition).toHaveBeenCalledTimes(1);
+  });
+
+  it('uses even long-edge dimensions for portrait 9:16 video exports', async () => {
+    const state = newProject();
+    state.export.kind = 'video';
+    state.export.res = 1920;
+    state.frame.aspect = '9:16';
+
+    await runExport(state);
+
+    expect(fakeRenderer.canvas?.width).toBe(1080);
+    expect(fakeRenderer.canvas?.height).toBe(1920);
+  });
+
+  it('pauses playback during export, restores it after, and wires AbortSignal to cancel()', async () => {
+    useClock.getState().play();
+    let playingDuringExport = true;
+    let signalAbortedAfterCancel = false;
+
+    vi.mocked(exportVideo).mockImplementationOnce(async (_app, options) => {
+      playingDuringExport = useClock.getState().playing;
+      useExport.getState().cancel();
+      signalAbortedAfterCancel = Boolean(options.signal?.aborted);
+      return { blob: new Blob(), filename: 'cancel.mp4', mimeType: 'video/mp4' };
+    });
+
+    const state = newProject();
+    await runExport(state);
+
+    expect(playingDuringExport).toBe(false);
+    expect(signalAbortedAfterCancel).toBe(true);
+    expect(useClock.getState().playing).toBe(true);
+    useClock.getState().pause();
   });
 });

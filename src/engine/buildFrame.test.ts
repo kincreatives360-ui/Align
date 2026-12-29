@@ -496,6 +496,38 @@ describe('buildFrame', () => {
     expect(outwardFrame.cards[3].m).not.toEqual(cameraFrame.cards[3].m);
     expect(outwardFrame.cards[3].face).toEqual(cameraFrame.cards[3].face);
   });
+
+  it('applies spherical, helical, and cylindrical tangents in smooth body mode and flattens them in flat cards mode', () => {
+    const sphereSmooth = stateFor('sphere');
+    sphereSmooth.style.card.bodyMode = 'smooth';
+    const sphereFrame = buildFrame(sphereSmooth, 0, 640, 360);
+    expect(sphereFrame.cards[0].bend).toBeGreaterThan(0);
+    expect(sphereFrame.cards[0].bendY).toBeGreaterThan(0);
+
+    const sphereFlat = stateFor('sphere');
+    sphereFlat.style.card.bodyMode = 'flat';
+    const sphereFlatFrame = buildFrame(sphereFlat, 0, 640, 360);
+    expect(sphereFlatFrame.cards[0].bend).toBe(0);
+    expect(sphereFlatFrame.cards[0].bendY).toBe(0);
+
+    const helixFrame = buildFrame(stateFor('helix'), 0, 640, 360);
+    expect(helixFrame.cards[0].bend).toBeGreaterThan(0);
+    expect(helixFrame.cards[0].bendY).toBeGreaterThan(0);
+
+    const cylOverride = stateFor('sphere');
+    cylOverride.style.card.bodyMode = 'smooth';
+    cylOverride.style.card.tangent = 'cylindrical';
+    const cylFrame = buildFrame(cylOverride, 0, 640, 360);
+    expect(cylFrame.cards[0].bend).not.toBe(0);
+    expect(cylFrame.cards[0].bendY).toBe(0);
+
+    const archOverride = stateFor('cylinder');
+    archOverride.style.card.bodyMode = 'smooth';
+    archOverride.style.card.tangent = 'arch';
+    const archFrame = buildFrame(archOverride, 0, 640, 360);
+    expect(archFrame.cards[0].bend).toBe(0);
+    expect(archFrame.cards[0].bendY).not.toBe(0);
+  });
 });
 
 describe('mediaPicker', () => {

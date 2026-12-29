@@ -58,7 +58,7 @@ function archesLayout(i: number, P: P, E: Env): CardPose {
   const c = Number(E.c), A = Number(E.A), j = Math.floor(i / c), s = i % c, u = wrap(j / A + E.p, 1), Z = A * num(P.spacing, 2.2), z = lerp(-Z + 1.5, 1.5, u);
   const sp = num(P.span, 180) / 180 * PI, a = sp * s / (c - 1) + (PI - sp) / 2, R = num(P.radius, 1.15) * (1 + num(P.open) * 0.6 * sstep(-1.5, 1.5, z));
   const g = j * num(P.gateTwist) * 1.2 + num(P.roll) * Math.sin(PI * u) * PI * 0.5, lx = Math.cos(a) * R, ly = Math.sin(a) * R * num(P.tall, 1), cg = Math.cos(g), sg = Math.sin(g);
-  return { x: lx * cg - ly * sg, y: -0.7 + lx * sg + ly * cg, z, rz: a - PI / 2 + g, b: 1 - num(P.fog) * (1 - u) * 0.85, o: sstep(0, 0.2, u) * (1 - sstep(E.D - 1.6, E.D - 0.6, z)) * (1 - sstep(0.9, 1, u)), img: j * c + s };
+  return { x: lx * cg - ly * sg, y: -0.7 + lx * sg + ly * cg, z, rz: a - PI / 2 + g, bend: 1 / Math.max(0.4, R), b: 1 - num(P.fog) * (1 - u) * 0.85, o: sstep(0, 0.2, u) * (1 - sstep(E.D - 1.6, E.D - 0.6, z)) * (1 - sstep(0.9, 1, u)), img: j * c + s };
 }
 function lanternFill(P: P, E: Env): { L: number; c: number; count: number } { const L = Math.round(num(P.rings, 4)); return { L, c: E.n, count: L * E.n }; }
 function lanternLayout(i: number, P: P, E: Env): CardPose {

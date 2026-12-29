@@ -32,7 +32,7 @@ export function FileInputs() {
       <input
         type="file"
         id="fileProj"
-        accept=".json,application/json"
+        accept=".json,application/json,.zip,application/zip"
         hidden
         onChange={async e => {
           const file = e.target.files?.[0];
