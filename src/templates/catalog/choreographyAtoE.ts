@@ -178,7 +178,7 @@ function curlPt(s: any, Ls: any, c: any, pw: any): any {
 // top instead of each rolling into its own scroll; cMax is the turn that leaves a slim gap between them.
 let barrelMemo: { key: string; v: { R: number; Ls: number; pS: number; cMax: number } | null } = {key: '', v: null};
 function barrelCentre(P: ChoreoParams, E: ChoreoEnv): any {
-  const rows = Math.round(P.rows), pS = E.h * (1 + P.gap), Ls = rows / 2 * pS, key = [rows, pS].join('|');
+  const rows = Math.max(2, Math.round(P.rows)), pS = E.h * Math.max(0.1, 1 + P.gap), Ls = rows / 2 * pS, key = [rows, pS].join('|');
   if (barrelMemo.key === key) return barrelMemo.v;
   const gap = pS * .1; let lo = PI * .5, hi = PI;
   for (let k = 0; k < 40; k++){ const m = (lo + hi) / 2; if (Ls * Math.sin(m) / m > gap / 2) lo = m; else hi = m; }
@@ -659,7 +659,7 @@ const templates: ChoreoRaw[] = [
     // a level camera turned round the vertical only, so the pole stays upright and the rows stay level
     camera(P, E){ const a = P.camYaw * D2R, d = E.D * 1.04; return {eye: [d * Math.sin(a), 0, d * Math.cos(a) + .12], target: [0, 0, .12]}; },
     fill(P, E){
-      const cols = Math.round(P.flagCols), rows = Math.round(P.flagRows), px = E.w * (1 + P.gap), L = cols * px, K = 24 * cols;
+      const cols = Math.max(1, Math.round(P.flagCols)), rows = Math.max(1, Math.round(P.flagRows)), px = E.w * Math.max(0.1, 1 + P.gap), L = cols * px, K = 24 * cols;
       const k = TAU / (L * .5 * P.waveLen), w = TAU * Math.round(P.gusts) * E.p, gust = P.wind * .8 * (1 - P.lull * .55 * (.5 + .5 * Math.cos(TAU * E.p)));
       // each row is its own curve (the slant shifts its phase); x and z are integrated along the cloth so it never stretches
       const curves = [];

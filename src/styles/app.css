@@ -309,6 +309,8 @@ svg{display:block}
 .sl input{position:absolute;right:4px;top:3px;height:22px;width:64px;border:0;border-radius:6px;background:var(--panel2);text-align:right;padding:0 6px;font:11px "JetBrains Mono",monospace;outline:none}
 .sl input:focus-visible{outline:1.5px solid var(--accent);outline-offset:1px}
 .sg{display:flex;flex-wrap:wrap;gap:4px;flex:1;min-width:0}
+.sg.sg-icons{flex-wrap:nowrap}
+.sg.sg-icons button{padding:0;min-width:0;display:inline-flex;align-items:center;justify-content:center}
 .sg button{flex:1 1 auto;min-width:max-content;border:0;background:var(--panel3);color:var(--dim);border-radius:8px;height:28px;cursor:pointer;font-size:11.5px;white-space:nowrap;padding:0 8px}
 .sec .sg button{background:var(--panel)}
 .sg button.on{background:var(--hover);color:var(--text)}
@@ -471,10 +473,10 @@ svg{display:block}
 .progress{height:4px;border-radius:4px;background:var(--panel3);overflow:hidden}
 .progress i{display:block;height:100%;width:0;background:var(--text);transition:width .1s}
 
-.toast{position:fixed;left:50%;top:66px;transform:translateX(-50%) translateY(-10px);background:var(--panel);border:1px solid var(--line);box-shadow:var(--shadow);padding:9px 14px;border-radius:12px;opacity:0;transition:.25s;pointer-events:none;z-index:60}
-.toast.on{opacity:1;transform:translateX(-50%)}
-.toast-container{position:fixed;left:50%;top:66px;transform:translateX(-50%);display:flex;flex-direction:column;gap:8px;align-items:center;pointer-events:none;z-index:60}
-.toast-container .toast{position:relative;display:flex;align-items:center;gap:8px;background:var(--panel);border:1px solid var(--line);box-shadow:var(--shadow);padding:10px 14px;border-radius:10px;opacity:1;transform:none;pointer-events:auto;min-width:200px;max-width:360px;animation:toastIn .2s ease}
+.toast{position:fixed;right:16px;bottom:16px;transform:translateY(10px);background:var(--panel);border:1px solid var(--line);box-shadow:var(--shadow);padding:9px 14px;border-radius:12px;opacity:0;transition:.25s;pointer-events:none;z-index:60}
+.toast.on{opacity:1;transform:none}
+.toast-container{position:fixed;right:16px;bottom:16px;display:flex;flex-direction:column;gap:8px;align-items:flex-end;pointer-events:none;z-index:60}
+.toast-container .toast{position:relative;display:flex;align-items:center;gap:8px;background:var(--panel);border:1px solid var(--line);box-shadow:var(--shadow);padding:10px 14px;border-radius:10px;opacity:1;transform:none;pointer-events:auto;cursor:pointer;min-width:200px;max-width:340px;animation:toastIn .2s ease}
 .toast-container .toast.success{border-color:color-mix(in srgb,var(--success,#16a34a) 45%,var(--line))}
 .toast-container .toast.error{border-color:color-mix(in srgb,var(--danger,#dc2626) 45%,var(--line))}
 .toast-container .toast.warning{border-color:color-mix(in srgb,var(--warning,#d97706) 45%,var(--line))}
@@ -824,6 +826,13 @@ svg{display:block}
 /* Direct on-canvas transform handles */
 .xf-overlay{position:absolute;inset:0;pointer-events:none;z-index:4}
 .pen-overlay{position:absolute;inset:0;width:100%;height:100%;z-index:5;cursor:crosshair;touch-action:none}
+.pen-overlay.is-edit{cursor:default}
+.pen-overlay.is-bend{cursor:crosshair}
+.pen-hud{position:absolute;right:12px;bottom:12px;z-index:6;display:flex;align-items:center;gap:6px;padding:4px 6px 4px 10px;border-radius:10px;background:var(--panel);border:1px solid var(--line);box-shadow:var(--shadow);font-size:11px;color:var(--dim);white-space:nowrap}
+.pen-hud .ib.sm.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+.filter-acc{margin:2px 0 6px}
+.filter-acc-h.is-active .ct{color:var(--accent)}
+.filter-acc-body{padding:4px 0 6px}
 .xf-box{position:absolute;border:1.5px solid var(--accent);border-radius:4px;pointer-events:auto;cursor:move;box-shadow:0 0 0 1px rgba(0,0,0,0.35);touch-action:none}
 .xf-inline-input{position:absolute;inset:2px;width:calc(100% - 4px);height:calc(100% - 4px);text-align:center;font-size:13px;font-weight:600;z-index:3}
 .xf-handle{position:absolute;width:9px;height:9px;border-radius:2px;background:var(--panel);border:1.5px solid var(--accent);pointer-events:auto;touch-action:none}

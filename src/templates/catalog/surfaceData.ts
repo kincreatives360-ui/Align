@@ -381,51 +381,6 @@ export const SURFACE_FAMILY_CONTROLS: Record<string, SurfaceControlSchema[]> = {
     },
     {
       "type": "range",
-      "key": "cardTiltX",
-      "label": "Card tilt X",
-      "min": -180,
-      "max": 180,
-      "step": 1,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "cardTiltY",
-      "label": "Card tilt Y",
-      "min": -180,
-      "max": 180,
-      "step": 1,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "cardTiltZ",
-      "label": "Card tilt Z",
-      "min": -180,
-      "max": 180,
-      "step": 1,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "cardStagger",
-      "label": "Tilt stagger",
-      "min": 0,
-      "max": 1,
-      "step": 1,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "cardStaggerStep",
-      "label": "Stagger step",
-      "min": 0,
-      "max": 30,
-      "step": 1,
-      "def": 5
-    },
-    {
-      "type": "range",
       "key": "posX",
       "label": "Position X",
       "min": -12,
@@ -450,123 +405,6 @@ export const SURFACE_FAMILY_CONTROLS: Record<string, SurfaceControlSchema[]> = {
       "max": 3,
       "step": 0.01,
       "def": 1
-    },
-    {
-      "type": "range",
-      "key": "dispZ",
-      "label": "Displace Z",
-      "min": 0,
-      "max": 1,
-      "step": 0.01,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "dispY",
-      "label": "Displace Y",
-      "min": 0,
-      "max": 3,
-      "step": 0.01,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "dispSpeed",
-      "label": "Speed",
-      "min": 0.1,
-      "max": 3,
-      "step": 0.05,
-      "def": 1
-    },
-    {
-      "type": "range",
-      "key": "dispOffset",
-      "label": "Offset",
-      "min": 0,
-      "max": 2,
-      "step": 0.02,
-      "def": 0.4
-    },
-    {
-      "type": "range",
-      "key": "waveDepth",
-      "label": "Depth",
-      "min": 0,
-      "max": 1.5,
-      "step": 0.01,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "waveFreq",
-      "label": "Frequency",
-      "min": 0.25,
-      "max": 4,
-      "step": 0.05,
-      "def": 1
-    },
-    {
-      "type": "range",
-      "key": "waveSpeed",
-      "label": "Speed",
-      "min": 0.1,
-      "max": 3,
-      "step": 0.05,
-      "def": 1
-    },
-    {
-      "type": "range",
-      "key": "waveRadial",
-      "label": "Style",
-      "min": 0,
-      "max": 1,
-      "step": 1,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "waveVert",
-      "label": "Direction",
-      "min": 0,
-      "max": 1,
-      "step": 1,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "scaleRamp",
-      "label": "Scale ramp",
-      "min": 0,
-      "max": 2,
-      "step": 0.01,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "rampFocus",
-      "label": "Ramp focus",
-      "min": 0,
-      "max": 360,
-      "step": 1,
-      "def": 90
-    },
-    {
-      "type": "range",
-      "key": "rampCycle",
-      "label": "Ramp cycle",
-      "min": 0,
-      "max": 1,
-      "step": 0.01,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "continuous",
-      "label": "Mode",
-      "min": 0,
-      "max": 1,
-      "step": 1,
-      "def": 0
     }
   ],
   "globe": [
@@ -968,49 +806,13 @@ export const SURFACE_FAMILY_CONTROLS: Record<string, SurfaceControlSchema[]> = {
       "max": 1,
       "step": 1,
       "def": 0
-    },
-    {
-      "type": "range",
-      "key": "scaleRamp",
-      "label": "Scale ramp",
-      "min": 0,
-      "max": 2,
-      "step": 0.01,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "rampFocus",
-      "label": "Ramp focus",
-      "min": 0,
-      "max": 360,
-      "step": 1,
-      "def": 90
-    },
-    {
-      "type": "range",
-      "key": "rampCycle",
-      "label": "Ramp cycle",
-      "min": 0,
-      "max": 1,
-      "step": 0.01,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "continuous",
-      "label": "Mode",
-      "min": 0,
-      "max": 1,
-      "step": 1,
-      "def": 0
     }
   ],
   "spool": [
     {
       "type": "range",
       "key": "cardSize",
-      "label": "cardSize",
+      "label": "Card size",
       "min": 0.5,
       "max": 9,
       "step": 0.01,
@@ -1126,24 +928,6 @@ export const SURFACE_FAMILY_CONTROLS: Record<string, SurfaceControlSchema[]> = {
     },
     {
       "type": "range",
-      "key": "cardStagger",
-      "label": "Tilt stagger",
-      "min": 0,
-      "max": 1,
-      "step": 1,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "cardStaggerStep",
-      "label": "Stagger step",
-      "min": 0,
-      "max": 30,
-      "step": 1,
-      "def": 5
-    },
-    {
-      "type": "range",
       "key": "posX",
       "label": "Position X",
       "min": -12,
@@ -1195,103 +979,13 @@ export const SURFACE_FAMILY_CONTROLS: Record<string, SurfaceControlSchema[]> = {
       "max": 3,
       "step": 0.05,
       "def": 1
-    },
-    {
-      "type": "range",
-      "key": "dispOffset",
-      "label": "Offset",
-      "min": 0,
-      "max": 2,
-      "step": 0.02,
-      "def": 0.4
-    },
-    {
-      "type": "range",
-      "key": "waveDepth",
-      "label": "Depth",
-      "min": 0,
-      "max": 1.5,
-      "step": 0.01,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "waveFreq",
-      "label": "Frequency",
-      "min": 0.25,
-      "max": 4,
-      "step": 0.05,
-      "def": 1
-    },
-    {
-      "type": "range",
-      "key": "waveSpeed",
-      "label": "Speed",
-      "min": 0.1,
-      "max": 3,
-      "step": 0.05,
-      "def": 1
-    },
-    {
-      "type": "range",
-      "key": "waveRadial",
-      "label": "Style",
-      "min": 0,
-      "max": 1,
-      "step": 1,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "waveVert",
-      "label": "Direction",
-      "min": 0,
-      "max": 1,
-      "step": 1,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "scaleRamp",
-      "label": "Scale ramp",
-      "min": 0,
-      "max": 2,
-      "step": 0.01,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "rampFocus",
-      "label": "Ramp focus",
-      "min": 0,
-      "max": 360,
-      "step": 1,
-      "def": 90
-    },
-    {
-      "type": "range",
-      "key": "rampCycle",
-      "label": "Ramp cycle",
-      "min": 0,
-      "max": 1,
-      "step": 0.01,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "continuous",
-      "label": "Mode",
-      "min": 0,
-      "max": 1,
-      "step": 1,
-      "def": 0
     }
   ],
   "rotary": [
     {
       "type": "range",
       "key": "cardSize",
-      "label": "cardSize",
+      "label": "Card size",
       "min": 0.5,
       "max": 9,
       "step": 0.01,
@@ -1363,7 +1057,7 @@ export const SURFACE_FAMILY_CONTROLS: Record<string, SurfaceControlSchema[]> = {
     {
       "type": "range",
       "key": "rotaryX",
-      "label": "Position X",
+      "label": "Aim X",
       "min": 0,
       "max": 1,
       "step": 0.01,
@@ -1372,7 +1066,7 @@ export const SURFACE_FAMILY_CONTROLS: Record<string, SurfaceControlSchema[]> = {
     {
       "type": "range",
       "key": "rotaryY",
-      "label": "Position Y",
+      "label": "Aim Y",
       "min": 0,
       "max": 1,
       "step": 0.01,
@@ -1458,135 +1152,9 @@ export const SURFACE_FAMILY_CONTROLS: Record<string, SurfaceControlSchema[]> = {
       "max": 3,
       "step": 0.01,
       "def": 1
-    },
-    {
-      "type": "range",
-      "key": "dispZ",
-      "label": "Displace Z",
-      "min": 0,
-      "max": 1,
-      "step": 0.01,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "dispY",
-      "label": "Displace Y",
-      "min": 0,
-      "max": 3,
-      "step": 0.01,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "dispSpeed",
-      "label": "Speed",
-      "min": 0.1,
-      "max": 3,
-      "step": 0.05,
-      "def": 1
-    },
-    {
-      "type": "range",
-      "key": "dispOffset",
-      "label": "Offset",
-      "min": 0,
-      "max": 2,
-      "step": 0.02,
-      "def": 0.4
-    },
-    {
-      "type": "range",
-      "key": "waveDepth",
-      "label": "Depth",
-      "min": 0,
-      "max": 1.5,
-      "step": 0.01,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "waveFreq",
-      "label": "Frequency",
-      "min": 0.25,
-      "max": 4,
-      "step": 0.05,
-      "def": 1
-    },
-    {
-      "type": "range",
-      "key": "waveSpeed",
-      "label": "Speed",
-      "min": 0.1,
-      "max": 3,
-      "step": 0.05,
-      "def": 1
-    },
-    {
-      "type": "range",
-      "key": "waveRadial",
-      "label": "Style",
-      "min": 0,
-      "max": 1,
-      "step": 1,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "waveVert",
-      "label": "Direction",
-      "min": 0,
-      "max": 1,
-      "step": 1,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "scaleRamp",
-      "label": "Scale ramp",
-      "min": 0,
-      "max": 2,
-      "step": 0.01,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "rampFocus",
-      "label": "Ramp focus",
-      "min": 0,
-      "max": 360,
-      "step": 1,
-      "def": 90
-    },
-    {
-      "type": "range",
-      "key": "rampCycle",
-      "label": "Ramp cycle",
-      "min": 0,
-      "max": 1,
-      "step": 0.01,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "continuous",
-      "label": "Mode",
-      "min": 0,
-      "max": 1,
-      "step": 1,
-      "def": 0
     }
   ],
   "portal": [
-    {
-      "type": "range",
-      "key": "cardSize",
-      "label": "cardSize",
-      "min": 0.5,
-      "max": 9,
-      "step": 0.01,
-      "def": 1
-    },
     {
       "type": "range",
       "key": "corner",
@@ -1617,7 +1185,7 @@ export const SURFACE_FAMILY_CONTROLS: Record<string, SurfaceControlSchema[]> = {
     {
       "type": "range",
       "key": "portalX",
-      "label": "Position X",
+      "label": "Anchor X",
       "min": 0,
       "max": 1,
       "step": 0.01,
@@ -1626,7 +1194,7 @@ export const SURFACE_FAMILY_CONTROLS: Record<string, SurfaceControlSchema[]> = {
     {
       "type": "range",
       "key": "portalY",
-      "label": "Position Y",
+      "label": "Anchor Y",
       "min": 0,
       "max": 1,
       "step": 0.01,
@@ -1739,103 +1307,42 @@ export const SURFACE_FAMILY_CONTROLS: Record<string, SurfaceControlSchema[]> = {
       "max": 3,
       "step": 0.05,
       "def": 1
-    },
-    {
-      "type": "range",
-      "key": "dispOffset",
-      "label": "Offset",
-      "min": 0,
-      "max": 2,
-      "step": 0.02,
-      "def": 0.4
-    },
-    {
-      "type": "range",
-      "key": "waveDepth",
-      "label": "Depth",
-      "min": 0,
-      "max": 1.5,
-      "step": 0.01,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "waveFreq",
-      "label": "Frequency",
-      "min": 0.25,
-      "max": 4,
-      "step": 0.05,
-      "def": 1
-    },
-    {
-      "type": "range",
-      "key": "waveSpeed",
-      "label": "Speed",
-      "min": 0.1,
-      "max": 3,
-      "step": 0.05,
-      "def": 1
-    },
-    {
-      "type": "range",
-      "key": "waveRadial",
-      "label": "Style",
-      "min": 0,
-      "max": 1,
-      "step": 1,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "waveVert",
-      "label": "Direction",
-      "min": 0,
-      "max": 1,
-      "step": 1,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "scaleRamp",
-      "label": "Scale ramp",
-      "min": 0,
-      "max": 2,
-      "step": 0.01,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "rampFocus",
-      "label": "Ramp focus",
-      "min": 0,
-      "max": 360,
-      "step": 1,
-      "def": 90
-    },
-    {
-      "type": "range",
-      "key": "rampCycle",
-      "label": "Ramp cycle",
-      "min": 0,
-      "max": 1,
-      "step": 0.01,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "continuous",
-      "label": "Mode",
-      "min": 0,
-      "max": 1,
-      "step": 1,
-      "def": 0
     }
   ],
   "hero": [
     {
+      "type": "select",
+      "key": "heroDir",
+      "label": "Direction",
+      "options": [
+        { "value": "left", "label": "Left" },
+        { "value": "right", "label": "Right" },
+        { "value": "up", "label": "Up" },
+        { "value": "down", "label": "Down" },
+        { "value": "left up", "label": "Left + up" },
+        { "value": "right up", "label": "Right + up" },
+        { "value": "left down", "label": "Left + down" },
+        { "value": "right down", "label": "Right + down" }
+      ],
+      "def": "left"
+    },
+    {
+      "type": "select",
+      "key": "heroAxes",
+      "label": "Axis",
+      "options": [
+        { "value": "", "label": "Auto" },
+        { "value": "x", "label": "X (Tumble)" },
+        { "value": "y", "label": "Y (Door)" },
+        { "value": "z", "label": "Z (Spin)" },
+        { "value": "x y", "label": "Diagonal (X + Y)" }
+      ],
+      "def": ""
+    },
+    {
       "type": "range",
       "key": "cardSize",
-      "label": "cardSize",
+      "label": "Card size",
       "min": 0.5,
       "max": 9,
       "step": 0.01,
@@ -1889,7 +1396,7 @@ export const SURFACE_FAMILY_CONTROLS: Record<string, SurfaceControlSchema[]> = {
     {
       "type": "range",
       "key": "heroPushDist",
-      "label": "Distance",
+      "label": "Push distance",
       "min": 0,
       "max": 2,
       "step": 0.05,
@@ -1907,7 +1414,7 @@ export const SURFACE_FAMILY_CONTROLS: Record<string, SurfaceControlSchema[]> = {
     {
       "type": "range",
       "key": "heroScaleAmt",
-      "label": "Amount",
+      "label": "Scale amount",
       "min": -1,
       "max": 1,
       "step": 0.01,
@@ -2016,24 +1523,6 @@ export const SURFACE_FAMILY_CONTROLS: Record<string, SurfaceControlSchema[]> = {
     },
     {
       "type": "range",
-      "key": "cardStagger",
-      "label": "Tilt stagger",
-      "min": 0,
-      "max": 1,
-      "step": 1,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "cardStaggerStep",
-      "label": "Stagger step",
-      "min": 0,
-      "max": 30,
-      "step": 1,
-      "def": 5
-    },
-    {
-      "type": "range",
       "key": "posX",
       "label": "Position X",
       "min": -12,
@@ -2061,116 +1550,8 @@ export const SURFACE_FAMILY_CONTROLS: Record<string, SurfaceControlSchema[]> = {
     },
     {
       "type": "range",
-      "key": "dispZ",
-      "label": "Displace Z",
-      "min": 0,
-      "max": 1,
-      "step": 0.01,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "dispY",
-      "label": "Displace Y",
-      "min": 0,
-      "max": 3,
-      "step": 0.01,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "dispSpeed",
-      "label": "Speed",
-      "min": 0.1,
-      "max": 3,
-      "step": 0.05,
-      "def": 1
-    },
-    {
-      "type": "range",
-      "key": "dispOffset",
-      "label": "Offset",
-      "min": 0,
-      "max": 2,
-      "step": 0.02,
-      "def": 0.4
-    },
-    {
-      "type": "range",
-      "key": "waveDepth",
-      "label": "Depth",
-      "min": 0,
-      "max": 1.5,
-      "step": 0.01,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "waveFreq",
-      "label": "Frequency",
-      "min": 0.25,
-      "max": 4,
-      "step": 0.05,
-      "def": 1
-    },
-    {
-      "type": "range",
-      "key": "waveSpeed",
-      "label": "Speed",
-      "min": 0.1,
-      "max": 3,
-      "step": 0.05,
-      "def": 1
-    },
-    {
-      "type": "range",
-      "key": "waveRadial",
-      "label": "Style",
-      "min": 0,
-      "max": 1,
-      "step": 1,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "waveVert",
-      "label": "Direction",
-      "min": 0,
-      "max": 1,
-      "step": 1,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "scaleRamp",
-      "label": "Scale ramp",
-      "min": 0,
-      "max": 2,
-      "step": 0.01,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "rampFocus",
-      "label": "Ramp focus",
-      "min": 0,
-      "max": 360,
-      "step": 1,
-      "def": 90
-    },
-    {
-      "type": "range",
-      "key": "rampCycle",
-      "label": "Ramp cycle",
-      "min": 0,
-      "max": 1,
-      "step": 0.01,
-      "def": 0
-    },
-    {
-      "type": "range",
       "key": "continuous",
-      "label": "Mode",
+      "label": "Continuous",
       "min": 0,
       "max": 1,
       "step": 1,
@@ -2181,7 +1562,7 @@ export const SURFACE_FAMILY_CONTROLS: Record<string, SurfaceControlSchema[]> = {
     {
       "type": "range",
       "key": "cardSize",
-      "label": "cardSize",
+      "label": "Card size",
       "min": 1,
       "max": 8,
       "step": 0.01,
@@ -2252,51 +1633,6 @@ export const SURFACE_FAMILY_CONTROLS: Record<string, SurfaceControlSchema[]> = {
     },
     {
       "type": "range",
-      "key": "cardTiltX",
-      "label": "Card tilt X",
-      "min": -180,
-      "max": 180,
-      "step": 1,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "cardTiltY",
-      "label": "Card tilt Y",
-      "min": -180,
-      "max": 180,
-      "step": 1,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "cardTiltZ",
-      "label": "Card tilt Z",
-      "min": -180,
-      "max": 180,
-      "step": 1,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "cardStagger",
-      "label": "Tilt stagger",
-      "min": 0,
-      "max": 1,
-      "step": 1,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "cardStaggerStep",
-      "label": "Stagger step",
-      "min": 0,
-      "max": 30,
-      "step": 1,
-      "def": 5
-    },
-    {
-      "type": "range",
       "key": "posX",
       "label": "Position X",
       "min": -12,
@@ -2321,130 +1657,13 @@ export const SURFACE_FAMILY_CONTROLS: Record<string, SurfaceControlSchema[]> = {
       "max": 3,
       "step": 0.01,
       "def": 1
-    },
-    {
-      "type": "range",
-      "key": "dispZ",
-      "label": "Displace Z",
-      "min": 0,
-      "max": 1,
-      "step": 0.01,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "dispY",
-      "label": "Displace Y",
-      "min": 0,
-      "max": 3,
-      "step": 0.01,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "dispSpeed",
-      "label": "Speed",
-      "min": 0.1,
-      "max": 3,
-      "step": 0.05,
-      "def": 1
-    },
-    {
-      "type": "range",
-      "key": "dispOffset",
-      "label": "Offset",
-      "min": 0,
-      "max": 2,
-      "step": 0.02,
-      "def": 0.4
-    },
-    {
-      "type": "range",
-      "key": "waveDepth",
-      "label": "Depth",
-      "min": 0,
-      "max": 1.5,
-      "step": 0.01,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "waveFreq",
-      "label": "Frequency",
-      "min": 0.25,
-      "max": 4,
-      "step": 0.05,
-      "def": 1
-    },
-    {
-      "type": "range",
-      "key": "waveSpeed",
-      "label": "Speed",
-      "min": 0.1,
-      "max": 3,
-      "step": 0.05,
-      "def": 1
-    },
-    {
-      "type": "range",
-      "key": "waveRadial",
-      "label": "Style",
-      "min": 0,
-      "max": 1,
-      "step": 1,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "waveVert",
-      "label": "Direction",
-      "min": 0,
-      "max": 1,
-      "step": 1,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "scaleRamp",
-      "label": "Scale ramp",
-      "min": 0,
-      "max": 2,
-      "step": 0.01,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "rampFocus",
-      "label": "Ramp focus",
-      "min": 0,
-      "max": 360,
-      "step": 1,
-      "def": 90
-    },
-    {
-      "type": "range",
-      "key": "rampCycle",
-      "label": "Ramp cycle",
-      "min": 0,
-      "max": 1,
-      "step": 0.01,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "continuous",
-      "label": "Mode",
-      "min": 0,
-      "max": 1,
-      "step": 1,
-      "def": 0
     }
   ],
   "fold": [
     {
       "type": "range",
       "key": "cardSize",
-      "label": "cardSize",
+      "label": "Card size",
       "min": 0.5,
       "max": 9,
       "step": 0.01,
@@ -2488,51 +1707,6 @@ export const SURFACE_FAMILY_CONTROLS: Record<string, SurfaceControlSchema[]> = {
     },
     {
       "type": "range",
-      "key": "cardTiltX",
-      "label": "Card tilt X",
-      "min": -180,
-      "max": 180,
-      "step": 1,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "cardTiltY",
-      "label": "Card tilt Y",
-      "min": -180,
-      "max": 180,
-      "step": 1,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "cardTiltZ",
-      "label": "Card tilt Z",
-      "min": -180,
-      "max": 180,
-      "step": 1,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "cardStagger",
-      "label": "Tilt stagger",
-      "min": 0,
-      "max": 1,
-      "step": 1,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "cardStaggerStep",
-      "label": "Stagger step",
-      "min": 0,
-      "max": 30,
-      "step": 1,
-      "def": 5
-    },
-    {
-      "type": "range",
       "key": "posX",
       "label": "Position X",
       "min": -12,
@@ -2560,116 +1734,8 @@ export const SURFACE_FAMILY_CONTROLS: Record<string, SurfaceControlSchema[]> = {
     },
     {
       "type": "range",
-      "key": "dispZ",
-      "label": "Displace Z",
-      "min": 0,
-      "max": 1,
-      "step": 0.01,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "dispY",
-      "label": "Displace Y",
-      "min": 0,
-      "max": 3,
-      "step": 0.01,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "dispSpeed",
-      "label": "Speed",
-      "min": 0.1,
-      "max": 3,
-      "step": 0.05,
-      "def": 1
-    },
-    {
-      "type": "range",
-      "key": "dispOffset",
-      "label": "Offset",
-      "min": 0,
-      "max": 2,
-      "step": 0.02,
-      "def": 0.4
-    },
-    {
-      "type": "range",
-      "key": "waveDepth",
-      "label": "Depth",
-      "min": 0,
-      "max": 1.5,
-      "step": 0.01,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "waveFreq",
-      "label": "Frequency",
-      "min": 0.25,
-      "max": 4,
-      "step": 0.05,
-      "def": 1
-    },
-    {
-      "type": "range",
-      "key": "waveSpeed",
-      "label": "Speed",
-      "min": 0.1,
-      "max": 3,
-      "step": 0.05,
-      "def": 1
-    },
-    {
-      "type": "range",
-      "key": "waveRadial",
-      "label": "Style",
-      "min": 0,
-      "max": 1,
-      "step": 1,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "waveVert",
-      "label": "Direction",
-      "min": 0,
-      "max": 1,
-      "step": 1,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "scaleRamp",
-      "label": "Scale ramp",
-      "min": 0,
-      "max": 2,
-      "step": 0.01,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "rampFocus",
-      "label": "Ramp focus",
-      "min": 0,
-      "max": 360,
-      "step": 1,
-      "def": 90
-    },
-    {
-      "type": "range",
-      "key": "rampCycle",
-      "label": "Ramp cycle",
-      "min": 0,
-      "max": 1,
-      "step": 0.01,
-      "def": 0
-    },
-    {
-      "type": "range",
       "key": "continuous",
-      "label": "Mode",
+      "label": "Continuous",
       "min": 0,
       "max": 1,
       "step": 1,
@@ -2680,7 +1746,7 @@ export const SURFACE_FAMILY_CONTROLS: Record<string, SurfaceControlSchema[]> = {
     {
       "type": "range",
       "key": "perRow",
-      "label": "perRow",
+      "label": "Cards per row",
       "min": 3,
       "max": 40,
       "step": 1,
@@ -2689,7 +1755,7 @@ export const SURFACE_FAMILY_CONTROLS: Record<string, SurfaceControlSchema[]> = {
     {
       "type": "range",
       "key": "radius",
-      "label": "radius",
+      "label": "Radius",
       "min": 0.4,
       "max": 10,
       "step": 0.05,
@@ -2698,7 +1764,7 @@ export const SURFACE_FAMILY_CONTROLS: Record<string, SurfaceControlSchema[]> = {
     {
       "type": "range",
       "key": "cardSize",
-      "label": "cardSize",
+      "label": "Card size",
       "min": 0.2,
       "max": 8,
       "step": 0.01,
@@ -2865,51 +1931,6 @@ export const SURFACE_FAMILY_CONTROLS: Record<string, SurfaceControlSchema[]> = {
     },
     {
       "type": "range",
-      "key": "waveDepth",
-      "label": "Depth",
-      "min": 0,
-      "max": 1.5,
-      "step": 0.01,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "waveFreq",
-      "label": "Frequency",
-      "min": 0.25,
-      "max": 4,
-      "step": 0.05,
-      "def": 1
-    },
-    {
-      "type": "range",
-      "key": "waveSpeed",
-      "label": "Speed",
-      "min": 0.1,
-      "max": 3,
-      "step": 0.05,
-      "def": 1
-    },
-    {
-      "type": "range",
-      "key": "waveRadial",
-      "label": "Style",
-      "min": 0,
-      "max": 1,
-      "step": 1,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "waveVert",
-      "label": "Direction",
-      "min": 0,
-      "max": 1,
-      "step": 1,
-      "def": 0
-    },
-    {
-      "type": "range",
       "key": "scaleRamp",
       "label": "Scale ramp",
       "min": 0,
@@ -2934,22 +1955,13 @@ export const SURFACE_FAMILY_CONTROLS: Record<string, SurfaceControlSchema[]> = {
       "max": 1,
       "step": 0.01,
       "def": 0
-    },
-    {
-      "type": "range",
-      "key": "continuous",
-      "label": "Mode",
-      "min": 0,
-      "max": 1,
-      "step": 1,
-      "def": 0
     }
   ],
   "orbital-ring": [
     {
       "type": "range",
       "key": "perRow",
-      "label": "perRow",
+      "label": "Cards per row",
       "min": 3,
       "max": 40,
       "step": 1,
@@ -2958,7 +1970,7 @@ export const SURFACE_FAMILY_CONTROLS: Record<string, SurfaceControlSchema[]> = {
     {
       "type": "range",
       "key": "radius",
-      "label": "radius",
+      "label": "Radius",
       "min": 0.4,
       "max": 10,
       "step": 0.05,
@@ -2967,7 +1979,7 @@ export const SURFACE_FAMILY_CONTROLS: Record<string, SurfaceControlSchema[]> = {
     {
       "type": "range",
       "key": "cardSize",
-      "label": "cardSize",
+      "label": "Card size",
       "min": 0.2,
       "max": 8,
       "step": 0.01,
@@ -3134,51 +2146,6 @@ export const SURFACE_FAMILY_CONTROLS: Record<string, SurfaceControlSchema[]> = {
     },
     {
       "type": "range",
-      "key": "waveDepth",
-      "label": "Depth",
-      "min": 0,
-      "max": 1.5,
-      "step": 0.01,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "waveFreq",
-      "label": "Frequency",
-      "min": 0.25,
-      "max": 4,
-      "step": 0.05,
-      "def": 1
-    },
-    {
-      "type": "range",
-      "key": "waveSpeed",
-      "label": "Speed",
-      "min": 0.1,
-      "max": 3,
-      "step": 0.05,
-      "def": 1
-    },
-    {
-      "type": "range",
-      "key": "waveRadial",
-      "label": "Style",
-      "min": 0,
-      "max": 1,
-      "step": 1,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "waveVert",
-      "label": "Direction",
-      "min": 0,
-      "max": 1,
-      "step": 1,
-      "def": 0
-    },
-    {
-      "type": "range",
       "key": "scaleRamp",
       "label": "Scale ramp",
       "min": 0,
@@ -3203,15 +2170,6 @@ export const SURFACE_FAMILY_CONTROLS: Record<string, SurfaceControlSchema[]> = {
       "max": 1,
       "step": 0.01,
       "def": 0
-    },
-    {
-      "type": "range",
-      "key": "continuous",
-      "label": "Mode",
-      "min": 0,
-      "max": 1,
-      "step": 1,
-      "def": 0
     }
   ],
   "slider": [
@@ -3227,7 +2185,7 @@ export const SURFACE_FAMILY_CONTROLS: Record<string, SurfaceControlSchema[]> = {
     {
       "type": "range",
       "key": "cardSize",
-      "label": "cardSize",
+      "label": "Card size",
       "min": 0.3,
       "max": 8,
       "step": 0.01,
@@ -3397,15 +2355,6 @@ export const SURFACE_FAMILY_CONTROLS: Record<string, SurfaceControlSchema[]> = {
     },
     {
       "type": "range",
-      "key": "dispY",
-      "label": "Displace Y",
-      "min": 0,
-      "max": 3,
-      "step": 0.01,
-      "def": 0
-    },
-    {
-      "type": "range",
       "key": "dispSpeed",
       "label": "Speed",
       "min": 0.1,
@@ -3469,35 +2418,8 @@ export const SURFACE_FAMILY_CONTROLS: Record<string, SurfaceControlSchema[]> = {
     },
     {
       "type": "range",
-      "key": "scaleRamp",
-      "label": "Scale ramp",
-      "min": 0,
-      "max": 2,
-      "step": 0.01,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "rampFocus",
-      "label": "Ramp focus",
-      "min": 0,
-      "max": 360,
-      "step": 1,
-      "def": 90
-    },
-    {
-      "type": "range",
-      "key": "rampCycle",
-      "label": "Ramp cycle",
-      "min": 0,
-      "max": 1,
-      "step": 0.01,
-      "def": 0
-    },
-    {
-      "type": "range",
       "key": "continuous",
-      "label": "Mode",
+      "label": "Continuous",
       "min": 0,
       "max": 1,
       "step": 1,
@@ -3508,7 +2430,7 @@ export const SURFACE_FAMILY_CONTROLS: Record<string, SurfaceControlSchema[]> = {
     {
       "type": "range",
       "key": "depth",
-      "label": "depth",
+      "label": "Depth",
       "min": 0.2,
       "max": 2,
       "step": 0.05,
@@ -3517,7 +2439,7 @@ export const SURFACE_FAMILY_CONTROLS: Record<string, SurfaceControlSchema[]> = {
     {
       "type": "range",
       "key": "cardSize",
-      "label": "cardSize",
+      "label": "Card size",
       "min": 0.2,
       "max": 8,
       "step": 0.01,
@@ -3732,35 +2654,8 @@ export const SURFACE_FAMILY_CONTROLS: Record<string, SurfaceControlSchema[]> = {
     },
     {
       "type": "range",
-      "key": "scaleRamp",
-      "label": "Scale ramp",
-      "min": 0,
-      "max": 2,
-      "step": 0.01,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "rampFocus",
-      "label": "Ramp focus",
-      "min": 0,
-      "max": 360,
-      "step": 1,
-      "def": 90
-    },
-    {
-      "type": "range",
-      "key": "rampCycle",
-      "label": "Ramp cycle",
-      "min": 0,
-      "max": 1,
-      "step": 0.01,
-      "def": 0
-    },
-    {
-      "type": "range",
       "key": "continuous",
-      "label": "Mode",
+      "label": "Continuous",
       "min": 0,
       "max": 1,
       "step": 1,
@@ -3798,7 +2693,7 @@ export const SURFACE_FAMILY_CONTROLS: Record<string, SurfaceControlSchema[]> = {
     {
       "type": "range",
       "key": "cardSize",
-      "label": "cardSize",
+      "label": "Card size",
       "min": 0.2,
       "max": 8,
       "step": 0.01,
@@ -3821,15 +2716,6 @@ export const SURFACE_FAMILY_CONTROLS: Record<string, SurfaceControlSchema[]> = {
       "max": 9,
       "step": 0.05,
       "def": 5.5
-    },
-    {
-      "type": "range",
-      "key": "fall",
-      "label": "Fall",
-      "min": 1,
-      "max": 3.5,
-      "step": 0.05,
-      "def": 2.2
     },
     {
       "type": "range",
@@ -3866,24 +2752,6 @@ export const SURFACE_FAMILY_CONTROLS: Record<string, SurfaceControlSchema[]> = {
       "max": 3,
       "step": 0.05,
       "def": 1.5
-    },
-    {
-      "type": "range",
-      "key": "stepSize",
-      "label": "Step size",
-      "min": 0.25,
-      "max": 8,
-      "step": 0.05,
-      "def": 4
-    },
-    {
-      "type": "range",
-      "key": "drift",
-      "label": "Drift",
-      "min": 0,
-      "max": 1,
-      "step": 0.01,
-      "def": 0.1
     },
     {
       "type": "range",
@@ -3995,80 +2863,8 @@ export const SURFACE_FAMILY_CONTROLS: Record<string, SurfaceControlSchema[]> = {
     },
     {
       "type": "range",
-      "key": "waveDepth",
-      "label": "Depth",
-      "min": 0,
-      "max": 1.5,
-      "step": 0.01,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "waveFreq",
-      "label": "Frequency",
-      "min": 0.25,
-      "max": 4,
-      "step": 0.05,
-      "def": 1
-    },
-    {
-      "type": "range",
-      "key": "waveSpeed",
-      "label": "Speed",
-      "min": 0.1,
-      "max": 3,
-      "step": 0.05,
-      "def": 1
-    },
-    {
-      "type": "range",
-      "key": "waveRadial",
-      "label": "Style",
-      "min": 0,
-      "max": 1,
-      "step": 1,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "waveVert",
-      "label": "Direction",
-      "min": 0,
-      "max": 1,
-      "step": 1,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "scaleRamp",
-      "label": "Scale ramp",
-      "min": 0,
-      "max": 2,
-      "step": 0.01,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "rampFocus",
-      "label": "Ramp focus",
-      "min": 0,
-      "max": 360,
-      "step": 1,
-      "def": 90
-    },
-    {
-      "type": "range",
-      "key": "rampCycle",
-      "label": "Ramp cycle",
-      "min": 0,
-      "max": 1,
-      "step": 0.01,
-      "def": 0
-    },
-    {
-      "type": "range",
       "key": "continuous",
-      "label": "Mode",
+      "label": "Continuous",
       "min": 0,
       "max": 1,
       "step": 1,
@@ -4079,7 +2875,7 @@ export const SURFACE_FAMILY_CONTROLS: Record<string, SurfaceControlSchema[]> = {
     {
       "type": "range",
       "key": "cardSize",
-      "label": "cardSize",
+      "label": "Card size",
       "min": 0.5,
       "max": 9,
       "step": 0.01,
@@ -4204,24 +3000,6 @@ export const SURFACE_FAMILY_CONTROLS: Record<string, SurfaceControlSchema[]> = {
     },
     {
       "type": "range",
-      "key": "cardStagger",
-      "label": "Tilt stagger",
-      "min": 0,
-      "max": 1,
-      "step": 1,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "cardStaggerStep",
-      "label": "Stagger step",
-      "min": 0,
-      "max": 30,
-      "step": 1,
-      "def": 5
-    },
-    {
-      "type": "range",
       "key": "posX",
       "label": "Position X",
       "min": -12,
@@ -4246,123 +3024,6 @@ export const SURFACE_FAMILY_CONTROLS: Record<string, SurfaceControlSchema[]> = {
       "max": 3,
       "step": 0.01,
       "def": 1
-    },
-    {
-      "type": "range",
-      "key": "dispZ",
-      "label": "Displace Z",
-      "min": 0,
-      "max": 1,
-      "step": 0.01,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "dispY",
-      "label": "Displace Y",
-      "min": 0,
-      "max": 3,
-      "step": 0.01,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "dispSpeed",
-      "label": "Speed",
-      "min": 0.1,
-      "max": 3,
-      "step": 0.05,
-      "def": 1
-    },
-    {
-      "type": "range",
-      "key": "dispOffset",
-      "label": "Offset",
-      "min": 0,
-      "max": 2,
-      "step": 0.02,
-      "def": 0.4
-    },
-    {
-      "type": "range",
-      "key": "waveDepth",
-      "label": "Depth",
-      "min": 0,
-      "max": 1.5,
-      "step": 0.01,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "waveFreq",
-      "label": "Frequency",
-      "min": 0.25,
-      "max": 4,
-      "step": 0.05,
-      "def": 1
-    },
-    {
-      "type": "range",
-      "key": "waveSpeed",
-      "label": "Speed",
-      "min": 0.1,
-      "max": 3,
-      "step": 0.05,
-      "def": 1
-    },
-    {
-      "type": "range",
-      "key": "waveRadial",
-      "label": "Style",
-      "min": 0,
-      "max": 1,
-      "step": 1,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "waveVert",
-      "label": "Direction",
-      "min": 0,
-      "max": 1,
-      "step": 1,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "scaleRamp",
-      "label": "Scale ramp",
-      "min": 0,
-      "max": 2,
-      "step": 0.01,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "rampFocus",
-      "label": "Ramp focus",
-      "min": 0,
-      "max": 360,
-      "step": 1,
-      "def": 90
-    },
-    {
-      "type": "range",
-      "key": "rampCycle",
-      "label": "Ramp cycle",
-      "min": 0,
-      "max": 1,
-      "step": 0.01,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "continuous",
-      "label": "Mode",
-      "min": 0,
-      "max": 1,
-      "step": 1,
-      "def": 0
     }
   ],
   "physics": [
@@ -4378,7 +3039,7 @@ export const SURFACE_FAMILY_CONTROLS: Record<string, SurfaceControlSchema[]> = {
     {
       "type": "range",
       "key": "cardSize",
-      "label": "cardSize",
+      "label": "Card size",
       "min": 0.2,
       "max": 2,
       "step": 0.005,
@@ -4458,51 +3119,6 @@ export const SURFACE_FAMILY_CONTROLS: Record<string, SurfaceControlSchema[]> = {
     },
     {
       "type": "range",
-      "key": "cardTiltX",
-      "label": "Card tilt X",
-      "min": -180,
-      "max": 180,
-      "step": 1,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "cardTiltY",
-      "label": "Card tilt Y",
-      "min": -180,
-      "max": 180,
-      "step": 1,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "cardTiltZ",
-      "label": "Card tilt Z",
-      "min": -180,
-      "max": 180,
-      "step": 1,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "cardStagger",
-      "label": "Tilt stagger",
-      "min": 0,
-      "max": 1,
-      "step": 1,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "cardStaggerStep",
-      "label": "Stagger step",
-      "min": 0,
-      "max": 30,
-      "step": 1,
-      "def": 5
-    },
-    {
-      "type": "range",
       "key": "posX",
       "label": "Position X",
       "min": -12,
@@ -4527,123 +3143,6 @@ export const SURFACE_FAMILY_CONTROLS: Record<string, SurfaceControlSchema[]> = {
       "max": 3,
       "step": 0.01,
       "def": 1
-    },
-    {
-      "type": "range",
-      "key": "dispZ",
-      "label": "Displace Z",
-      "min": 0,
-      "max": 1,
-      "step": 0.01,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "dispY",
-      "label": "Displace Y",
-      "min": 0,
-      "max": 3,
-      "step": 0.01,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "dispSpeed",
-      "label": "Speed",
-      "min": 0.1,
-      "max": 3,
-      "step": 0.05,
-      "def": 1
-    },
-    {
-      "type": "range",
-      "key": "dispOffset",
-      "label": "Offset",
-      "min": 0,
-      "max": 2,
-      "step": 0.02,
-      "def": 0.4
-    },
-    {
-      "type": "range",
-      "key": "waveDepth",
-      "label": "Depth",
-      "min": 0,
-      "max": 1.5,
-      "step": 0.01,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "waveFreq",
-      "label": "Frequency",
-      "min": 0.25,
-      "max": 4,
-      "step": 0.05,
-      "def": 1
-    },
-    {
-      "type": "range",
-      "key": "waveSpeed",
-      "label": "Speed",
-      "min": 0.1,
-      "max": 3,
-      "step": 0.05,
-      "def": 1
-    },
-    {
-      "type": "range",
-      "key": "waveRadial",
-      "label": "Style",
-      "min": 0,
-      "max": 1,
-      "step": 1,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "waveVert",
-      "label": "Direction",
-      "min": 0,
-      "max": 1,
-      "step": 1,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "scaleRamp",
-      "label": "Scale ramp",
-      "min": 0,
-      "max": 2,
-      "step": 0.01,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "rampFocus",
-      "label": "Ramp focus",
-      "min": 0,
-      "max": 360,
-      "step": 1,
-      "def": 90
-    },
-    {
-      "type": "range",
-      "key": "rampCycle",
-      "label": "Ramp cycle",
-      "min": 0,
-      "max": 1,
-      "step": 0.01,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "continuous",
-      "label": "Mode",
-      "min": 0,
-      "max": 1,
-      "step": 1,
-      "def": 0
     }
   ],
   "elevator": [
@@ -4659,7 +3158,7 @@ export const SURFACE_FAMILY_CONTROLS: Record<string, SurfaceControlSchema[]> = {
     {
       "type": "range",
       "key": "cardSize",
-      "label": "cardSize",
+      "label": "Card size",
       "min": 0.3,
       "max": 8,
       "step": 0.01,
@@ -4677,7 +3176,7 @@ export const SURFACE_FAMILY_CONTROLS: Record<string, SurfaceControlSchema[]> = {
     {
       "type": "range",
       "key": "helixStep",
-      "label": "Mode",
+      "label": "Stepped",
       "min": 0,
       "max": 1,
       "step": 1,
@@ -4772,123 +3271,6 @@ export const SURFACE_FAMILY_CONTROLS: Record<string, SurfaceControlSchema[]> = {
       "max": 3,
       "step": 0.01,
       "def": 1
-    },
-    {
-      "type": "range",
-      "key": "dispZ",
-      "label": "Displace Z",
-      "min": 0,
-      "max": 1,
-      "step": 0.01,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "dispY",
-      "label": "Displace Y",
-      "min": 0,
-      "max": 3,
-      "step": 0.01,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "dispSpeed",
-      "label": "Speed",
-      "min": 0.1,
-      "max": 3,
-      "step": 0.05,
-      "def": 1
-    },
-    {
-      "type": "range",
-      "key": "dispOffset",
-      "label": "Offset",
-      "min": 0,
-      "max": 2,
-      "step": 0.02,
-      "def": 0.4
-    },
-    {
-      "type": "range",
-      "key": "waveDepth",
-      "label": "Depth",
-      "min": 0,
-      "max": 1.5,
-      "step": 0.01,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "waveFreq",
-      "label": "Frequency",
-      "min": 0.25,
-      "max": 4,
-      "step": 0.05,
-      "def": 1
-    },
-    {
-      "type": "range",
-      "key": "waveSpeed",
-      "label": "Speed",
-      "min": 0.1,
-      "max": 3,
-      "step": 0.05,
-      "def": 1
-    },
-    {
-      "type": "range",
-      "key": "waveRadial",
-      "label": "Style",
-      "min": 0,
-      "max": 1,
-      "step": 1,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "waveVert",
-      "label": "Direction",
-      "min": 0,
-      "max": 1,
-      "step": 1,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "scaleRamp",
-      "label": "Scale ramp",
-      "min": 0,
-      "max": 2,
-      "step": 0.01,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "rampFocus",
-      "label": "Ramp focus",
-      "min": 0,
-      "max": 360,
-      "step": 1,
-      "def": 90
-    },
-    {
-      "type": "range",
-      "key": "rampCycle",
-      "label": "Ramp cycle",
-      "min": 0,
-      "max": 1,
-      "step": 0.01,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "continuous",
-      "label": "Mode",
-      "min": 0,
-      "max": 1,
-      "step": 1,
-      "def": 0
     }
   ],
   "ribbon": [
@@ -4903,15 +3285,6 @@ export const SURFACE_FAMILY_CONTROLS: Record<string, SurfaceControlSchema[]> = {
     },
     {
       "type": "range",
-      "key": "cardSize",
-      "label": "cardSize",
-      "min": 0.3,
-      "max": 8,
-      "step": 0.01,
-      "def": 1
-    },
-    {
-      "type": "range",
       "key": "corner",
       "label": "Corner",
       "min": 0,
@@ -4922,7 +3295,7 @@ export const SURFACE_FAMILY_CONTROLS: Record<string, SurfaceControlSchema[]> = {
     {
       "type": "range",
       "key": "ribStep",
-      "label": "Playback",
+      "label": "Stepped",
       "min": 0,
       "max": 1,
       "step": 1,
@@ -4936,51 +3309,6 @@ export const SURFACE_FAMILY_CONTROLS: Record<string, SurfaceControlSchema[]> = {
       "max": 6,
       "step": 1,
       "def": 1
-    },
-    {
-      "type": "range",
-      "key": "cardTiltX",
-      "label": "Card tilt X",
-      "min": -180,
-      "max": 180,
-      "step": 1,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "cardTiltY",
-      "label": "Card tilt Y",
-      "min": -180,
-      "max": 180,
-      "step": 1,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "cardTiltZ",
-      "label": "Card tilt Z",
-      "min": -180,
-      "max": 180,
-      "step": 1,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "cardStagger",
-      "label": "Tilt stagger",
-      "min": 0,
-      "max": 1,
-      "step": 1,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "cardStaggerStep",
-      "label": "Stagger step",
-      "min": 0,
-      "max": 30,
-      "step": 1,
-      "def": 5
     },
     {
       "type": "range",
@@ -5008,123 +3336,6 @@ export const SURFACE_FAMILY_CONTROLS: Record<string, SurfaceControlSchema[]> = {
       "max": 3,
       "step": 0.01,
       "def": 1
-    },
-    {
-      "type": "range",
-      "key": "dispZ",
-      "label": "Displace Z",
-      "min": 0,
-      "max": 1,
-      "step": 0.01,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "dispY",
-      "label": "Displace Y",
-      "min": 0,
-      "max": 3,
-      "step": 0.01,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "dispSpeed",
-      "label": "Speed",
-      "min": 0.1,
-      "max": 3,
-      "step": 0.05,
-      "def": 1
-    },
-    {
-      "type": "range",
-      "key": "dispOffset",
-      "label": "Offset",
-      "min": 0,
-      "max": 2,
-      "step": 0.02,
-      "def": 0.4
-    },
-    {
-      "type": "range",
-      "key": "waveDepth",
-      "label": "Depth",
-      "min": 0,
-      "max": 1.5,
-      "step": 0.01,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "waveFreq",
-      "label": "Frequency",
-      "min": 0.25,
-      "max": 4,
-      "step": 0.05,
-      "def": 1
-    },
-    {
-      "type": "range",
-      "key": "waveSpeed",
-      "label": "Speed",
-      "min": 0.1,
-      "max": 3,
-      "step": 0.05,
-      "def": 1
-    },
-    {
-      "type": "range",
-      "key": "waveRadial",
-      "label": "Style",
-      "min": 0,
-      "max": 1,
-      "step": 1,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "waveVert",
-      "label": "Direction",
-      "min": 0,
-      "max": 1,
-      "step": 1,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "scaleRamp",
-      "label": "Scale ramp",
-      "min": 0,
-      "max": 2,
-      "step": 0.01,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "rampFocus",
-      "label": "Ramp focus",
-      "min": 0,
-      "max": 360,
-      "step": 1,
-      "def": 90
-    },
-    {
-      "type": "range",
-      "key": "rampCycle",
-      "label": "Ramp cycle",
-      "min": 0,
-      "max": 1,
-      "step": 0.01,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "continuous",
-      "label": "Mode",
-      "min": 0,
-      "max": 1,
-      "step": 1,
-      "def": 0
     }
   ],
   "parallax": [
@@ -5140,7 +3351,7 @@ export const SURFACE_FAMILY_CONTROLS: Record<string, SurfaceControlSchema[]> = {
     {
       "type": "range",
       "key": "cardSize",
-      "label": "cardSize",
+      "label": "Card size",
       "min": 0.3,
       "max": 8,
       "step": 0.01,
@@ -5194,7 +3405,7 @@ export const SURFACE_FAMILY_CONTROLS: Record<string, SurfaceControlSchema[]> = {
     {
       "type": "range",
       "key": "parallaxStep",
-      "label": "Mode",
+      "label": "Stepped",
       "min": 0,
       "max": 1,
       "step": 1,
@@ -5310,15 +3521,6 @@ export const SURFACE_FAMILY_CONTROLS: Record<string, SurfaceControlSchema[]> = {
     },
     {
       "type": "range",
-      "key": "dispY",
-      "label": "Displace Y",
-      "min": 0,
-      "max": 3,
-      "step": 0.01,
-      "def": 0
-    },
-    {
-      "type": "range",
       "key": "dispSpeed",
       "label": "Speed",
       "min": 0.1,
@@ -5375,42 +3577,6 @@ export const SURFACE_FAMILY_CONTROLS: Record<string, SurfaceControlSchema[]> = {
       "type": "range",
       "key": "waveVert",
       "label": "Direction",
-      "min": 0,
-      "max": 1,
-      "step": 1,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "scaleRamp",
-      "label": "Scale ramp",
-      "min": 0,
-      "max": 2,
-      "step": 0.01,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "rampFocus",
-      "label": "Ramp focus",
-      "min": 0,
-      "max": 360,
-      "step": 1,
-      "def": 90
-    },
-    {
-      "type": "range",
-      "key": "rampCycle",
-      "label": "Ramp cycle",
-      "min": 0,
-      "max": 1,
-      "step": 0.01,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "continuous",
-      "label": "Mode",
       "min": 0,
       "max": 1,
       "step": 1,
@@ -5475,7 +3641,7 @@ export const SURFACE_FAMILY_CONTROLS: Record<string, SurfaceControlSchema[]> = {
     {
       "type": "range",
       "key": "feedStep",
-      "label": "Type",
+      "label": "Stepped",
       "min": 0,
       "max": 1,
       "step": 1,
@@ -5660,42 +3826,6 @@ export const SURFACE_FAMILY_CONTROLS: Record<string, SurfaceControlSchema[]> = {
       "max": 1,
       "step": 1,
       "def": 0
-    },
-    {
-      "type": "range",
-      "key": "scaleRamp",
-      "label": "Scale ramp",
-      "min": 0,
-      "max": 2,
-      "step": 0.01,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "rampFocus",
-      "label": "Ramp focus",
-      "min": 0,
-      "max": 360,
-      "step": 1,
-      "def": 90
-    },
-    {
-      "type": "range",
-      "key": "rampCycle",
-      "label": "Ramp cycle",
-      "min": 0,
-      "max": 1,
-      "step": 0.01,
-      "def": 0
-    },
-    {
-      "type": "range",
-      "key": "continuous",
-      "label": "Mode",
-      "min": 0,
-      "max": 1,
-      "step": 1,
-      "def": 0
     }
   ]
 };
@@ -5709,6 +3839,9 @@ export const SURFACE_PRESET_ITEMS: SurfacePresetItem[] = [
     "aspect": 0.8,
     "dur": 10,
     "params": {
+      "poseTiltX": -4.4,
+      "poseTiltY": -1.33,
+      "poseTiltZ": 0,
       "cardSize": 4.04,
       "corner": 0.1,
       "uniDir": "right+up",
@@ -5774,6 +3907,9 @@ export const SURFACE_PRESET_ITEMS: SurfacePresetItem[] = [
     "aspect": 0.8,
     "dur": 10,
     "params": {
+      "poseTiltX": -4.5,
+      "poseTiltY": 0,
+      "poseTiltZ": 0,
       "cardSize": 4.04,
       "corner": 0.12,
       "uniDir": "up",
@@ -5839,6 +3975,9 @@ export const SURFACE_PRESET_ITEMS: SurfacePresetItem[] = [
     "aspect": 0.8,
     "dur": 10,
     "params": {
+      "poseTiltX": -4.5,
+      "poseTiltY": 0,
+      "poseTiltZ": 0,
       "cardSize": 4.04,
       "corner": 0.12,
       "uniDir": "up",
@@ -5904,6 +4043,9 @@ export const SURFACE_PRESET_ITEMS: SurfacePresetItem[] = [
     "aspect": 0.8,
     "dur": 10,
     "params": {
+      "poseTiltX": -4.5,
+      "poseTiltY": 0,
+      "poseTiltZ": 0,
       "cardSize": 4,
       "corner": 0.12,
       "uniDir": "right",
@@ -5969,6 +4111,9 @@ export const SURFACE_PRESET_ITEMS: SurfacePresetItem[] = [
     "aspect": 0.8,
     "dur": 10,
     "params": {
+      "poseTiltX": -4.5,
+      "poseTiltY": 0,
+      "poseTiltZ": 0,
       "cardSize": 4,
       "corner": 0.12,
       "uniDir": "left+up",
@@ -6034,6 +4179,9 @@ export const SURFACE_PRESET_ITEMS: SurfacePresetItem[] = [
     "aspect": 0.8,
     "dur": 10,
     "params": {
+      "poseTiltX": -4.11,
+      "poseTiltY": -0.15,
+      "poseTiltZ": 0,
       "cardSize": 4.4,
       "corner": 0.14,
       "uniDir": "none",
@@ -6099,6 +4247,9 @@ export const SURFACE_PRESET_ITEMS: SurfacePresetItem[] = [
     "aspect": 0.8,
     "dur": 10,
     "params": {
+      "poseTiltX": -4.11,
+      "poseTiltY": -0.15,
+      "poseTiltZ": 0,
       "cardSize": 4.4,
       "corner": 0.14,
       "uniDir": "right+up",
@@ -6164,6 +4315,9 @@ export const SURFACE_PRESET_ITEMS: SurfacePresetItem[] = [
     "aspect": 0.8,
     "dur": 10,
     "params": {
+      "poseTiltX": -4.11,
+      "poseTiltY": -0.15,
+      "poseTiltZ": 0,
       "cardSize": 4.4,
       "corner": 0.14,
       "uniDir": "push-out",
@@ -6229,6 +4383,9 @@ export const SURFACE_PRESET_ITEMS: SurfacePresetItem[] = [
     "aspect": 0.8,
     "dur": 10,
     "params": {
+      "poseTiltX": -4.5,
+      "poseTiltY": 0,
+      "poseTiltZ": 0,
       "cardSize": 5.84,
       "corner": 0.14,
       "uniDir": "push-out",

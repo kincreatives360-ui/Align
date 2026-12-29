@@ -209,7 +209,7 @@ function heroCam(P: any, e: any, { push = 0, x = 0, y = 0, tx = 0, ty = 0, el = 
 }
 
 // ---- Crane Shot, Match Cut, Parallax Layers ----
-const heroD = (e: any, frac: number, lens = 1) => (e.D * lens * e.h) / (2 * frac);
+const heroD = (e: any, frac: number, lens = 1) => (e.D * lens * e.h) / (2 * Math.max(0.05, frac));
 const stepMid = (u: number, mw: number, c: number, fn: (t: number) => number) => {
   const k = Math.floor(u);
   const f = u - k;
@@ -408,7 +408,7 @@ function ffRig(P: any, e: any) {
 const ffGap = (P: any, e: any) => P.gapW * 0.5 * Math.hypot(e.w, e.h) + 0.3 * e.h;
 
 function loDims(P: any, e: any) {
-  const Rp = P.planetR;
+  const Rp = Math.max(1.5, P.planetR);
   const ts = 0.55;
   const dA = (ts * e.h * 1.12) / Rp;
   const dB = (ts * e.w * 1.12) / Rp;

@@ -100,10 +100,11 @@ export function resolveUniLayers(
   const explicit = (p.uniLayers?.value as UniLayerSpec[] | undefined) || [];
   const count = Math.max(0, Math.min(20, Math.round(Number(p.uniCount?.value ?? explicit.length ?? 6))));
   const seed = Math.round(Number(p.uniSeed?.value ?? 0));
+  const seedOverride = Boolean(p.uniSeedOverride?.value);
 
   if (count === 0) return [];
 
-  if (explicit.length > 0) {
+  if (explicit.length > 0 && !seedOverride) {
     if (explicit.length >= count) {
       return explicit.slice(0, count);
     }

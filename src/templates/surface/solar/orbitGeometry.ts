@@ -12,15 +12,16 @@ export function buildUniTargets(def: ComponentDefinition, imagePool: string[] = 
   const spreadY = syRaw <= 50 ? 0.5 + syRaw / 100 : 1 + (syRaw - 50) / 50;
   const dk = 0.08 + (depthPct / 100) * 1.1;
   const dist = String(p.uniDist?.value || 'mixed');
+  const distOverride = Boolean(p.uniDistOverride?.value);
 
   return layers.map((L, idx) => {
     const anchor = UNI_ANCHORS[idx % UNI_ANCHORS.length];
     const px = L.pos ? L.pos.x : anchor[0];
     const py = L.pos ? L.pos.y : anchor[1];
     const zSign =
-      L.front === true
+      !distOverride && L.front === true
         ? 1
-        : L.front === false
+        : !distOverride && L.front === false
           ? -1
           : dist === 'front'
             ? 1

@@ -6,6 +6,7 @@
  * small helper types.
  */
 import type { SocialPresetKey } from './config';
+import type { VectorNetwork } from '../engine/vectorNetwork';
 
 /** Bumped whenever the persisted shape changes. See `migrate.ts`. */
 export const SCHEMA_VERSION = 4 as const;
@@ -783,17 +784,17 @@ export interface ShotLayer {
     cornerRadius: number;
   };
 
-  // Vector / SVG / animated sticker / drawn path layer payload
+  // Vector / SVG / animated sticker / Vector Network path payload
   vector?: {
-    /** Built-in sticker/badge preset id, 'custom' for SVG markup, or 'path' for Pen-drawn paths. */
+    /** Built-in sticker/badge preset id, 'custom' for SVG markup, or 'path' for Vector Network. */
     preset: 'sparkle' | 'badge-new' | 'arrow-burst' | 'vinyl' | 'star-seal' | 'custom' | 'path';
     /** Custom SVG markup when preset === 'custom'. */
     svgMarkup?: string;
-    /** Normalized (-0.5..0.5) control points when preset === 'path'. */
-    points?: Array<{ x: number; y: number }>;
+    /** Graph-based Figma-style Vector Network when preset === 'path'. */
+    network?: VectorNetwork;
     /** Stroke width in px (relative to min(W,H)) when preset === 'path'. */
     strokeWidth?: number;
-    /** Close and fill the drawn path when preset === 'path'. */
+    /** Fill detected closed loops/regions when preset === 'path'. */
     closed?: boolean;
     /** Optional badge label text for badge presets. */
     label?: string;

@@ -245,11 +245,16 @@ function applySingleShader(
     case 'crt':
     case 'apple-ii': {
       ctx.save();
-      ctx.fillStyle = `rgba(0,0,0,${(0.28 * amt).toFixed(3)})`;
+      // Subtle phosphor glow + visible scanlines (works on both dark and light backgrounds)
+      ctx.fillStyle = `rgba(0,0,0,${(0.35 * amt).toFixed(3)})`;
       for (let y = 0; y < h; y += 3) ctx.fillRect(0, y, w, 1);
+      ctx.fillStyle = shaderId === 'apple-ii'
+        ? `rgba(56,255,120,${(0.14 * amt).toFixed(3)})`
+        : `rgba(120,210,255,${(0.08 * amt).toFixed(3)})`;
+      for (let y = 1; y < h; y += 3) ctx.fillRect(0, y, w, 1);
       if (shaderId === 'apple-ii') {
         ctx.globalCompositeOperation = 'color';
-        ctx.fillStyle = `rgba(40,255,110,${(0.65 * amt).toFixed(3)})`;
+        ctx.fillStyle = `rgba(40,255,110,${(0.72 * amt).toFixed(3)})`;
         ctx.fillRect(0, 0, w, h);
       }
       ctx.restore();
@@ -259,20 +264,57 @@ function applySingleShader(
     case 'risograph':
     case 'hatching':
     case 'glyph-dither': {
-      const cell = Math.max(5, Math.round(11 - amt * 4));
+      const cell = Math.max(6, Math.round(12 - amt * 4));
       const img = ctx.getImageData(0, 0, w, h);
       const data = img.data;
       ctx.save();
-      ctx.fillStyle = shaderId === 'risograph' ? '#1e293b' : '#0a0a0c';
-      ctx.globalAlpha = Math.min(0.85, 0.35 + amt * 0.5);
-      for (let y = 0; y < h; y += cell) {
-        for (let x = 0; x < w; x += cell) {
-          const idx = (y * w + x) * 4;
-          const lum = (data[idx] * 0.299 + data[idx + 1] * 0.587 + data[idx + 2] * 0.114) / 255;
-          const r = (1 - lum) * (cell * 0.48);
-          if (r > 0.6) {
+      if (shaderId === 'glyph-dither') {
+        const glyphs = ' .:-=+*#%@';
+        ctx.fillStyle = `rgba(10,12,16,${Math.min(0.92, 0.55 + amt * 0.35).toFixed(3)})`;
+        ctx.fillRect(0, 0, w, h);
+        ctx.font = `700 ${cell}px "JetBrains Mono", monospace`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        for (let y = 0; y < h; y += cell) {
+          for (let x = 0; x < w; x += cell) {
+            const idx = (y * w + x) * 4;
+            const r0 = data[idx], g0 = data[idx + 1], b0 = data[idx + 2];
+            const lum = (r0 * 0.299 + g0 * 0.587 + b0 * 0.114) / 255;
+            const ch = glyphs[Math.min(glyphs.length - 1, Math.floor(lum * glyphs.length))];
+            ctx.fillStyle = `rgb(${Math.min(255, r0 + 40)},${Math.min(255, g0 + 55)},${Math.min(255, b0 + 40)})`;
+            ctx.fillText(ch, x + cell * 0.5, y + cell * 0.5);
+          }
+        }
+      } else if (shaderId === 'hatching') {
+        ctx.strokeStyle = `rgba(240,244,255,${Math.min(0.85, 0.3 + amt * 0.5).toFixed(3)})`;
+        ctx.lineWidth = 1.2;
+        for (let y = 0; y < h; y += cell) {
+          for (let x = 0; x < w; x += cell) {
+            const idx = (y * w + x) * 4;
+            const lum = (data[idx] * 0.299 + data[idx + 1] * 0.587 + data[idx + 2] * 0.114) / 255;
+            if (lum > 0.15) {
+              ctx.beginPath();
+              ctx.moveTo(x, y + cell);
+              ctx.lineTo(x + cell * lum, y + cell * (1 - lum));
+              ctx.stroke();
+            }
+          }
+        }
+      } else {
+        // Halftone / Risograph: luminous colored dots scaled by brightness so they pop on dark AND light scenes
+        ctx.fillStyle = `rgba(10,10,14,${Math.min(0.82, amt * 0.65).toFixed(3)})`;
+        ctx.fillRect(0, 0, w, h);
+        for (let y = 0; y < h; y += cell) {
+          for (let x = 0; x < w; x += cell) {
+            const idx = (y * w + x) * 4;
+            const r0 = data[idx], g0 = data[idx + 1], b0 = data[idx + 2];
+            const lum = (r0 * 0.299 + g0 * 0.587 + b0 * 0.114) / 255;
+            const rad = Math.max(0.8, (0.15 + lum * 0.42) * cell);
+            ctx.fillStyle = shaderId === 'risograph'
+              ? (lum > 0.45 ? '#ff4d6d' : '#38bdf8')
+              : `rgb(${r0},${g0},${b0})`;
             ctx.beginPath();
-            ctx.arc(x + cell * 0.5, y + cell * 0.5, r, 0, Math.PI * 2);
+            ctx.arc(x + cell * 0.5, y + cell * 0.5, rad, 0, Math.PI * 2);
             ctx.fill();
           }
         }
@@ -316,10 +358,150 @@ function applySingleShader(
     case 'edge-detect':
     case 'outlines':
     case 'emboss': {
+      const img = ctx.getImageData(0, 0, w, h);
+      const src = new Uint8ClampedArray(img.data);
+      const dst = img.data;
+      const mix = Math.min(1, amt);
+      for (let y = 1; y < h - 1; y++) {
+        for (let x = 1; x < w - 1; x++) {
+          const i = (y * w + x) * 4;
+          const iR = i + 4;
+          const iD = i + w * 4;
+          const gx = (src[iR] - src[i]) * 0.299 + (src[iR + 1] - src[i + 1]) * 0.587 + (src[iR + 2] - src[i + 2]) * 0.114;
+          const gy = (src[iD] - src[i]) * 0.299 + (src[iD + 1] - src[i + 1]) * 0.587 + (src[iD + 2] - src[i + 2]) * 0.114;
+          if (shaderId === 'emboss') {
+            const v = Math.max(0, Math.min(255, 128 + (gx + gy) * 2.2));
+            dst[i] = src[i] * (1 - mix) + v * mix;
+            dst[i + 1] = src[i + 1] * (1 - mix) + v * mix;
+            dst[i + 2] = src[i + 2] * (1 - mix) + v * mix;
+          } else {
+            const mag = Math.min(255, Math.hypot(gx, gy) * 3.4);
+            const inv = shaderId === 'outlines' ? 255 - mag : mag;
+            dst[i] = src[i] * (1 - mix) + inv * mix;
+            dst[i + 1] = src[i + 1] * (1 - mix) + inv * mix;
+            dst[i + 2] = src[i + 2] * (1 - mix) + inv * mix;
+          }
+        }
+      }
+      ctx.putImageData(img, 0, 0);
+      break;
+    }
+    case 'water':
+    case 'turbulence':
+    case 'warp':
+    case 'modulation':
+    case 'elastic-grid': {
+      const wCtx = ensureWork(w, h);
+      if (!wCtx || !workCanvas) break;
+      wCtx.clearRect(0, 0, w, h);
+      wCtx.drawImage(ctx.canvas, 0, 0);
+      const stripH = 4;
+      const amp = amt * (shaderId === 'water' ? 14 : 20);
+      const freq = shaderId === 'modulation' ? 0.08 : 0.035;
+      ctx.clearRect(0, 0, w, h);
+      for (let y = 0; y < h; y += stripH) {
+        const dx = Math.sin(y * freq + time * 4.2) * amp;
+        ctx.drawImage(workCanvas, 0, y, w, stripH, dx, y, w, stripH);
+      }
+      break;
+    }
+    case 'lens-distortion':
+    case 'edge-lens': {
+      const wCtx = ensureWork(w, h);
+      if (!wCtx || !workCanvas) break;
+      wCtx.clearRect(0, 0, w, h);
+      wCtx.drawImage(ctx.canvas, 0, 0);
+      const zoom = 1 + amt * 0.16;
       ctx.save();
-      ctx.filter = shaderId === 'emboss' ? 'contrast(1.6) grayscale(1)' : 'contrast(1.8) saturate(0.2)';
-      ctx.drawImage(ctx.canvas, 0, 0);
+      ctx.translate(w * 0.5, h * 0.5);
+      ctx.scale(zoom, zoom);
+      ctx.drawImage(workCanvas, -w * 0.5, -h * 0.5);
       ctx.restore();
+      break;
+    }
+    case 'trails': {
+      const wCtx = ensureWork(w, h);
+      if (!wCtx || !workCanvas) break;
+      wCtx.clearRect(0, 0, w, h);
+      wCtx.drawImage(ctx.canvas, 0, 0);
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      for (let i = 1; i <= 4; i++) {
+        ctx.globalAlpha = Math.max(0.08, (0.35 * amt) / i);
+        ctx.drawImage(workCanvas, i * 8 * amt, i * 3 * amt);
+      }
+      ctx.restore();
+      break;
+    }
+    case 'pixel-sort':
+    case 'pixel-stretch': {
+      const wCtx = ensureWork(w, h);
+      if (!wCtx || !workCanvas) break;
+      wCtx.clearRect(0, 0, w, h);
+      wCtx.drawImage(ctx.canvas, 0, 0);
+      const band = Math.max(3, Math.round(6 - amt * 2));
+      const stretch = Math.round(amt * w * 0.18);
+      for (let y = 0; y < h; y += band) {
+        const s = Math.sin(y * 0.13 + time * 2.5) * 0.5 + 0.5;
+        if (s > 0.35) {
+          const sx = Math.floor(s * (w - 8));
+          ctx.drawImage(workCanvas, sx, y, 2, band, sx, y, stretch, band);
+        }
+      }
+      break;
+    }
+    case 'scatter':
+    case 'shatter':
+    case 'grid-split': {
+      const wCtx = ensureWork(w, h);
+      if (!wCtx || !workCanvas) break;
+      wCtx.clearRect(0, 0, w, h);
+      wCtx.drawImage(ctx.canvas, 0, 0);
+      const cols = shaderId === 'grid-split' ? 4 : 7;
+      const rows = shaderId === 'grid-split' ? 4 : 6;
+      const cw = w / cols;
+      const ch = h / rows;
+      ctx.clearRect(0, 0, w, h);
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const seed = r * 31 + c * 17;
+          const dx = Math.sin(seed + time * 2) * amt * 18;
+          const dy = Math.cos(seed * 1.3 + time * 2) * amt * 18;
+          ctx.drawImage(workCanvas, c * cw, r * ch, cw, ch, c * cw + dx, r * ch + dy, cw, ch);
+        }
+      }
+      break;
+    }
+    case 'camera-shake': {
+      const wCtx = ensureWork(w, h);
+      if (!wCtx || !workCanvas) break;
+      wCtx.clearRect(0, 0, w, h);
+      wCtx.drawImage(ctx.canvas, 0, 0);
+      const dx = Math.sin(time * 37.3) * amt * 14;
+      const dy = Math.cos(time * 29.1) * amt * 10;
+      ctx.save();
+      ctx.translate(dx, dy);
+      ctx.drawImage(workCanvas, 0, 0);
+      ctx.restore();
+      break;
+    }
+    case 'blob-tracking':
+    case 'paper-cutout':
+    case 'ink-bleed':
+    case 'adjust': {
+      const wCtx = ensureWork(w, h);
+      if (!wCtx || !workCanvas) break;
+      wCtx.clearRect(0, 0, w, h);
+      const filterStr =
+        shaderId === 'ink-bleed'
+          ? `blur(${(1.5 * amt).toFixed(1)}px) contrast(${(1.4 + amt * 0.8).toFixed(2)})`
+          : shaderId === 'paper-cutout'
+            ? `contrast(${(1.6 + amt).toFixed(2)}) saturate(${(1.2 + amt * 0.4).toFixed(2)})`
+            : `contrast(${(1.15 + amt * 0.45).toFixed(2)}) saturate(${(1.25 + amt * 0.6).toFixed(2)})`;
+      wCtx.filter = filterStr;
+      wCtx.drawImage(ctx.canvas, 0, 0);
+      wCtx.filter = 'none';
+      ctx.drawImage(workCanvas, 0, 0);
       break;
     }
     case 'light-leak': {
@@ -361,16 +543,31 @@ function applySingleShader(
     case 'dust-scratches':
     case 'paper-texture':
     default: {
-      ctx.save();
-      ctx.globalAlpha = Math.min(0.4, amt * 0.25);
-      const step = shaderId === 'paper-texture' ? 6 : 4;
-      for (let y = 0; y < h; y += step * 2) {
-        const v = Math.sin(y * 12.9898 + time * 19.3) * 43758.5453;
-        const n = v - Math.floor(v);
-        ctx.fillStyle = n > 0.5 ? 'rgba(255,255,255,0.22)' : 'rgba(0,0,0,0.22)';
-        ctx.fillRect(0, y, w, 1);
+      const img = ctx.getImageData(0, 0, w, h);
+      const d = img.data;
+      const strength = (shaderId === 'paper-texture' ? 28 : 44) * Math.min(1.2, amt);
+      let seed = Math.floor(time * 24) * 2654435761 + 1013904223;
+      for (let i = 0; i < d.length; i += 4) {
+        seed = (seed * 1664525 + 1013904223) | 0;
+        const n = ((seed >>> 16) / 65535 - 0.5) * 2 * strength;
+        d[i] = Math.max(0, Math.min(255, d[i] + n));
+        d[i + 1] = Math.max(0, Math.min(255, d[i + 1] + n));
+        d[i + 2] = Math.max(0, Math.min(255, d[i + 2] + n));
       }
-      ctx.restore();
+      ctx.putImageData(img, 0, 0);
+      if (shaderId === 'dust-scratches') {
+        ctx.save();
+        ctx.strokeStyle = `rgba(255,255,255,${(0.28 * amt).toFixed(3)})`;
+        ctx.lineWidth = 1;
+        for (let k = 0; k < 6; k++) {
+          const sx = ((Math.sin(k * 73.1 + Math.floor(time * 8)) * 0.5 + 0.5) * w);
+          ctx.beginPath();
+          ctx.moveTo(sx, 0);
+          ctx.lineTo(sx + (k % 2 === 0 ? 2 : -2), h);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
       break;
     }
   }

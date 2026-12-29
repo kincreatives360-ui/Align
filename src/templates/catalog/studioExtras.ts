@@ -419,7 +419,7 @@ function gravityPileLayout(i: number, P: P, E: Env): CardPose {
   const bodies = getGravityBodies(n, seed, startTilt, dropEvery);
   const b = bodies[i % bodies.length];
 
-  const t = Math.max(0, E.p - b.delay);
+  const t = Math.max(0, E.p * 2.6 - b.delay);
   const floorY = -0.68 + (i / Math.max(1, n)) * 0.08;
   const startY = 1.6;
   const dist = startY - floorY;

@@ -1,11 +1,25 @@
 const imgCache = new Map<string, HTMLImageElement>();
+const failedImgs = new Set<string>();
+
+export function isImgFailed(src: string): boolean {
+  return failedImgs.has(src);
+}
 
 export function getImg(src: string, onLoad?: () => void): HTMLImageElement | null {
-  if (!src || src.startsWith('builtin:')) return null;
+  if (!src || src.startsWith('builtin:') || failedImgs.has(src)) return null;
   let im = imgCache.get(src);
   if (!im) {
     im = new Image();
     im.crossOrigin = 'anonymous';
+    im.addEventListener(
+      'error',
+      () => {
+        failedImgs.add(src);
+        imgCache.delete(src);
+        onLoad?.();
+      },
+      { once: true },
+    );
     if (onLoad) {
       im.addEventListener('load', onLoad, { once: true });
     }

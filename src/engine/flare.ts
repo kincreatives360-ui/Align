@@ -1,8 +1,20 @@
-import { clamp01, wrap } from '../engine/math';
+import { clamp01, hexToRgb, TAU, wrap } from '../engine/math';
 import { faceFor, mediaPicker } from '../media/mediaSource';
 import { bgDesc } from './media';
 import { buildCamera } from './camera';
 import { postDesc } from './buildFrame';
+
+const FLARE_MATERIAL_INDEX: Record<string, number> = {
+  none: 0,
+  frosted: 1,
+  holographic: 2,
+  metal: 3,
+  acrylic: 4,
+  crt: 5,
+  ceramic: 6,
+  risograph: 7,
+  mercury: 8,
+};
 
 /** Reference edge position curve from traced video. */
 const REF_PX = [
@@ -127,18 +139,34 @@ function flareUniforms(
   H: number,
   rect: { cw: number; ch: number },
   style: any,
-  blurFracs: number[]
+  blurFracs: number[],
+  T: number,
 ) {
   const res = W / 1600;
-  const { cw, ch } = rect;
+  const cam = style.camera ?? { fov: 30, zoom: 1, orbit: 0, tilt: 0, drift: 0 };
+  const zoomScale = Math.max(0.05, (Number(cam.zoom) || 1) * (30 / Math.max(8, Number(cam.fov) || 30)));
+  const cw = rect.cw * zoomScale;
+  const ch = rect.ch * zoomScale;
+  const drift = Number(cam.drift) || 0;
+  const offX = ((Number(cam.orbit) || 0) / 180) * W * 0.35 + (drift ? Math.sin(T * 0.9) * drift * W * 0.04 : 0);
+  const offY = ((Number(cam.tilt) || 0) / 180) * H * 0.35 + (drift ? Math.cos(T * 0.7) * drift * H * 0.03 : 0);
   return {
-    uC: [W / 2, H / 2],
+    uC: [W / 2 + offX, H / 2 + offY],
     uH: [cw / 2, ch / 2],
     uR: style.card.radius * Math.min(cw, ch),
     uW: m.w,
     uDir: Number(P.fdir),
     uShadow: style.shadow.on ? style.shadow.alpha / 0.3 * 0.3 : 0,
+    uShadowCol: hexToRgb(style.shadow.color || '#000000'),
+    uShadowOff: style.shadow.offset ?? 0.05,
+    uShadowSoft: Math.max(0.02, style.shadow.soft ?? 0.16),
     uBorder: style.card.border,
+    uBright: style.card.brightness ?? 1,
+    uOpacity: style.card.opacity ?? 1,
+    uTint: hexToRgb(style.card.tint || '#ffffff'),
+    uTintA: style.card.tintA ?? 0,
+    uMaterial: FLARE_MATERIAL_INDEX[style.card.material ?? 'none'] ?? 0,
+    uMatTime: T,
     uEdgeSh: numOr(P.edgeShadow, 0),
     uChroma: numOr(P.chroma, 0),
     uBlurSp: numOr(P.blurSpread, 0),
@@ -154,6 +182,15 @@ function flareUniforms(
     uRimN: m.rimN,
     uLv: blurFracs.map(f => f * cw),
   };
+}
+
+function flareCardAspect(style: any, template: any, fallback: number): number {
+  const a = style?.card?.aspect;
+  if (a && a !== 'auto' && typeof a === 'string' && a.includes(':')) {
+    const [x, y] = a.split(':').map(Number);
+    if (x > 0 && y > 0) return x / y;
+  }
+  return template.aspect || fallback;
 }
 
 function numOr(v: unknown, def: number): number {
@@ -177,19 +214,23 @@ export function buildFlare(
 
   const n = template.fixedN ? template.n : Math.max(1, Math.round(numOr(P.count, template.n) || template.n));
   const fs = flareState(P, n, T2);
+  const totalDur = Math.max(0.1, segLen(P) * n);
+  const phase = wrap(T2 / totalDur, 1);
 
-  const rect = flareRect(P, width, height, template.aspect || width / height);
+  const cardAsp = flareCardAspect(style, template, width / height);
+  const rect = flareRect(P, width, height, cardAsp);
   const blurFracs = [0.25, 0.5, 0.75];
-  const u = flareUniforms(P, fs.m, width, height, rect, style, blurFracs);
+  const u = flareUniforms(P, fs.m, width, height, rect, style, blurFracs, T2);
 
   const pick = mediaPicker(state.media);
-  const a = faceFor(pick(fs.a), fs.a, template.aspect, 1024);
-  const b = faceFor(pick(fs.b), fs.b, template.aspect, 1024);
+  const a = faceFor(pick(fs.a), fs.a, cardAsp, 1024);
+  const b = faceFor(pick(fs.b), fs.b, cardAsp, 1024);
 
   const aspect = width / height;
-  const camera = buildCamera(state, template, aspect, 0);
-  const bg = bgDesc(style, 0);
-  const post = postDesc(style, 0, clipTime, false);
+  const camera = buildCamera(state, template, aspect, phase);
+  const bg = bgDesc(style, phase);
+  const post = postDesc(style, phase, clipTime, false);
+  void TAU;
 
   return {
     W: width,

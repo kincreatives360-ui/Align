@@ -39,10 +39,10 @@ export const bgUsesSecondColour: (s: ProjectState) => boolean = (s) => {
     case 'mesh':
     case 'aurora':
     case 'spotlight':
-      return true;
     case 'plasma':
     case 'grid':
     case 'dots':
+      return true;
     case 'holo':
       return false;
     default:

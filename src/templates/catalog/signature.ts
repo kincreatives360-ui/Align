@@ -45,34 +45,36 @@ const E = (env: Env): DynamicEnv => env as DynamicEnv;
 function shelfLayout(i: number, P: P, env: Env): CardPose {
   const e = E(env);
   const r = rel(i, e.p * e.n, e.m);
-  const x0 = r * e.w * num(P.pitch, 0.2);
+  const pitch = Math.max(0.04, num(P.pitch, 0.2));
+  const x0 = r * e.w * pitch;
   const x = x0 + num(P.centreGap, 0) * e.w * 0.5 * Math.tanh(x0 / (e.w * 0.3));
   const ex = ab(x) / e.asp;
-  const ry = -sgn(x) * lerp(PI / 2, num(P.angle, 86) * D2R, sstep(0, e.w * 0.9 * num(P.turnZone, 1), ab(x)));
+  const turnZone = Math.max(0.05, num(P.turnZone, 1));
+  const ry = -sgn(x) * lerp(PI / 2, num(P.angle, 86) * D2R, sstep(0, e.w * 0.9 * turnZone, ab(x)));
   return {
     x,
     y: num(P.pull) * e.h * 0.35 * (1 - sstep(0, e.w * 1.5, ab(x))),
     z: -num(P.arc) * x * x * 0.25,
     ry,
-    s: 1 - num(P.sizeMix) * 0.35 * e.rnd(i % e.n, 4),
-    blur: num(P.edgeBlur, 0.55) * sstep(0.55, 1.15, ex),
-    b: 1 - num(P.edgeDim) * sstep(0.3, 1.1, ex),
-    o: wrapFade(r, e.m) * (1 - num(P.edgeFade) * sstep(0.5, 1.2, ex)),
+    s: Math.max(0.05, 1 - num(P.sizeMix) * 0.35 * e.rnd(i % e.n, 4)),
+    blur: Math.max(0, num(P.edgeBlur, 0.55) * sstep(0.55, 1.15, ex)),
+    b: Math.max(0, 1 - num(P.edgeDim) * sstep(0.3, 1.1, ex)),
+    o: wrapFade(r, e.m) * clamp01(1 - num(P.edgeFade) * sstep(0.5, 1.2, ex)),
   };
 }
 
 function portalRingFill(_P: P, env: Env): Record<string, unknown> {
   const e = E(env);
-  return { count: e.n * Math.round(num(_P.rings, 3)) };
+  return { count: e.n * Math.max(1, Math.round(num(_P.rings, 3))) };
 }
 
 function portalRingLayout(i: number, P: P, env: Env): CardPose {
   const e = E(env);
-  const rings = Math.round(num(P.rings, 3));
+  const rings = Math.max(1, Math.round(num(P.rings, 3)));
   const j = Math.floor(i / e.n);
   const s = i % e.n;
   const u = Math.pow(wrap(j / rings + e.p, 1), Math.pow(2, num(P.rush)));
-  const length = 22 * num(P.depthLen, 1);
+  const length = Math.max(0.5, 22 * Math.max(0.05, num(P.depthLen, 1)));
   const dist = length * Math.pow(0.3 / length, u);
   const z = e.D - dist;
   const cx = num(P.veer) * (1 - u) ** 2 * 3;
@@ -95,7 +97,7 @@ function portalRingLayout(i: number, P: P, env: Env): CardPose {
 
 function iconDrumFill(_P: P, env: Env): Record<string, unknown> {
   const e = E(env);
-  return { count: e.n * Math.round(num(_P.rows, 1)) };
+  return { count: e.n * Math.max(1, Math.round(num(_P.rows, 1))) };
 }
 
 function iconDrumLayout(i: number, P: P, env: Env): CardPose {
@@ -103,10 +105,10 @@ function iconDrumLayout(i: number, P: P, env: Env): CardPose {
   const n = e.n;
   const j = Math.floor(i / n);
   const s = i % n;
-  const rows = Math.round(num(P.rows, 1));
+  const rows = Math.max(1, Math.round(num(P.rows, 1)));
   const turnsCount = n * ab(Math.round(num(P.whirl, 1)));
   const radius = Math.max(0.4, n * e.w * (1 + num(P.gap, 0.04)) / TAU)
-    * num(P.drumR, 1) * (1 + num(P.breathe) * 0.15 * Math.sin(TAU * e.p * 2));
+    * Math.max(0.1, num(P.drumR, 1)) * (1 + num(P.breathe) * 0.15 * Math.sin(TAU * e.p * 2));
   const click = num(P.click);
   const q = click && turnsCount
     ? lerp(e.p, stepU(e.p, turnsCount, 0.55, ease.inOutCubic) / turnsCount, click)
@@ -130,7 +132,7 @@ function crumpleLayout(i: number, P: P, env: Env): CardPose {
   const u = stepU(e.p, e.n, e.hold, e.ez);
   const r = rel(i, u, e.m);
   const ar = ab(r);
-  const k = num(P.crush, 0.75) * sstep(0.1, num(P.crushAt, 1), ar);
+  const k = clamp01(num(P.crush, 0.75)) * sstep(0.1, Math.max(0.15, num(P.crushAt, 1)), ar);
   const pop = num(P.recoil) * sstep(0, 0.35, ar) * (1 - sstep(0.35, 1, ar));
   return {
     x: r * e.w * (1 + num(P.gap, 0.03)),
@@ -220,8 +222,8 @@ function formationsLayout(i: number, P: P, env: Env): CardPose {
     : orderType === 'centre'
       ? Math.min(1, Math.hypot(a[0], a[1]) / 1.25)
       : random(0);
-  const hold = num(P.formHold, 0.42);
-  const stagger = num(P.stagger, 0.35);
+  const hold = Math.min(0.95, Math.max(0, num(P.formHold, 0.42)));
+  const stagger = Math.min(1.5, Math.max(0, num(P.stagger, 0.35)));
   const start = hold + order * stagger * (1 - hold) * 0.5;
   const length = (1 - hold) * (1 - stagger * 0.5);
   const t = e.ez(clamp01((f - start) / Math.max(1e-3, length)));
@@ -254,15 +256,16 @@ interface RollPath {
 function rollPath(P: P, env: DynamicEnv): RollPath {
   const pts: RollPath['pts'] = [];
   const sway = num(P.sway, 0.6);
-  const roll = num(P.roll, 0.22);
-  const dr = Math.max(0.014, num(P.thick) * Math.min(env.w, env.h) * 1.1) * num(P.layerGap, 1);
+  const roll = Math.max(0.04, num(P.roll, 0.22));
+  const dr = Math.max(0.014, num(P.thick) * Math.min(env.w, env.h) * 1.1) * Math.max(0.1, num(P.layerGap, 1));
   const top = 0.42;
   const flutter = num(P.flutter) * 0.22;
+  const reach = Math.max(0.1, num(P.reach, 1));
   const phase = TAU * env.p * 2;
   const xs = (v: number) => 0.62 * sway * Math.sin(PI * (num(P.snake, 1.3) * v + 0.15)) - 0.12 + flutter * Math.sin(phase - v * 5) * (1 - v);
   for (let k = 0; k <= 96; k++) {
     const v = k / 96;
-    pts.push([xs(v), lerp(top - 2.72 * num(P.reach, 1), top, v), 1.5 * (1 - v) ** 2 * num(P.reach, 1), 0]);
+    pts.push([xs(v), lerp(top - 2.72 * reach, top, v), 1.5 * (1 - v) ** 2 * reach, 0]);
   }
   const x1 = xs(1);
   const turnsCount = 4.5;
@@ -419,7 +422,8 @@ function flipTrioLayout(i: number, P: P, env: Env): CardPose {
   const gap = num(P.gap, 0.32);
   const r = rel(i, stepU(e.p, e.n, e.hold, e.ez), e.m);
   const ar = ab(r);
-  const flip = -sgn(r) * Math.pow(ar, num(P.timing, 1)) * PI * num(P.flip, 0.85);
+  const timing = Math.max(0.1, num(P.timing, 1));
+  const flip = -sgn(r) * Math.pow(ar, timing) * PI * num(P.flip, 0.85);
   const axis = str(P.axis, 'y');
   const edge = sstep(0, 1.2, ar);
   return {
@@ -448,7 +452,7 @@ export const SIGNATURE_TEMPLATES: Template[] = [
       group('Motion'), range('angle', 'Lean', 30, 89, 86, 1, { unit: '\u00b0' }), range('turnZone', 'Turn width', 0.3, 3, 1, 0.01, { unit: '\u00d7' }), off('pull', 'Pull out', 1),
       group('Look'), range('edgeBlur', 'Edge blur', 0, 1, 0.55), off('edgeDim', 'Edge dim', 1), off('edgeFade', 'Edge fade', 1),
     ]),
-    fill: (P, env) => { const e = E(env); return stripFill(e, e.vx + e.w * (1 + num(P.centreGap) * 0.5), e.w * num(P.pitch, 0.2)); },
+    fill: (P, env) => { const e = E(env); return stripFill(e, e.vx + e.w * (1 + num(P.centreGap) * 0.5), e.w * Math.max(0.04, num(P.pitch, 0.2))); },
     layout: shelfLayout,
   },
   {

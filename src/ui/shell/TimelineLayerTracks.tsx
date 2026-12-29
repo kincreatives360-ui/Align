@@ -7,6 +7,7 @@ import { snapTime } from '../../engine/timelineSnap';
 import type { ShotLayer } from '../../state/types';
 import { byId } from '../../templates/registry';
 import { createShapeLayer, createStyleLayer, createTextLayer, createVectorLayer, nextLayerId } from '../../state/layerDefaults';
+import { applyShotLayersWithLookSync } from '../panels/sections';
 import { toast } from '../../state/toastStore';
 import { EyeIcon, EyeOffIcon } from '../icons/EyeIcon';
 import { LockIcon } from '../icons/LockIcon';
@@ -45,10 +46,11 @@ export function TimelineLayerTracks({
   if (!activeSpan || totalDuration <= 0 || !shot) return null;
 
   const updateShotLayers = (fn: (prev: ShotLayer[]) => ShotLayer[], commitNow = true) => {
-    useProject.getState().mutate(s => ({
-      ...s,
-      shots: s.shots.map(sh => (sh.id === shot.id ? { ...sh, layers: fn(sh.layers ?? []) } : sh)),
-    }));
+    useProject.getState().mutate(s => {
+      const target = s.shots.find(sh => sh.id === shot.id);
+      if (!target) return s;
+      return applyShotLayersWithLookSync(s, shot.id, fn(target.layers ?? []));
+    });
     if (commitNow) useProject.getState().commit();
   };
 

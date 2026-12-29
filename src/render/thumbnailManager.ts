@@ -8,7 +8,11 @@ import type { ProjectState, ShotState } from '../state/types';
 import { shotAsProjectState } from '../state/shots';
 import type { Template } from '../templates/types';
 import { useProject } from '../state/store';
-import { onSurfaceTemplateLoaded, renderSurfaceFrame } from '../templates/surface/surfaceBridge';
+import {
+  isSurfaceTemplatePending,
+  onSurfaceTemplateLoaded,
+  renderSurfaceFrame,
+} from '../templates/surface/surfaceBridge';
 
 const THUMB_W = 320;
 const THUMB_H = 256;
@@ -106,10 +110,9 @@ export function renderShotThumb(
 }
 
 class ThumbnailQueue {
-  private cards = new Map<string, RegisteredCard>();
-  private canvasToId = new WeakMap<Element, string>();
+  private cards = new Map<HTMLCanvasElement, RegisteredCard>();
   private stillCache = new Map<string, HTMLCanvasElement>();
-  private queue: string[] = [];
+  private queue: HTMLCanvasElement[] = [];
   private hoveredId: string | null = null;
   private hoverStart = 0;
   private hoverCache: { id: string; media: ProjectState['media']; state: ProjectState } | null = null;
@@ -131,13 +134,12 @@ class ThumbnailQueue {
           entries => {
             let queued = false;
             for (const entry of entries) {
-              const id = this.canvasToId.get(entry.target);
-              if (!id) continue;
-              const card = this.cards.get(id);
+              const canvas = entry.target as HTMLCanvasElement;
+              const card = this.cards.get(canvas);
               if (!card) continue;
               card.visible = entry.isIntersecting;
-              if (card.visible && !card.rendered && !this.queue.includes(id)) {
-                this.queue.push(id);
+              if (card.visible && !card.rendered && !this.queue.includes(canvas)) {
+                this.queue.push(canvas);
                 queued = true;
               }
             }
@@ -162,8 +164,7 @@ class ThumbnailQueue {
       rendered: Boolean(cached),
       visible: !this.observer,
     };
-    this.cards.set(id, card);
-    this.canvasToId.set(canvas, id);
+    this.cards.set(canvas, card);
 
     if (cached) {
       ctx.clearRect(0, 0, THUMB_W, THUMB_H);
@@ -172,17 +173,16 @@ class ThumbnailQueue {
     } else if (this.observer) {
       this.observer.observe(canvas);
     } else {
-      if (!this.queue.includes(id)) {
-        this.queue.push(id);
+      if (!this.queue.includes(canvas)) {
+        this.queue.push(canvas);
       }
       this.ensureTick();
     }
 
     return () => {
       this.observer?.unobserve(canvas);
-      this.canvasToId.delete(canvas);
-      this.cards.delete(id);
-      const qIdx = this.queue.indexOf(id);
+      this.cards.delete(canvas);
+      const qIdx = this.queue.indexOf(canvas);
       if (qIdx >= 0) this.queue.splice(qIdx, 1);
       if (this.hoveredId === id) {
         this.hoveredId = null;
@@ -213,11 +213,11 @@ class ThumbnailQueue {
     for (const id of [...this.stillCache.keys()]) {
       if (byId(id).kind === 'surface') this.stillCache.delete(id);
     }
-    this.cards.forEach(c => {
+    this.cards.forEach((c, canvas) => {
       if (byId(c.id).kind !== 'surface') return;
       c.rendered = false;
-      if (c.visible && !this.queue.includes(c.id)) {
-        this.queue.push(c.id);
+      if (c.visible && !this.queue.includes(canvas)) {
+        this.queue.push(canvas);
       }
     });
     this.ensureTick();
@@ -226,10 +226,10 @@ class ThumbnailQueue {
   private invalidateAll(): void {
     this.hoverCache = null;
     this.stillCache.clear();
-    this.cards.forEach(c => {
+    this.cards.forEach((c, canvas) => {
       c.rendered = false;
-      if (c.visible && !this.queue.includes(c.id)) {
-        this.queue.push(c.id);
+      if (c.visible && !this.queue.includes(canvas)) {
+        this.queue.push(canvas);
       }
     });
     this.ensureTick();
@@ -237,20 +237,34 @@ class ThumbnailQueue {
 
   private renderStill(id: string): void {
     const cached = this.stillCache.get(id);
-    const card = this.cards.get(id);
-    if (!card) return;
-    if (cached) {
-      card.ctx.clearRect(0, 0, THUMB_W, THUMB_H);
-      card.ctx.drawImage(cached, 0, 0, THUMB_W, THUMB_H);
-      return;
-    }
-    this.drawCard(card);
+    this.cards.forEach(card => {
+      if (card.id !== id || !card.visible) return;
+      if (cached) {
+        card.ctx.clearRect(0, 0, THUMB_W, THUMB_H);
+        card.ctx.drawImage(cached, 0, 0, THUMB_W, THUMB_H);
+        return;
+      }
+      this.drawCard(card);
+    });
   }
 
   private drawCard(card: RegisteredCard, timeOffset?: number): boolean {
     const r = getThumbRenderer();
     const t = byId(card.id);
     if (!r || !t) return false;
+
+    if (timeOffset === undefined) {
+      const cached = this.stillCache.get(card.id);
+      if (cached) {
+        card.ctx.clearRect(0, 0, THUMB_W, THUMB_H);
+        card.ctx.drawImage(cached, 0, 0, THUMB_W, THUMB_H);
+        if (!card.rendered) {
+          card.rendered = true;
+          card.onLoaded?.();
+        }
+        return true;
+      }
+    }
 
     const media = useProject.getState().state.media;
     let s: ProjectState;
@@ -268,6 +282,10 @@ class ThumbnailQueue {
     try {
       const desc = buildFrame(s, T, THUMB_W, THUMB_H, { thumb: true, rate: 1 });
       const layer = t.kind === 'surface' ? renderSurfaceFrame(s, T, THUMB_W, THUMB_H, { thumb: true }) : null;
+      if (t.kind === 'surface' && (!layer || isSurfaceTemplatePending(t.id))) {
+        // Triggered async load of Three.js or preset JSON; wait for onSurfaceTemplateLoaded
+        return false;
+      }
       r.snapshot(desc, card.ctx, layer);
       if (timeOffset === undefined && typeof document !== 'undefined') {
         const snap = document.createElement('canvas');
@@ -296,13 +314,17 @@ class ThumbnailQueue {
   private tick = (): void => {
     const start = performance.now();
 
-    // 1. If currently hovering a card, animate it continuously
+    // 1. If currently hovering a card, animate visible instances continuously
     if (this.hoveredId) {
-      const hoveredCard = this.cards.get(this.hoveredId);
-      if (hoveredCard) {
-        const offset = (start - this.hoverStart) / 1000;
-        this.drawCard(hoveredCard, offset);
-      } else {
+      let foundHovered = false;
+      const offset = (start - this.hoverStart) / 1000;
+      this.cards.forEach(card => {
+        if (card.id === this.hoveredId && card.visible) {
+          foundHovered = true;
+          this.drawCard(card, offset);
+        }
+      });
+      if (!foundHovered) {
         this.hoveredId = null;
       }
     }
@@ -311,10 +333,10 @@ class ThumbnailQueue {
     //    so typing/scrolling in the template browser stays responsive.
     let drawn = 0;
     while (this.queue.length > 0 && drawn < 1 && performance.now() - start < 4) {
-      const nextId = this.queue.shift();
-      if (!nextId) break;
-      const card = this.cards.get(nextId);
-      if (card && card.visible && (!card.rendered || this.hoveredId !== nextId)) {
+      const nextCanvas = this.queue.shift();
+      if (!nextCanvas) break;
+      const card = this.cards.get(nextCanvas);
+      if (card && card.visible && (!card.rendered || this.hoveredId !== card.id)) {
         this.drawCard(card);
         drawn++;
       }

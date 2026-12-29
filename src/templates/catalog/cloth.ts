@@ -14,18 +14,23 @@ function clothFill(_P: P, E: Env) {
 
 function clothLayout(i: number, P: P, E: Env): CardPose {
   const r = rel(i, E.p * E.n, E.m);
-  const x = r * E.w * num(P.spacing, 0.82);
-  const phase = TAU * (E.p * 1.4 + i * 0.11);
+  const x = r * E.w * Math.max(0.2, num(P.spacing, 0.82));
+  const breeze = 1 + num(P.breeze, 0.3) * 2;
+  const drape = num(P.cloth, num(P.drape, 0.7));
+  const sheen = num(P.sheen, 0.55);
+  const weave = num(P.weave, 0.65);
+  const phase = TAU * (E.p * breeze + i * 0.11);
   const edge = Math.max(0, 1 - Math.abs(x) / Math.max(E.vx, 0.1));
   return {
     x,
-    y: Math.sin(phase + x * 0.5) * num(P.flutter, 0.18) * E.h * 0.08,
-    z: -0.18 + Math.cos(phase * 0.6 + x) * num(P.drape, 0.34) * edge * 0.08,
-    ry: Math.sin(phase + x) * num(P.drape, 0.34) * edge * 0.07,
-    bend: Math.sin(phase * 0.8 + x * 0.9) * num(P.fold, 0.2) * 0.45,
-    b: 0.92 + Math.cos(phase + x * 0.5) * 0.08,
+    y: Math.sin(phase + x * 0.5) * num(P.flutter, 0.35) * E.h * 0.08,
+    z: -0.18 + Math.cos(phase * 0.6 + x) * drape * edge * 0.12,
+    ry: Math.sin(phase + x) * drape * edge * 0.1,
+    bend: Math.sin(phase * 0.8 + x * 0.9) * num(P.fold, 0.42) * 0.45,
+    bendY: Math.cos(phase * 1.2 + x * 1.4) * weave * 0.16,
+    b: 1 - sheen * 0.12 + Math.cos(phase + x * 0.5) * sheen * 0.14,
     o: wrapFade(r, E.m),
-    glareP: E.p * 2.8 + r * 0.35,
+    glareP: E.p * (2.2 + sheen * 1.2) + r * 0.35,
   };
 }
 

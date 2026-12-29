@@ -501,7 +501,7 @@ export function StageCanvas() {
     for (let i = shotLayers.length - 1; i >= 0; i--) {
       const layer = shotLayers[i];
       if (!layer.visible) continue;
-      if (layer.kind !== 'text' && layer.kind !== 'shape' && layer.kind !== 'media') continue;
+      if (layer.kind !== 'text' && layer.kind !== 'shape' && layer.kind !== 'media' && layer.kind !== 'vector') continue;
       const lcx = 0.5 + layer.x;
       const lcy = 0.5 + layer.y;
       const sc = Math.max(0.1, layer.scale || 1);

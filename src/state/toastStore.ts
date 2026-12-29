@@ -18,28 +18,31 @@ interface ToastStore {
   promise: <T>(promise: Promise<T>, messages: { loading?: string; success?: string | ((value: T) => string); error?: string | ((error: unknown) => string) }) => Promise<T>;
 }
 
-let timer: ReturnType<typeof setTimeout> | null = null;
+const timers = new Map<number, ReturnType<typeof setTimeout>>();
 
 export const useToast = create<ToastStore>((set, get) => ({
   toasts: [],
 
   show: (message, type = 'default', ms = 2600) => {
-    if (timer !== null) clearTimeout(timer);
     const id = ++nextId;
     set(state => ({ toasts: [...state.toasts, { id, message, type }] }));
-    timer = setTimeout(() => {
-      timer = null;
-      get().hide(id);
-    }, ms);
+    if (ms > 0) {
+      const t = setTimeout(() => {
+        timers.delete(id);
+        get().hide(id);
+      }, ms);
+      timers.set(id, t);
+    }
     return id;
   },
 
   hide: (id: number) => {
-    if (timer !== null) {
-      clearTimeout(timer);
-      timer = null;
+    const t = timers.get(id);
+    if (t !== undefined) {
+      clearTimeout(t);
+      timers.delete(id);
     }
-    set(state => ({ toasts: state.toasts.filter(t => t.id !== id) }));
+    set(state => ({ toasts: state.toasts.filter(toastItem => toastItem.id !== id) }));
   },
 
   promise: async <T>(promise: Promise<T>, messages: { loading?: string; success?: string | ((value: T) => string); error?: string | ((error: unknown) => string) }) => {

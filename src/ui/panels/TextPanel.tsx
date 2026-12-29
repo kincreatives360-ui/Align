@@ -7,6 +7,7 @@ import { BrandSection } from './BrandSection';
 import { OverlaysSection } from './OverlaysSection';
 import { Section } from '../controls/Section';
 import { EffectPreviewCard } from '../controls/EffectPreviewCard';
+import { FilterAccordion } from '../controls/FilterAccordion';
 import { CategoryHeader } from './CategoryHeader';
 import {
   TEXT_PRESETS,
@@ -14,6 +15,12 @@ import {
   type TextPresetCategoryId,
   type TextPresetDef,
 } from '../../templates/textPresets';
+import {
+  TEXT_PRESET_GROUPS,
+  getTextPresetMeta,
+  matchesTextPresetQuery,
+  type TextPresetGroupId,
+} from '../../templates/textPresetMetadata';
 import { useProject } from '../../state/store';
 import { useUi } from '../../state/uiStore';
 import { getActiveShotIndex } from '../../state/shots';
@@ -30,10 +37,8 @@ export function TextPanel() {
     l => l.id === selectedLayerId && l.kind === 'text',
   );
   const [presetQuery, setPresetQuery] = useState('');
-  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
-    'change-font': true,
-    motion: true,
-  });
+  const [groupFilter, setGroupFilter] = useState<'all' | TextPresetGroupId>('all');
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
 
   const toggleGroup = (id: TextPresetCategoryId) =>
     setOpenGroups(prev => ({ ...prev, [id]: !prev[id] }));
@@ -131,8 +136,14 @@ export function TextPanel() {
     toast('Added "Heading" text layer');
   };
 
-  const q = presetQuery.trim().toLowerCase();
+  const q = presetQuery.trim();
   const totalCount = TEXT_PRESETS.length;
+
+  const visibleCategories = useMemo(() => {
+    if (groupFilter === 'all') return TEXT_PRESET_CATEGORIES;
+    const allowed = new Set(TEXT_PRESET_GROUPS.find(g => g.id === groupFilter)?.categories ?? []);
+    return TEXT_PRESET_CATEGORIES.filter(c => allowed.has(c.id));
+  }, [groupFilter]);
 
   const groupedPresets = useMemo(() => {
     const map = new Map<TextPresetCategoryId, TextPresetDef[]>();
@@ -146,12 +157,23 @@ export function TextPanel() {
   const searchResults = useMemo(() => {
     if (!q) return [];
     return TEXT_PRESETS.filter(p => {
-      const catLabel = TEXT_PRESET_CATEGORIES.find(c => c.id === p.category)?.label.toLowerCase() ?? '';
-      return p.name.toLowerCase().includes(q) || p.category.includes(q) || catLabel.includes(q);
+      if (groupFilter !== 'all' && getTextPresetMeta(p).group !== groupFilter) return false;
+      return matchesTextPresetQuery(p, q);
     });
-  }, [q]);
+  }, [q, groupFilter]);
 
-  const countLabel = q ? `${searchResults.length} / ${totalCount}` : `${totalCount} presets`;
+  const filteredTotal = useMemo(() => {
+    if (groupFilter === 'all') return totalCount;
+    return TEXT_PRESETS.filter(p => getTextPresetMeta(p).group === groupFilter).length;
+  }, [groupFilter, totalCount]);
+
+  const countLabel = q
+    ? `${searchResults.length} / ${filteredTotal}`
+    : groupFilter !== 'all'
+      ? `${filteredTotal} / ${totalCount}`
+      : `${totalCount} presets`;
+  const activeGroupLabel =
+    groupFilter !== 'all' ? TEXT_PRESET_GROUPS.find(g => g.id === groupFilter)?.label : undefined;
 
   return (
     <>
@@ -162,33 +184,63 @@ export function TextPanel() {
         <div className="search mb-xs">
           <input
             type="search"
-            placeholder="Search text presets…"
+            placeholder="Search text presets, moods, tags…"
             aria-label="Search text presets"
             value={presetQuery}
             onChange={e => setPresetQuery(e.target.value)}
           />
         </div>
+        <FilterAccordion
+          label="Filter"
+          summary={activeGroupLabel ?? 'All categories'}
+          active={groupFilter !== 'all'}
+        >
+          <div className="chips tpl-filters" role="group" aria-label="Filter text preset categories">
+            <button
+              type="button"
+              className={`chip${groupFilter === 'all' ? ' on' : ''}`}
+              aria-pressed={groupFilter === 'all'}
+              onClick={() => setGroupFilter('all')}
+            >
+              All
+            </button>
+            {TEXT_PRESET_GROUPS.map(g => (
+              <button
+                key={g.id}
+                type="button"
+                className={`chip${groupFilter === g.id ? ' on' : ''}`}
+                aria-pressed={groupFilter === g.id}
+                onClick={() => setGroupFilter(g.id)}
+              >
+                {g.label}
+              </button>
+            ))}
+          </div>
+        </FilterAccordion>
 
         {q ? (
           searchResults.length > 0 ? (
             <div className="tgrid">
-              {searchResults.map(p => (
-                <EffectPreviewCard
-                  key={p.id}
-                  kind="text-preset"
-                  id={p.id}
-                  label={p.name}
-                  subtitle={p.category}
-                  active={selectedTextLayer?.text?.presetId === p.id}
-                  onClick={() => applyLayerTextPreset(p)}
-                />
-              ))}
+              {searchResults.map(p => {
+                const meta = getTextPresetMeta(p);
+                return (
+                  <EffectPreviewCard
+                    key={p.id}
+                    kind="text-preset"
+                    id={p.id}
+                    label={p.name}
+                    subtitle={`${meta.categoryLabel} · ${meta.mood}`}
+                    active={selectedTextLayer?.text?.presetId === p.id}
+                    onClick={() => applyLayerTextPreset(p)}
+                  />
+                );
+              })}
             </div>
           ) : (
-            <div className="hint">No text presets match “{presetQuery.trim()}”.</div>
+            <div className="hint">No text presets match “{q}”.</div>
           )
         ) : (
-          TEXT_PRESET_CATEGORIES.map(c => {
+          visibleCategories.map(c => {
             const items = groupedPresets.get(c.id) ?? [];
             const isOpen = Boolean(openGroups[c.id]);
             return (
@@ -202,17 +254,20 @@ export function TextPanel() {
                 />
                 {isOpen && (
                   <div className="tgrid">
-                    {items.map(p => (
-                      <EffectPreviewCard
-                        key={p.id}
-                        kind="text-preset"
-                        id={p.id}
-                        label={p.name}
-                        subtitle={c.label}
-                        active={selectedTextLayer?.text?.presetId === p.id}
-                        onClick={() => applyLayerTextPreset(p)}
-                      />
-                    ))}
+                    {items.map(p => {
+                      const meta = getTextPresetMeta(p);
+                      return (
+                        <EffectPreviewCard
+                          key={p.id}
+                          kind="text-preset"
+                          id={p.id}
+                          label={p.name}
+                          subtitle={meta.mood}
+                          active={selectedTextLayer?.text?.presetId === p.id}
+                          onClick={() => applyLayerTextPreset(p)}
+                        />
+                      );
+                    })}
                   </div>
                 )}
               </div>

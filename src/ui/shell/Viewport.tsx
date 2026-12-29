@@ -1,15 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import { useProjectState } from '../hooks/useProject';
-import { useProject } from '../../state/store';
 import { useUi } from '../../state/uiStore';
-import { getActiveShotIndex } from '../../state/shots';
-import { createVectorLayer } from '../../state/layerDefaults';
-import { toast } from '../../state/toastStore';
 import { useFitBox } from '../hooks/useFitBox';
 import { SafeGuides } from './SafeGuides';
 import { SafeZones } from './SafeZones';
 import { StageCanvas } from '../canvas/StageCanvas';
+import { PenToolOverlay } from '../canvas/PenToolOverlay';
+import { VectorEditOverlay } from '../canvas/VectorEditOverlay';
 
 const ZOOM_STEPS = [0.5, 0.75, 1, 1.25, 1.5, 2];
 
@@ -34,56 +32,9 @@ export function Viewport() {
   const stagePan = useUi(s => s.stagePan);
   const stageHand = useUi(s => s.stageHand);
   const stagePen = useUi(s => s.stagePen);
-  const [penPoints, setPenPoints] = useState<Array<{ x: number; y: number }>>([]);
+  const stageVectorEdit = useUi(s => s.stageVectorEdit);
   const [ref, box] = useFitBox(RATIOS[aspect] ?? 16 / 9);
   const wrapBg = bg.transparent ? undefined : bg.c[0];
-
-  const commitPenPath = (pts: Array<{ x: number; y: number }>) => {
-    if (pts.length >= 2) {
-      const layer = createVectorLayer('path', 'Vector Path');
-      layer.scale = 1;
-      layer.vector = {
-        ...layer.vector!,
-        preset: 'path',
-        points: pts,
-        strokeWidth: 5,
-        closed: false,
-        spin: 0,
-        pulse: 0,
-      };
-      useProject.getState().mutate(s => {
-        const idx = getActiveShotIndex(s);
-        return {
-          ...s,
-          shots: s.shots.map((sh, i) => (i === idx ? { ...sh, layers: [...(sh.layers ?? []), layer] } : sh)),
-        };
-      });
-      useProject.getState().commit();
-      useUi.getState().setSelectedLayerId(layer.id);
-      useUi.getState().setRightTab('visual');
-      toast('Added vector path layer');
-    }
-    setPenPoints([]);
-    useUi.getState().toggleStagePen();
-  };
-
-  useEffect(() => {
-    if (!stagePen) {
-      setPenPoints([]);
-      return;
-    }
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setPenPoints([]);
-        useUi.getState().toggleStagePen();
-      } else if (e.key === 'Enter') {
-        e.preventDefault();
-        commitPenPath(penPoints);
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [stagePen, penPoints]);
 
   useEffect(() => {
     const el = ref.current;
@@ -157,39 +108,8 @@ export function Viewport() {
         <StageCanvas />
         <SafeGuides />
         <SafeZones />
-        {stagePen && (
-          <svg
-            className="pen-overlay"
-            viewBox="-0.5 -0.5 1 1"
-            preserveAspectRatio="none"
-            onPointerDown={e => {
-              e.stopPropagation();
-              const rect = e.currentTarget.getBoundingClientRect();
-              if (rect.width <= 0 || rect.height <= 0) return;
-              const x = Number(((e.clientX - rect.left) / rect.width - 0.5).toFixed(4));
-              const y = Number(((e.clientY - rect.top) / rect.height - 0.5).toFixed(4));
-              setPenPoints(prev => [...prev, { x, y }]);
-            }}
-            onDoubleClick={e => {
-              e.stopPropagation();
-              commitPenPath(penPoints);
-            }}
-          >
-            {penPoints.length > 1 && (
-              <polyline
-                fill="none"
-                stroke="var(--accent)"
-                strokeWidth="0.008"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                points={penPoints.map(p => `${p.x},${p.y}`).join(' ')}
-              />
-            )}
-            {penPoints.map((p, i) => (
-              <circle key={i} cx={p.x} cy={p.y} r="0.012" fill="var(--panel)" stroke="var(--accent)" strokeWidth="0.004" />
-            ))}
-          </svg>
-        )}
+        {stagePen && <PenToolOverlay />}
+        {stageVectorEdit && <VectorEditOverlay />}
       </div>
     </div>
   );

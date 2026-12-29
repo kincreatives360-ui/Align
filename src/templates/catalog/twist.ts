@@ -296,7 +296,8 @@ export const TWIST_TEMPLATES: Template[] = [
       const press = p.windup * 0.3 * Math.pow(Math.sin((PI / 2) * win(fr, h1, h1 + 0.1)), 2) * (1 - expoOut(win(fr, h1 + 0.13, h1 + 0.17)));
       const s0 = h1 + 0.14;
       const sp = win(fr, s0, 0.94);
-      const decay = (1 - Math.exp(-p.friction * sp)) / (1 - Math.exp(-p.friction));
+      const fric = Math.max(0.05, p.friction);
+      const decay = (1 - Math.exp(-fric * sp)) / (1 - Math.exp(-fric));
       const phi =
         sp <= 0
           ? 0
@@ -929,7 +930,7 @@ export const TWIST_TEMPLATES: Template[] = [
       const s0 = Math.sin(th);
       const x = (cell[0] * c - cell[1] * s0) * spread;
       const y = (cell[0] * s0 + cell[1] * c) * spread;
-      const z = -p.funnel * 0.9 * (A / p.stir) * fall * spread - 0.004 * q * (1 - spread);
+      const z = -p.funnel * 0.9 * (p.stir ? A / p.stir : 0) * fall * spread - 0.004 * q * (1 - spread);
       const hero = f < ph.s1 ? q === 0 : q === 1;
       let s = lerp(1, sc, g);
       let glare = 0;
@@ -997,7 +998,7 @@ export const TWIST_TEMPLATES: Template[] = [
       const { k, f } = beat(e);
       const h1 = 0.13 + 0.08 * p.restP;
       const c1 = 0.9;
-      const N = Math.round(p.turnsP);
+      const N = Math.max(1, Math.round(p.turnsP));
       const spinAt = (fx: number) => TAU * N * linger(win(fx, h1 + 0.02, c1), p.slowP);
       const th = spinAt(f);
       const om = Math.abs(spinAt(f + 0.003) - spinAt(f - 0.003)) / 0.006 / (TAU * N * 2.2);
@@ -1081,7 +1082,7 @@ export const TWIST_TEMPLATES: Template[] = [
       const h1 = 0.12 + 0.08 * p.restP;
       const wide = ss(win(f, h1, h1 + 0.18)) * (1 - ss(win(f, 0.72, 0.95)));
       const rope = smoother(h1 + 0.1, h1 + 0.3, f) * (1 - smoother(h1 + 0.46, h1 + 0.64, f));
-      const dC = (e.h * e.D) / (2 * p.heroF);
+      const dC = (e.h * e.D) / (2 * Math.max(0.05, p.heroF));
       const dW = e.D * 1.18;
       const d = lerp(dC, dW, wide) * (1 - 0.03 * creepIn(f, h1, h1 + 0.18));
       const az = 0.22 * rope * Math.sin(PI * sine(win(f, h1 + 0.1, h1 + 0.64)));
@@ -1177,7 +1178,7 @@ export const TWIST_TEMPLATES: Template[] = [
       const p = nP(P);
       const e = E(env);
       const n = e.n;
-      const K = Math.round(p.drumN);
+      const K = Math.max(3, Math.round(p.drumN));
       const { k, f } = beat(e);
       const ph = toOPh(p);
       if (i === 2 * K) {
@@ -1273,7 +1274,7 @@ export const TWIST_TEMPLATES: Template[] = [
       }
       const F = 2 * n - 3;
       const idx = q === 0 ? 0 : ex ? i - 2 : q - 1;
-      const Dl = p.threadL / F;
+      const Dl = Math.max(0.05, p.threadL) / F;
       const tot = 1 + F * Dl + 0.03;
       const W = tot * linger(win(f, h1 + 0.01, 0.9), p.slowK);
       const tau = W - idx * Dl;
@@ -1294,7 +1295,7 @@ export const TWIST_TEMPLATES: Template[] = [
           glareP,
         };
       }
-      const Om = TAU / (p.perTurn * Dl);
+      const Om = TAU / (Math.max(1, p.perTurn) * Dl);
       const th = Om * tau;
       const r = p.coilR * smoother(0, 0.22, tau);
       const y = yE * Math.pow(tau, 1.1) - 0.8 * smoother(0, 0.14, tau) * (1 - smoother(0.3, 0.9, tau));

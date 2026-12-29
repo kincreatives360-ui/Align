@@ -204,7 +204,7 @@ function pbBeat(P: any) {
   const c0 = 0.16 + 0.12 * P.restP;
   const c1 = c0 + 0.16;
   const t0 = c1 - 0.04;
-  const e = 0.35 + 0.5 * P.bounceE;
+  const e = Math.max(0.05, 0.35 + 0.5 * P.bounceE);
   const r = Math.sqrt(e / 0.62);
   const tB = t0 + 0.15;
   const tC = tB + 0.12 * r;
@@ -749,7 +749,7 @@ export const UNFOLD_TEMPLATES: Template[] = [
       const sN = wrap(s0 - 1, n);
       const closing = f >= s1;
       if (n < 2) return rest6(i, p, e, B, s0, sN);
-      const q = p.shrink;
+      const q = Math.max(0.2, Math.min(1.5, p.shrink));
       const Dl = TAU / p.chambers;
       const S0 = 0.66 * p.shellS;
       const R0 = S0 * e.h * 0.88 * p.gapK;
@@ -1112,11 +1112,12 @@ export const UNFOLD_TEMPLATES: Template[] = [
       const down = glide(win(f, a1, a1 + 0.2));
       let stand = Math.min(1, wave);
       const lift = wave * e.h * 0.35;
-      const sc = 1;
+      let sc = 1;
       let glr: Record<string, any> = {};
       if (isHero) {
         const hu = settle(win(f, 0.4, 0.68), 0.16) * (1 - down);
         stand = 1 - (1 - stand * (1 - smoother(0.4, 0.52, f))) * (1 - hu);
+        sc = lerp(1, Math.max(0.5, p.heroS), clamp01(hu));
         glr = glareAt(p, win(f, 0.5, 0.82));
       }
       const o = clamp01((9.6 - q) / 3);

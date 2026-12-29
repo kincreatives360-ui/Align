@@ -1,6 +1,7 @@
 import type { ProjectState, ShotLayer } from '../state/types';
 import { getActiveShot } from '../state/shots';
 import { shotEffectiveDuration } from '../engine/timing';
+import { networkToSvgData, segmentControlPoints } from '../engine/vectorNetwork';
 
 const esc = (s: string) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -12,21 +13,6 @@ function hexToLottieRgb(hex: string): [number, number, number, number] {
   const g = parseInt(full.slice(2, 4), 16) / 255;
   const b = parseInt(full.slice(4, 6), 16) / 255;
   return [Number(r.toFixed(3)), Number(g.toFixed(3)), Number(b.toFixed(3)), 1];
-}
-
-function pathPointsToSvgD(points: Array<{ x: number; y: number }>, W: number, H: number, closed: boolean): string {
-  if (points.length === 0) return '';
-  const px = (p: { x: number; y: number }) => `${(p.x * W).toFixed(1)},${(p.y * H).toFixed(1)}`;
-  if (points.length === 1) return `M ${px(points[0])}`;
-  let d = `M ${px(points[0])}`;
-  for (let i = 1; i < points.length - 1; i++) {
-    const midX = ((points[i].x + points[i + 1].x) * 0.5 * W).toFixed(1);
-    const midY = ((points[i].y + points[i + 1].y) * 0.5 * H).toFixed(1);
-    d += ` Q ${px(points[i])} ${midX},${midY}`;
-  }
-  d += ` L ${px(points[points.length - 1])}`;
-  if (closed) d += ' Z';
-  return d;
 }
 
 function renderLayerSvg(layer: ShotLayer, W: number, H: number): string {
@@ -60,10 +46,15 @@ function renderLayerSvg(layer: ShotLayer, W: number, H: number): string {
     const v = layer.vector;
     const size = Math.min(W, H) * 0.42;
     const half = size * 0.5;
-    if (v.preset === 'path' && v.points && v.points.length > 1) {
-      const d = pathPointsToSvgD(v.points, W, H, Boolean(v.closed));
-      const fill = v.closed ? esc(v.accentColor || v.color) : 'none';
-      return `<g transform="${transform}" opacity="${op}"><path d="${d}" fill="${fill}" stroke="${esc(v.color)}" stroke-width="${v.strokeWidth ?? 4}" stroke-linecap="round" stroke-linejoin="round" /></g>`;
+    if (v.preset === 'path' && v.network && v.network.segments.length > 0) {
+      const { fillD, strokeD } = networkToSvgData(v.network, W, H);
+      const fillEls = v.closed
+        ? fillD.map(d => `<path d="${d}" fill="${esc(v.accentColor || v.color)}" fill-rule="evenodd" />`).join('')
+        : '';
+      const strokeEl = strokeD
+        ? `<path d="${strokeD}" fill="none" stroke="${esc(v.color)}" stroke-width="${v.strokeWidth ?? 4}" stroke-linecap="round" stroke-linejoin="round" />`
+        : '';
+      return `<g transform="${transform}" opacity="${op}">${fillEls}${strokeEl}</g>`;
     }
     if (v.preset === 'badge-new') {
       const bw = size * 1.15;
@@ -190,13 +181,23 @@ export function buildShotLottie(state: ProjectState, W: number, H: number): Reco
       const isEllipse = layer.shape?.kind === 'circle' || layer.vector?.preset === 'vinyl' || layer.vector?.preset === 'arrow-burst';
       const shapes: Record<string, unknown>[] = [];
 
-      if (layer.vector?.preset === 'path' && layer.vector.points && layer.vector.points.length > 1) {
-        const verts = layer.vector.points.map(p => [p.x * W, p.y * H]);
-        const zeros = verts.map(() => [0, 0]);
-        shapes.push({
-          ty: 'sh',
-          ks: { a: 0, k: { c: Boolean(layer.vector.closed), v: verts, i: zeros, o: zeros } },
-        });
+      if (layer.vector?.preset === 'path' && layer.vector.network && layer.vector.network.segments.length > 0) {
+        for (const seg of layer.vector.network.segments) {
+          const pts = segmentControlPoints(layer.vector.network, seg);
+          if (!pts) continue;
+          shapes.push({
+            ty: 'sh',
+            ks: {
+              a: 0,
+              k: {
+                c: false,
+                v: [[pts[0].x * W, pts[0].y * H], [pts[3].x * W, pts[3].y * H]],
+                i: [[0, 0], [(pts[2].x - pts[3].x) * W, (pts[2].y - pts[3].y) * H]],
+                o: [[(pts[1].x - pts[0].x) * W, (pts[1].y - pts[0].y) * H], [0, 0]],
+              },
+            },
+          });
+        }
         shapes.push({
           ty: 'st',
           c: { a: 0, k: hexToLottieRgb(layer.vector.color) },

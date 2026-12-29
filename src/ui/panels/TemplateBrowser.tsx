@@ -5,6 +5,7 @@ import { indexAllTemplates, matchesTemplateQuery } from '../../templates/metadat
 import { SearchField } from './SearchField';
 import { CategoryList } from './CategoryList';
 import { SearchResults } from './SearchResults';
+import { FilterAccordion } from '../controls/FilterAccordion';
 
 type FilterId = 'all' | 'new' | 'glass' | '3d';
 
@@ -15,7 +16,7 @@ const FILTERS: { id: FilterId; label: string }[] = [
   { id: '3d', label: '3D' },
 ];
 
-/** Search box, quick filters, template counter, and category/search results. */
+/** Search box, collapsible Filter accordion, template counter, and category/search results. */
 export function TemplateBrowser() {
   const search = useUi(s => s.search);
   const deferredSearch = useDeferredValue(search);
@@ -39,11 +40,16 @@ export function TemplateBrowser() {
   const countLabel = filtering
     ? `${results.length} / ${TEMPLATES.length}`
     : `${TEMPLATES.length} templates`;
+  const activeFilterLabel = filter !== 'all' ? FILTERS.find(f => f.id === filter)?.label : undefined;
 
   return (
     <>
       <SearchField value={search} onChange={q => useUi.getState().setSearch(q)} />
-      <div className="tpl-filter-bar">
+      <FilterAccordion
+        label="Filter"
+        summary={activeFilterLabel ? `${activeFilterLabel} · ${countLabel}` : countLabel}
+        active={filter !== 'all'}
+      >
         <div className="chips tpl-filters" role="group" aria-label="Filter templates">
           {FILTERS.map(f => (
             <button
@@ -57,10 +63,7 @@ export function TemplateBrowser() {
             </button>
           ))}
         </div>
-        <span className="tpl-count" aria-live="polite">
-          {countLabel}
-        </span>
-      </div>
+      </FilterAccordion>
       {filtering ? <SearchResults items={results} /> : <CategoryList />}
     </>
   );

@@ -25,7 +25,13 @@ function stackShuffleLayout(i: number, P: P, E: Env): CardPose {
   const j1 = (E.rnd(i, 3) - 0.5) * num(P.scatter), j2 = (E.rnd(i, 4) - 0.5) * num(P.scatter);
   const slot = (rr: number) => ({ x: rr * E.w * 0.07 * num(P.spread, 1) + j1 * E.w * 0.15, y: rr * E.h * 0.04 * num(P.spread, 1) + j2 * E.h * 0.1, z: -rr * num(P.deckDepth, 0.22), s: 1 - rr * num(P.shrink, 0.05), b: 1 - rr * num(P.deckShade, 0.1), rz: rr * num(P.fanAngle) * 0.06 + j2 * 0.25, blur: rr * num(P.deckBlur) * 0.15 });
   if (delta < 0 && delta > -1) {
-    const q = -delta, from = slot(0), to = slot(n - 1), w = Math.sin(q * PI);
+    const q = -delta, from = slot(0), to = slot(n - 1), w = Math.sin(q * PI), action = str(P.frontAction, 'back');
+    if (action === 'fade') {
+      return { x: from.x, y: from.y + q * E.h * 0.12 * num(P.throwLift), z: from.z + q * 0.35, s: from.s * (1 + q * 0.08), rz: from.rz + q * num(P.throwSpin, 0.12) * 0.5, b: 1, blur: q * 0.35, zBias: 2, o: 1 - q };
+    }
+    if (action === 'throw') {
+      return { x: from.x + q * E.w * num(P.throwX, 1.05) * 1.8, y: from.y + q * E.h * (0.35 + num(P.throwLift) * 0.5), z: from.z + q * 0.25, s: from.s * (1 - q * 0.12), rz: from.rz + q * (0.65 + num(P.throwSpin, 0.12) * 2), b: 1, blur: q * 0.3, zBias: 2, o: 1 - sstep(0.45, 1, q) };
+    }
     return { x: lerp(from.x, to.x, q) + w * E.w * num(P.throwX, 1.05), y: lerp(from.y, to.y, q) + w * E.h * 0.5 * num(P.throwLift), z: lerp(from.z, to.z, q), s: lerp(from.s, to.s, q), rz: lerp(from.rz, to.rz, q) + w * num(P.throwSpin, 0.12), b: lerp(1, to.b, q), blur: lerp(from.blur, to.blur, q), zBias: q < 0.5 ? 2 : 0, o: lerp(1, clamp01(5.5 - (n - 1)), sstep(0.5, 1, q)) };
   }
   return { ...slot(r), o: clamp01(5.5 - r) };
@@ -77,7 +83,7 @@ function bentoLayout(i: number, P: P, E: Env): CardPose {
   const tiles = [[0, 0, 2, 2], [2, 0, 1, 1], [3, 0, 1, 1], [2, 1, 2, 1], [0, 2, 1, 1], [1, 2, 2, 1], [3, 2, 1, 1]];
   const [tx, ty, tw, th] = tiles[i % tiles.length], unit = Math.min(2 * E.asp * 0.9 / 4, 2 * 0.88 / 3) * num(P.grid, 1), g = unit * num(P.gap, 0.06);
   const w = tw * unit - g, h = th * unit - g, x = (tx + tw / 2 - 2) * unit * (P.mirror ? -1 : 1), y = -(ty + th / 2 - 1.5) * unit;
-  const order = str(P.order, 'in'), j = order === 'rev' ? E.n - 1 - i : order === 'rand' ? E.rnd(i, 3) * (E.n - 1) : i, from = str(P.from, 'below'), d = j * num(P.stagger, 0.04);
+  const order = str(P.order, 'in'), j = order === 'rev' ? E.n - 1 - i : order === 'rand' ? E.rnd(i, 3) * (E.n - 1) : i, from = str(P.from, 'below'), d = j * Math.max(0, Math.min(0.08, num(P.stagger, 0.04)));
   const inn = ease.outQuint(clamp01((E.p - d) / 0.25)), outStart = num(P.outAt, 0.52) + d, outDuration = Math.max(0.001, Math.min(0.2, 1 - outStart)), out = ease.inCubic(clamp01((E.p - outStart) / outDuration)), e = inn * (1 - out), tr = (1 - e) * num(P.travel, 0.15);
   return { x: x + (from === 'left' ? -tr : from === 'right' ? tr : 0), y: y - (from === 'below' ? tr : from === 'above' ? -tr : 0), w, h, aspect: w / h, s: num(P.scaleIn, 0.9) + (1 - num(P.scaleIn, 0.9)) * e, o: e, blur: (1 - e) * num(P.blurIn, 0.8) };
 }

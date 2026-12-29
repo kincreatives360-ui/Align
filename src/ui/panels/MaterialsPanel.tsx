@@ -5,6 +5,7 @@ import { getActiveShotIndex } from '../../state/shots';
 import type { CardMaterial } from '../../state/types';
 import { MATERIAL_CATALOG } from '../../engine/kineticLayerRenderer';
 import { EffectPreviewCard } from '../controls/EffectPreviewCard';
+import { FilterAccordion } from '../controls/FilterAccordion';
 import { toast } from '../../state/toastStore';
 
 /** Left-panel Materials browser: 32 procedural materials with live visual previews. */
@@ -57,19 +58,25 @@ export function MaterialsPanel() {
           onChange={e => setQuery(e.target.value)}
         />
       </div>
-      <div className="chips tpl-filters" role="group" aria-label="Filter materials">
-        {groups.map(g => (
-          <button
-            key={g}
-            type="button"
-            className={`chip${group === g ? ' on' : ''}`}
-            aria-pressed={group === g}
-            onClick={() => setGroup(g)}
-          >
-            {g}
-          </button>
-        ))}
-      </div>
+      <FilterAccordion
+        label="Filter"
+        summary={group}
+        active={group !== 'All'}
+      >
+        <div className="chips tpl-filters" role="group" aria-label="Filter materials">
+          {groups.map(g => (
+            <button
+              key={g}
+              type="button"
+              className={`chip${group === g ? ' on' : ''}`}
+              aria-pressed={group === g}
+              onClick={() => setGroup(g)}
+            >
+              {g}
+            </button>
+          ))}
+        </div>
+      </FilterAccordion>
       <div className="cat-h open cat-h-static">
         <span className="nm">Materials</span>
         <span className="ct">{items.length}</span>

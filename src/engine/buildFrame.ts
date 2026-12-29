@@ -185,13 +185,18 @@ export function buildFrame(
 
   // Template may add extra cards via fill
   let N = n;
+  let fillProvidedM = false;
   if (template.fill) {
     const F = template.fill(P, E);
     Object.assign(E, F);
+    fillProvidedM = F.m !== undefined;
     N = Number(F.count) || n;
   }
-  N = distributionCardCount(N, state.composition.distribution);
-  E.m = N;
+  const distN = distributionCardCount(N, state.composition.distribution);
+  if (!fillProvidedM || distN !== N) {
+    E.m = distN;
+  }
+  N = distN;
 
   // Build each card
   const randomOrder = animation.movement === 'random' ? animationCardOrder(n, 'random', state.media.seed || 1) : null;

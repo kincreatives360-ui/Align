@@ -49,7 +49,7 @@ function findFile(familyId: string, name: string): string | undefined {
   const list = TPL_FILES[familyId];
   if (!list) return undefined;
   const hit = list.find(e => e[0].toLowerCase() === name.toLowerCase());
-  return hit ? hit[1] : undefined;
+  return hit && typeof hit[1] === 'string' ? hit[1] : undefined;
 }
 
 const fallbackLayout = (i: number, _params: P, env: Env): CardPose => {

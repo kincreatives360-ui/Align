@@ -34,7 +34,12 @@ export function Toast() {
       {toasts.map(t => {
         const Icon = ICONS[t.type];
         return (
-          <div key={t.id} className={`toast ${t.type}`} style={{ borderLeftColor: COLORS[t.type] }}>
+          <div
+            key={t.id}
+            className={`toast ${t.type}`}
+            style={{ borderLeftColor: COLORS[t.type] }}
+            onClick={() => useToast.getState().hide(t.id)}
+          >
             <Icon />
             <span>{t.message}</span>
           </div>

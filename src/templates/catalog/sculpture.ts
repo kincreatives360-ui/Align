@@ -160,9 +160,9 @@ export const SCULPTURE_TEMPLATES: Template[] = [
     params: params([group('Form'), whole('folds', 'Folds', 3, 12, 6), whole('rings', 'Rings', 1, 5, 3), range('ringStep', 'Ring spacing', 0.15, 0.6, 0.34), range('depth', 'Depth', 0, 0.6, 0.2),
       group('Motion'), turns('whirl', 'Turns'), { key: 'counter', label: 'Counter-rotate', type: 'toggle', def: true }, range('breathe', 'Breathe', 0, 0.5, 0.22), cyc('breaths', 'Breaths', 1, 4, 2), range('rock', 'Rock', 0, 1, 0.3),
       group('Look'), off('ringShade', 'Ring shade', 0.6)]),
-    fill(P) { return { count: Math.round(num(P.folds, 6)) * Math.round(num(P.rings, 3)) }; },
+    fill(P) { return { count: Math.max(1, Math.round(num(P.folds, 6))) * Math.max(1, Math.round(num(P.rings, 3))) }; },
     layout(i, P, E) {
-      const folds = Math.round(num(P.folds, 6)), rings = Math.round(num(P.rings, 3)), j = Math.floor(i / folds), k = i % folds, t = E.p * TAU;
+      const folds = Math.max(1, Math.round(num(P.folds, 6))), rings = Math.max(1, Math.round(num(P.rings, 3))), j = Math.floor(i / folds), k = i % folds, t = E.p * TAU;
       const r = (0.22 + num(P.ringStep, 0.34) * j) * (1 + num(P.breathe, 0.22) * Math.sin(Math.round(num(P.breaths, 2)) * t + j * 1.3));
       const counter = bool(P.counter, true), a = k / folds * TAU + j * PI / folds + t * num(P.whirl, 1) * (counter && j % 2 ? -1 : 1);
       return { x: r * Math.cos(a), y: r * Math.sin(a), z: -j * num(P.depth, 0.2) + num(P.depth, 0.2) * 0.5 * Math.sin(t + j), rz: a + PI / 2 + (j % 2 ? PI : 0) + Math.sin(2 * t + j) * num(P.rock, 0.3), s: 0.75 + 0.3 * j,

@@ -12,6 +12,7 @@ import {
 import { applyShaderLayerToCanvas } from '../render/shaderPipeline';
 import { elementFor } from '../media/mediaSource';
 import { renderSwashTextLayer } from './swashTextEngine';
+import { drawVectorNetwork2D } from './vectorNetwork';
 
 export const MATERIAL_CATALOG: Array<{ id: CardMaterial; label: string; group: string }> = [
   { id: 'none', label: 'None', group: 'Basic' },
@@ -83,28 +84,19 @@ function drawVectorLayerInstance(
 
   const primary = vec.color || '#ffffff';
   const accent = vec.accentColor || '#0055ff';
+  const primaryFill = applyMaterialFill(ctx, layer.material, primary, size, size, tInst);
 
-  if (vec.preset === 'path' && vec.points && vec.points.length > 1) {
-    const pts = vec.points;
-    ctx.beginPath();
-    ctx.moveTo(pts[0].x * w, pts[0].y * h);
-    for (let i = 1; i < pts.length - 1; i++) {
-      const mx = ((pts[i].x + pts[i + 1].x) * 0.5) * w;
-      const my = ((pts[i].y + pts[i + 1].y) * 0.5) * h;
-      ctx.quadraticCurveTo(pts[i].x * w, pts[i].y * h, mx, my);
-    }
-    const last = pts[pts.length - 1];
-    ctx.lineTo(last.x * w, last.y * h);
-    if (vec.closed) {
-      ctx.closePath();
-      ctx.fillStyle = accent;
-      ctx.fill();
-    }
-    ctx.strokeStyle = primary;
-    ctx.lineWidth = Math.max(1, (vec.strokeWidth ?? 4) * (Math.min(w, h) / 600));
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    ctx.stroke();
+  if (vec.preset === 'path' && vec.network && vec.network.segments.length > 0) {
+    drawVectorNetwork2D(
+      ctx,
+      vec.network,
+      w,
+      h,
+      primary,
+      accent,
+      Math.max(1, (vec.strokeWidth ?? 4) * (Math.min(w, h) / 600)),
+      Boolean(vec.closed),
+    );
     ctx.restore();
     return;
   }
@@ -120,7 +112,7 @@ function drawVectorLayerInstance(
 
   switch (vec.preset) {
     case 'sparkle': {
-      ctx.fillStyle = primary;
+      ctx.fillStyle = primaryFill;
       ctx.beginPath();
       const spikes = 4;
       for (let i = 0; i < spikes * 2; i++) {
@@ -332,6 +324,87 @@ function applyMaterialFill(
       ctx.shadowColor = baseColor;
       ctx.shadowBlur = 18;
       return baseColor;
+    case 'frosted':
+      ctx.shadowColor = 'rgba(224,242,254,0.55)';
+      ctx.shadowBlur = 10;
+      g.addColorStop(0, 'rgba(255,255,255,0.92)');
+      g.addColorStop(0.5, baseColor);
+      g.addColorStop(1, 'rgba(203,213,225,0.85)');
+      return g;
+    case 'acrylic':
+      g.addColorStop(0, '#ffffff');
+      g.addColorStop(0.22 + shift * 0.3, baseColor);
+      g.addColorStop(0.6, '#ffffff');
+      g.addColorStop(1, baseColor);
+      return g;
+    case 'ceramic':
+      g.addColorStop(0, '#f8fafc');
+      g.addColorStop(0.4, baseColor);
+      g.addColorStop(1, '#94a3b8');
+      return g;
+    case 'fluffy':
+    case 'cloud':
+      ctx.shadowColor = 'rgba(255,255,255,0.65)';
+      ctx.shadowBlur = 14;
+      g.addColorStop(0, '#ffffff');
+      g.addColorStop(0.6, '#e2e8f0');
+      g.addColorStop(1, '#cbd5e1');
+      return g;
+    case 'cotton-candy':
+      g.addColorStop(0, '#fbcfe8');
+      g.addColorStop(0.5, '#c4b5fd');
+      g.addColorStop(1, '#bae6fd');
+      return g;
+    case 'grass':
+      g.addColorStop(0, '#86efac');
+      g.addColorStop(0.55, '#22c55e');
+      g.addColorStop(1, '#14532d');
+      return g;
+    case 'wildflowers':
+      g.addColorStop(0, '#fde047');
+      g.addColorStop(0.35, '#fb7185');
+      g.addColorStop(0.7, '#a78bfa');
+      g.addColorStop(1, '#34d399');
+      return g;
+    case 'pearls':
+      g.addColorStop(0, '#ffffff');
+      g.addColorStop(0.4 + shift * 0.2, '#f5d0fe');
+      g.addColorStop(0.75, '#e0f2fe');
+      g.addColorStop(1, '#e2e8f0');
+      return g;
+    case 'cross-stitch':
+    case 'risograph':
+      g.addColorStop(0, baseColor);
+      g.addColorStop(0.5, '#fb7185');
+      g.addColorStop(1, '#1d4ed8');
+      return g;
+    case 'charcoal':
+    case 'pencil':
+      g.addColorStop(0, '#52525b');
+      g.addColorStop(0.5, '#27272a');
+      g.addColorStop(1, '#09090b');
+      return g;
+    case 'crt':
+      ctx.shadowColor = 'rgba(56,189,248,0.6)';
+      ctx.shadowBlur = 10;
+      g.addColorStop(0, '#38bdf8');
+      g.addColorStop(0.5, '#4ade80');
+      g.addColorStop(1, '#f43f5e');
+      return g;
+    case 'particles':
+    case 'fireflies':
+      ctx.shadowColor = '#fde047';
+      ctx.shadowBlur = 16;
+      g.addColorStop(0, '#fef9c3');
+      g.addColorStop(0.5, '#facc15');
+      g.addColorStop(1, '#f97316');
+      return g;
+    case 'acid-blur':
+      ctx.filter = 'blur(2.5px)';
+      g.addColorStop(0, '#a3e635');
+      g.addColorStop(0.5, '#22d3ee');
+      g.addColorStop(1, '#e879f9');
+      return g;
     case 'clay':
     case 'inflated':
     case 'balloon':
@@ -654,13 +727,13 @@ export function renderShotLayers(
 
   for (const layer of active) {
     if (layer.kind === 'style' || layer.kind === 'shader') {
-      const stack = layer.styles && layer.styles.length > 0
+      const stack = Array.isArray(layer.styles)
         ? layer.styles
         : layer.shader
           ? [layer.shader]
           : [];
       for (const entry of stack) {
-        if ((entry as { isLookSection?: boolean }).isLookSection) continue;
+        if ((entry as { isLookSection?: boolean }).isLookSection || entry.id.startsWith('v-')) continue;
         ctx.save();
         ctx.globalAlpha = Math.max(0, Math.min(1, layer.opacity));
         applyShaderLayerToCanvas(
@@ -702,39 +775,56 @@ export function renderShotLayers(
 
       if (layer.kind === 'text' && layer.text) {
         drawTextLayerInstance(ctx, layer, w, h, tInst, duration, audioLevel, inst.color);
-      } else if (layer.kind === 'shape' && layer.shape) {
-        const sw = layer.shape.width * w;
-        const sh = layer.shape.height * h;
-        traceShapePath(ctx, layer.shape.kind, sw, sh, layer.shape.cornerRadius);
-        const fillCol = inst.color || layer.shape.color || '#eac1ff';
-        ctx.fillStyle = applyMaterialFill(ctx, layer.material, fillCol, sw, sh, tInst);
-        if (layer.decorations?.shadow?.on) {
-          ctx.shadowColor = layer.decorations.shadow.color;
-          ctx.shadowBlur = layer.decorations.shadow.blur;
-          ctx.shadowOffsetX = layer.decorations.shadow.offsetX;
-          ctx.shadowOffsetY = layer.decorations.shadow.offsetY;
+      } else {
+        const anim = layer.animators.length > 0
+          ? evalUnitAnimators(layer.animators, 0, 1, tInst, duration, audioLevel)
+          : null;
+        if (anim) {
+          ctx.translate(anim.dx, anim.dy);
+          ctx.rotate((anim.rot * Math.PI) / 180);
+          if (anim.skewX !== 0) ctx.transform(1, 0, anim.skewX, 1, 0, 0);
+          ctx.scale(anim.sx, anim.sy);
+          ctx.globalAlpha *= Math.max(0, Math.min(1, anim.opacity));
+          if (anim.blur > 0.2) ctx.filter = `blur(${anim.blur.toFixed(1)}px)`;
+          if (anim.glow > 0.2) {
+            ctx.shadowColor = inst.color || layer.shape?.color || layer.vector?.color || '#ffffff';
+            ctx.shadowBlur = anim.glow;
+          }
         }
-        ctx.fill();
-        if (layer.decorations?.outline?.on) {
-          ctx.strokeStyle = layer.decorations.outline.color;
-          ctx.lineWidth = layer.decorations.outline.width;
-          ctx.stroke();
+        if (layer.kind === 'shape' && layer.shape) {
+          const sw = layer.shape.width * w;
+          const sh = layer.shape.height * h;
+          traceShapePath(ctx, layer.shape.kind, sw, sh, layer.shape.cornerRadius);
+          const fillCol = inst.color || layer.shape.color || '#eac1ff';
+          ctx.fillStyle = applyMaterialFill(ctx, layer.material, fillCol, sw, sh, tInst);
+          if (layer.decorations?.shadow?.on) {
+            ctx.shadowColor = layer.decorations.shadow.color;
+            ctx.shadowBlur = layer.decorations.shadow.blur;
+            ctx.shadowOffsetX = layer.decorations.shadow.offsetX;
+            ctx.shadowOffsetY = layer.decorations.shadow.offsetY;
+          }
+          ctx.fill();
+          if (layer.decorations?.outline?.on) {
+            ctx.strokeStyle = layer.decorations.outline.color;
+            ctx.lineWidth = layer.decorations.outline.width;
+            ctx.stroke();
+          }
+        } else if (layer.kind === 'media' && layer.media) {
+          const item = mediaItems.find(m => m.id === layer.media?.mediaId);
+          const el = item ? elementFor(item) : null;
+          if (el) {
+            const mw = w * 0.6;
+            const mh = h * 0.6;
+            ctx.save();
+            ctx.beginPath();
+            ctx.roundRect(-mw / 2, -mh / 2, mw, mh, Math.min(mw, mh) * 0.5 * layer.media.cornerRadius);
+            ctx.clip();
+            ctx.drawImage(el, -mw / 2, -mh / 2, mw, mh);
+            ctx.restore();
+          }
+        } else if (layer.kind === 'vector' && layer.vector) {
+          drawVectorLayerInstance(ctx, layer, w, h, tInst);
         }
-      } else if (layer.kind === 'media' && layer.media) {
-        const item = mediaItems.find(m => m.id === layer.media?.mediaId);
-        const el = item ? elementFor(item) : null;
-        if (el) {
-          const mw = w * 0.6;
-          const mh = h * 0.6;
-          ctx.save();
-          ctx.beginPath();
-          ctx.roundRect(-mw / 2, -mh / 2, mw, mh, Math.min(mw, mh) * 0.5 * layer.media.cornerRadius);
-          ctx.clip();
-          ctx.drawImage(el, -mw / 2, -mh / 2, mw, mh);
-          ctx.restore();
-        }
-      } else if (layer.kind === 'vector' && layer.vector) {
-        drawVectorLayerInstance(ctx, layer, w, h, tInst);
       }
 
       ctx.restore();

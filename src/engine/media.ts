@@ -23,7 +23,7 @@ export function bgDesc(style: any, phase: number): FrameBackground {
     stops,
     stopCount,
     phase,
-    cycles: Math.max(1, Math.round(b.cycles || 1)),
+    cycles: Math.round(b.cycles ?? 1),
     scale: b.scale ?? 1,
     angle: (b.angle ?? 34) * D2R,
     amt: b.amt ?? 1,

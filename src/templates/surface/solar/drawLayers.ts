@@ -1,5 +1,6 @@
 import { shapeSvgDataUrl } from './shapes';
-import { getImg } from './imageCache';
+import { getImg, isImgFailed } from './imageCache';
+import { DEFAULT_SOLAR_IMAGES } from './constants';
 import type { UniLayerSpec } from './types';
 
 function drawBuiltinShape(
@@ -136,7 +137,9 @@ export function drawUniLayerItem(
     ctx.textBaseline = 'middle';
     ctx.fillText(text, x0 + padX + (hasIcon ? iconW + px * 0.45 : 0), cy + 0.5);
   } else if (L.kind === 'image') {
-    const im = getImg(String(opts.src || ''), onImgLoad);
+    const rawSrc = String(opts.src || '');
+    const src = !rawSrc || isImgFailed(rawSrc) ? DEFAULT_SOLAR_IMAGES[0] : rawSrc;
+    const im = getImg(src, onImgLoad);
     const box = Math.max(24, 0.22 * U);
     if (im) {
       const ar = im.naturalWidth / Math.max(1, im.naturalHeight);

@@ -77,6 +77,8 @@ interface UiStore {
   stageHand: boolean;
   /** Whether Pen (vector path drawing) tool is active on the stage. */
   stagePen: boolean;
+  /** Whether Vector Edit (Node) mode is active on the stage. */
+  stageVectorEdit: boolean;
 
   setRail: (rail: UiStore['rail']) => void;
   toggleRailSection: (rail: UiStore['rail']) => void;
@@ -93,6 +95,8 @@ interface UiStore {
   setStagePan: (pan: { x: number; y: number }) => void;
   toggleStageHand: () => void;
   toggleStagePen: () => void;
+  toggleStageVectorEdit: () => void;
+  setStageVectorEdit: (on: boolean) => void;
   resetStageView: () => void;
   toggleGuides: () => void;
   setSearch: (q: string) => void;
@@ -192,6 +196,7 @@ export const useUi = create<UiStore>(set => ({
   stagePan: { x: 0, y: 0 },
   stageHand: false,
   stagePen: false,
+  stageVectorEdit: false,
 
   setRail: rail => set({ rail, leftOpen: true }),
   toggleRailSection: rail =>
@@ -227,9 +232,11 @@ export const useUi = create<UiStore>(set => ({
       stageHand: stageZoom === 0 ? false : s.stageHand,
     })),
   setStagePan: stagePan => set({ stagePan }),
-  toggleStageHand: () => set(s => ({ stageHand: !s.stageHand, stagePen: false })),
-  toggleStagePen: () => set(s => ({ stagePen: !s.stagePen, stageHand: false })),
-  resetStageView: () => set({ stageZoom: 0, stagePan: { x: 0, y: 0 }, stageHand: false, stagePen: false }),
+  toggleStageHand: () => set(s => ({ stageHand: !s.stageHand, stagePen: false, stageVectorEdit: false })),
+  toggleStagePen: () => set(s => ({ stagePen: !s.stagePen, stageHand: false, stageVectorEdit: false })),
+  toggleStageVectorEdit: () => set(s => ({ stageVectorEdit: !s.stageVectorEdit, stageHand: false, stagePen: false })),
+  setStageVectorEdit: on => set({ stageVectorEdit: on, stageHand: false, stagePen: false }),
+  resetStageView: () => set({ stageZoom: 0, stagePan: { x: 0, y: 0 }, stageHand: false, stagePen: false, stageVectorEdit: false }),
   toggleGuides: () => set(s => ({ guides: !s.guides })),
   setSearch: search => set({ search }),
   toggleCat: id =>

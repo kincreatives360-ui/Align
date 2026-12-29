@@ -4,6 +4,7 @@ import { useUi } from '../../state/uiStore';
 import { getActiveShotIndex } from '../../state/shots';
 import { byId } from '../../templates/registry';
 import { Section } from '../controls/Section';
+import { applyShotLayersWithLookSync } from './sections';
 import { EyeIcon, EyeOffIcon } from '../icons/EyeIcon';
 import { LockIcon } from '../icons/LockIcon';
 import { MediaDropzone } from './MediaDropzone';
@@ -29,14 +30,14 @@ export function MediaPanel() {
   const cardCount = Math.min(24, template.fixedN ? template.n : Math.max(1, Number(state.params.count) || template.n));
 
   const toggleLayerProp = (layerId: string, prop: 'visible' | 'locked') => {
-    useProject.getState().mutate(s => ({
-      ...s,
-      shots: s.shots.map((sh, i) =>
-        i === activeIdx
-          ? { ...sh, layers: (sh.layers ?? []).map(l => (l.id === layerId ? { ...l, [prop]: !l[prop] } : l)) }
-          : sh,
-      ),
-    }));
+    useProject.getState().mutate(s => {
+      const curShot = s.shots[activeIdx];
+      if (!curShot) return s;
+      const nextLayers = (curShot.layers ?? []).map(l =>
+        l.id === layerId ? { ...l, [prop]: !l[prop] } : l,
+      );
+      return applyShotLayersWithLookSync(s, curShot.id, nextLayers);
+    });
     useProject.getState().commit();
   };
 

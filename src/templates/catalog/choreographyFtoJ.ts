@@ -28,7 +28,7 @@ const normalizeChoreo = (templates: ChoreoRaw[]): Template[] => templates.map(te
 
 const CHOREO_F_TEMPLATES: Template[] = normalizeChoreo((() => {
   const bell = (d: number, r: number): number => { const t = clamp01(Math.abs(d) / Math.max(1e-4, r)); return 1 - t * t * t * (t * (t * 6 - 15) + 10); };
-  const flickU = (p: number, P: ChoreoParams): number => { const B = Math.round(P.beats), per = Math.round(P.riffle), c = p * B, k = Math.floor(c), f = c - k, run = 1 - P.rest;
+  const flickU = (p: number, P: ChoreoParams): number => { const B = Math.max(1, Math.round(P.beats)), per = Math.max(1, Math.round(P.riffle)), c = p * B, k = Math.floor(c), f = c - k, run = Math.max(0.05, 1 - P.rest);
     const t = clamp01(f / run);
     return (k + lerp(ease.inOutSine(t), ease.inOutQuint(t), P.snap)) * per; };
   const sphereAt = (p: number, P: ChoreoParams, vx: number): number[] => [vx * .62 * Math.sin(TAU * p), .48 * Math.sin(TAU * 2 * p + .7) * P.sphereRoam, -.35 + .55 * Math.cos(TAU * p) * P.sphereRoam];
@@ -92,9 +92,9 @@ const CHOREO_F_TEMPLATES: Template[] = normalizeChoreo((() => {
       G('Motion'), range('rest', 'Hold', .15, .8, .45), range('snap', 'Snap', 0, 1, .6, .01, {hint: 'riffles faster in the middle, landing gently'}), seg('pacing', 'Pacing', { eased: 'Eased', equal: 'Equal' }, 'eased'), range('fold', 'Page fold', 0, 1, .55), range('flyIn', 'Fly past', 0, 1, .55), range('driftAmt', 'Drift amount', 0, 1, 0), seg('driftDir', 'Drift direction', { up: 'Up', down: 'Down', left: 'Left', right: 'Right' }, 'up'),
       G('Look'), range('curl', 'Page curl', 0, 1.5, .8), range('pileShade', 'Pile shade', 0, .6, .3), off('motionBlur', 'Motion blur', 1)],
     // the slot ring is exactly one loop's worth of cards, so p = 1 lands on p = 0
-    fill: (P, _E) => ({count: Math.round(P.beats) * Math.round(P.riffle)}),
+    fill: (P, _E) => ({count: Math.max(1, Math.round(P.beats)) * Math.max(1, Math.round(P.riffle))}),
     layout(i, P, E){
-      const N = E.count, B = Math.round(P.beats), per = Math.round(P.riffle);
+      const N = Math.max(1, E.count), B = Math.max(1, Math.round(P.beats)), per = Math.max(1, Math.round(P.riffle));
       const u = (String(P.pacing) === 'equal' ? E.p * N : flickU(E.p, P)) % N, r0 = wrap(i - u, N), r = r0 > N - 1 ? r0 - N : r0;
       const sp = Math.abs(flickU(E.p + .002, P) - flickU(E.p - .002, P)) / .004 / (B * per);
       const dAmt = Number(P.driftAmt) || 0;
@@ -131,7 +131,9 @@ const CHOREO_F_TEMPLATES: Template[] = normalizeChoreo((() => {
       const ph = TAU * P.laps * E.p, flow = dir * (ph + P.surgeM * .25 * Math.sin(2 * ph) / Math.max(1, P.laps));
       const th = wrap(j / E.per * TAU + flow + b * .7 + PI, TAU) - PI, front = Math.cos(th);
       const y = (b - mid) * P.spreadY * E.h * 2.1, zc = -R - b * .12 + (B - 1) * .06;
-      const m = M(T(0, y, zc), RZ(tilt), RY(th), T(0, 0, R));
+      const bow = (P.laneBow + P.bowBreathe * .35 * Math.sin(TAU * E.p * 2)) * (1 - front) * E.h * .9;
+      const cardRz = P.upright ? -tilt : 0;
+      const m = M(T(0, y + bow, zc), RZ(tilt), RY(th), T(0, 0, R), RZ(cardRz));
       const vis = smoother(.0, .55, front);
       return {m, bend: 1 / R, o: lerp(1, vis, P.sideFade) * smoother(-.05, .2, front), b: 1 - P.depthShade * (1 - front), blur: P.edgeBlur * (1 - front) * .6, zBias: .002 * b, img: (j + b * 3) % E.n};
     }},
@@ -492,7 +494,7 @@ const CHOREO_I_TEMPLATES: Template[] = normalizeChoreo((() => {
     const n = E.n, key = [n, E.hold, P.ease, P.damp, P.swingRate].join();
     let tab = signCache.get(key);
     if (!tab){
-      const N = 240 * n, dp = 1 / N, w = TAU * n * P.swingRate, z = .08 + .5 * P.damp, u = (p: number): number => stepU(wrap(p, 1), n, E.hold, E.ez) + Math.floor(p) * n;
+      const N = 240 * n, dp = 1 / N, w = TAU * n * Math.max(0.1, P.swingRate), z = Math.max(0.05, .08 + .5 * Math.max(0, P.damp)), u = (p: number): number => stepU(wrap(p, 1), n, E.hold, E.ez) + Math.floor(p) * n;
       let th = 0, v = 0; tab = new Float32Array(N + 1);
       for (let s = 0; s < 2 * N; s++){
         const p = s * dp, acc = (u(p + dp) - 2 * u(p) + u(p - dp)) / (dp * dp);

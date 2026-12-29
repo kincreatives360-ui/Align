@@ -52,11 +52,13 @@ const RP = { drop: 0.045, rain0: 0.07, rain1: 0.56, hero: 0.655, crane0: 0.665, 
 const RP_SEC = 14;
 const RP_G = 16;
 function rpBody(t: number, H: number, v: number, e: number) {
-  const tf = Math.sqrt((2 * H) / RP_G);
+  const safeH = Math.max(0.05, H);
+  const safeE = Math.max(0, Math.min(0.95, e));
+  const tf = Math.sqrt((2 * safeH) / RP_G);
   const vi = RP_G * tf;
-  const v1 = vi * e;
+  const v1 = vi * safeE;
   const t1 = (2 * v1) / RP_G;
-  const v2 = v1 * e;
+  const v2 = v1 * safeE;
   const t2 = (2 * v2) / RP_G;
   const a = 2.6;
   const vs = v * 0.35;
@@ -70,7 +72,7 @@ function rpBody(t: number, H: number, v: number, e: number) {
   let s = 0;
   let tt = t;
   if (tt < tf) {
-    y = H - (RP_G * tt * tt) / 2;
+    y = safeH - (RP_G * tt * tt) / 2;
     s = v * tt;
   } else if ((tt -= tf) < t1) {
     y = v1 * tt - (RP_G * tt * tt) / 2;
@@ -116,7 +118,8 @@ function rpPose(j: number, pp: number, P: any, e: any): CardPose | null {
   const restPos = rpRest(j, P, e);
   const lift = rpLift(j, P, e);
   const tL = rpLand(j, P, e);
-  const H = hero ? P.dropH * 1.3 : P.dropH * (0.85 + 0.3 * R(8));
+  const dropH = Math.max(0.1, P.dropH);
+  const H = hero ? dropH * 1.3 : dropH * (0.85 + 0.3 * R(8));
   const tf = Math.sqrt((2 * H) / RP_G) / RP_SEC;
   const t0 = tL - tf;
   const tD = 1 + RP.drop + (0.045 * Math.hypot(restPos[0], restPos[1])) / Math.max(0.3, P.pileR) + R(12) * 0.01;
@@ -174,6 +177,7 @@ const glint = (P: any, q: number) =>
   q <= 0 || q >= 1 ? {} : { glare: (P.glint ?? 0.6) * bump(q), glareP: lerp(-0.7, 1.7, q) };
 const SG_TH = 0.006;
 const SG_DOWN = 0.22;
+const sgDown = (P: any) => SG_DOWN * (Math.max(0, P.wind) / 0.8);
 const sgR = (P: any, e: any) => 1.2 * P.spread * Math.sqrt(e.n / 12);
 const sgSX = (e: any) => Math.min(1.35, Math.max(0.8, e.asp / 1.25));
 const sgSettle = (t: number) =>
@@ -256,7 +260,7 @@ function checkerBoard(P: any, e: any) {
   const [fx, fy] = FR(e);
   const a = heroAsp(e);
   const g = P.gap;
-  const cell = (2 * 0.96) / P.rows;
+  const cell = (2 * 0.96) / Math.max(1, P.rows);
   const R = Math.max(3, oddUp(Math.round((2 * fy * 0.96) / cell) - 1));
   const h = (2 * fy * P.board) / (R + (R - 1) * g);
   let C = Math.floor((2 * fx * 0.97 + g * h) / (h * (a + g)));
@@ -321,7 +325,7 @@ function srHit(P: any) {
 }
 function tpTimes(P: any) {
   const a = 0.28 + 0.12 * P.restP;
-  const g = Math.min(0.16, 0.14 / P.flurry);
+  const g = Math.min(0.16, 0.14 / Math.max(0.1, P.flurry));
   return [a, a + g, a + g * 1.85];
 }
 function pcPhases(P: any) {
@@ -609,7 +613,7 @@ export const DECK_TEMPLATES: Template[] = [
       const push = 1 - 0.05 * smoother(0, 0.1, f);
       const el = lerp(1.42, p.view, w);
       const d = lerp(dC * (f < 0.5 ? push : 1), dW, w);
-      const cx = wd * SG_DOWN * R * w;
+      const cx = wd * sgDown(p) * R * w;
       const az = p.camArc * 0.22 * wd * Math.sin(PI * clamp01((f - 0.13) / 0.84)) * w;
       const ty = lerp(top, 0, w);
       const hw = 0.006 + 0.01 * w;
@@ -639,7 +643,7 @@ export const DECK_TEMPLATES: Template[] = [
       const k = d0;
       const rk = Math.sqrt((k + 0.5) / n) * R;
       const ang = k * 2.39996 + b * 1.3 + r(4) * 0.6;
-      const Tx = wd * SG_DOWN * R + rk * Math.cos(ang) * sx;
+      const Tx = wd * sgDown(p) * R + rk * Math.cos(ang) * sx;
       const Tz = rk * Math.sin(ang) * 0.9;
       const Ty = 0.002 + d0 * 0.0015;
       const yawT = r(5) * 1.6;
@@ -671,7 +675,7 @@ export const DECK_TEMPLATES: Template[] = [
         const sa = r(8) * PI;
         const x = lerp(S0.x, Tx, ex) + Math.cos(sa) * sw;
         const z = lerp(S0.z, Tz, ex) + Math.sin(sa) * sw;
-        const peel = -wd * 0.75 * bump(u / 0.4) * Math.pow(1 - u, 0.5);
+        const peel = -wd * (0.45 + 0.375 * Math.max(0, p.wind)) * bump(u / 0.4) * Math.pow(1 - u, 0.5);
         const lean = p.flutter * 0.5 * Math.cos(ph) * Math.sin(PI * u) * smoother(0.15, 0.45, u);
         return {
           m: flat(x, y, z, lerp(S0.yaw, yawT, ex) + 0.5 * r(9) * Math.sin(PI * u), peel + Math.cos(sa) * lean, -Math.sin(sa) * lean),
@@ -851,7 +855,7 @@ export const DECK_TEMPLATES: Template[] = [
       const k = Math.floor(c);
       const f = c - k;
       const h1 = 0.1 + 0.14 * p.heroHold;
-      const ft = p.flipT;
+      const ft = Math.max(0.02, p.flipT);
       const st = 0.004 + 0.012 * p.stagFr;
       const centre = dc === 0 && dr === 0;
       const dark = (ci + ri + (C - 1) / 2 + (R - 1) / 2) % 2 === 0 ? 1 : 0;
@@ -1011,8 +1015,9 @@ export const DECK_TEMPLATES: Template[] = [
       const rd = Math.abs(r - (rows - 1) / 2) * p.twist * 0.02;
       const wob = 0.9 + 0.6 * p.swing;
       const damp = 6.5 - 3 * p.swing;
-      const qc = (f - c0 - cd * p.wave - rd) / p.turnLen;
-      const qo = (f - o0 - cd * p.wave - rd) / p.turnLen;
+      const tl = Math.max(0.02, p.turnLen);
+      const qc = (f - c0 - cd * p.wave - rd) / tl;
+      const qo = (f - o0 - cd * p.wave - rd) / tl;
       const ry = (-PI / 2) * (1 - sett(qc, wob, damp)) + (PI / 2) * sett(qo, wob * 0.8, damp + 1);
       const cv = Math.cos(ry);
       if (qc <= 0 || qo >= 1 || cv < 0.03) return { o: 0 };
@@ -1179,7 +1184,7 @@ export const DECK_TEMPLATES: Template[] = [
       }
       const t0 = ts[d];
       const Dg = 0.16 * p.grip + 0.001;
-      const Df = Math.min(TP.fall / p.flurry, 0.97 - ts[2]);
+      const Df = Math.min(TP.fall / Math.max(0.1, p.flurry), 0.97 - ts[2]);
       const tg = (f - (t0 - Dg)) / Dg;
       const tf = (f - t0) / Df;
       if (tg <= 0) return { x: jx, y: dy(d), z: depth(d), rz, img, zBias: -d };
@@ -1240,7 +1245,7 @@ export const DECK_TEMPLATES: Template[] = [
       GLARE,
       MBLUR6,
     ]),
-    fill: (P, env) => ({ count: Math.round(nP(P).rows) * E(env).n }),
+    fill: (P, env) => ({ count: Math.max(1, Math.round(nP(P).rows)) * E(env).n }),
     camera(P, env) {
       const p = nP(P);
       const e = E(env);
@@ -1257,7 +1262,7 @@ export const DECK_TEMPLATES: Template[] = [
       const e = E(env);
       const [k, f] = beatOf(e);
       const n = e.n;
-      const rows = Math.round(p.rows);
+      const rows = Math.max(1, Math.round(p.rows));
       const r = Math.floor(i / n);
       const j = i % n;
       const ri = r - (rows - 1) / 2;
@@ -1413,7 +1418,7 @@ export const DECK_TEMPLATES: Template[] = [
       const e = E(env);
       const [fx, fy] = FR(e);
       const A = fx / fy;
-      const t = p.band * 2 * fy;
+      const t = Math.max(0.03, p.band) * 2 * fy;
       const g = t * p.tgap;
       const pr = A * t + g;
       const pc = t + g;
@@ -1497,7 +1502,7 @@ export const DECK_TEMPLATES: Template[] = [
       const p = nP(P);
       const e = E(env);
       const [fx, fy] = FR(e);
-      const R = Math.round(p.rows);
+      const R = Math.max(1, Math.round(p.rows));
       const c = (2 * fy) / R;
       const nc = 2 * Math.ceil(fx / c) + 3;
       const nr = 2 * Math.ceil(fy / c) + 3;
@@ -1524,7 +1529,7 @@ export const DECK_TEMPLATES: Template[] = [
       const gy = (H.nr - 1) / 2 - ri;
       const x = gx * c;
       const y = gy * c;
-      const tile = c * p.fillT;
+      const tile = c * Math.max(0.05, p.fillT);
       const hc = HT_CAND[wrap(k, 9)];
       const Tm = (a: number, b: number) => a * H.sa + b * H.sb;
       const set = (kk: number) => {
@@ -1532,8 +1537,9 @@ export const DECK_TEMPLATES: Template[] = [
         return wrap(Tm(gx, gy) - Tm(h[0], h[1]) + kk, n);
       };
       const wv = (x / H.fx - y / H.fy) / 2;
-      const bp = lerp(-1.45 - p.waveW, 1.45 + p.waveW, smoother(0, 1, f / 0.28));
-      const loc = clamp01((bp - wv) / p.waveW + 0.5);
+      const waveW = Math.max(0.05, p.waveW);
+      const bp = lerp(-1.45 - waveW, 1.45 + waveW, smoother(0, 1, f / 0.28));
+      const loc = clamp01((bp - wv) / waveW + 0.5);
       const sWave = 1 - Math.sin(PI * loc);
       const img = loc >= 0.5 ? set(k) : set(k - 1);
       const ef = move((f - 0.3) / 0.16, 0.08 * p.settle, 0.04);
@@ -1550,7 +1556,7 @@ export const DECK_TEMPLATES: Template[] = [
       const dX = Math.max(0, Math.abs(x - hx) - hs / 2);
       const dY = Math.max(0, Math.abs(y - hy) - hs / 2);
       const dd = Math.hypot(dX, dY);
-      const dot = 0.08 + 0.92 * Math.pow(smoother(0, 1, dd / (p.halo * c)), 1.2);
+      const dot = 0.08 + 0.92 * Math.pow(smoother(0, 1, dd / (Math.max(0.1, p.halo) * c)), 1.2);
       const dc = Math.hypot(gx - hc[0], gy - hc[1]);
       const wr =
         f < 0.74

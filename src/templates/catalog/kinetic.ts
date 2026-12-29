@@ -33,7 +33,7 @@ function houseFill(P: P, E: Env): Record<string, unknown> {
 }
 
 function ripplesFill(P: P): Record<string, number> {
-  return { count: Math.round(num(P.rings, 5)) * Math.round(num(P.per, 16)) };
+  return { count: Math.max(1, Math.round(num(P.rings, 5))) * Math.max(1, Math.round(num(P.per, 16))) };
 }
 
 export const KINETIC_TEMPLATES: Template[] = [
@@ -154,7 +154,7 @@ export const KINETIC_TEMPLATES: Template[] = [
       group('Look'), range('backShade', 'Back shade', 0, 0.6, 0.25), range('sizeFall', 'Size falloff', 0, 1, 0.6)]),
     layout(i, P, E) {
       const bulb = num(P.bulb, 1.05), neck = num(P.neck, 0.05), tilt = num(P.tilt, 0.3), s = wrap(i / E.n + E.p * Math.round(num(P.flow, 1)), 1);
-      const top = (E.vy + E.h + bulb * Math.sin(tilt)) / Math.cos(tilt), a0 = E.rnd(i, 1) * TAU, nl = num(P.neckLen, 0.06), round = num(P.round, 1);
+      const top = (E.vy + E.h + bulb * Math.sin(tilt)) / Math.cos(tilt), a0 = E.rnd(i, 1) * TAU, nl = num(P.neckLen, 0.06), round = Math.max(0.1, num(P.round, 1));
       let y: number, r: number;
       if (s < 0.46) { const q = s / 0.46; y = lerp(top, nl, q); r = lerp(bulb, neck, Math.pow(q, 0.7 * round)); }
       else if (s < 0.54) { const q = (s - 0.46) / 0.08; y = lerp(nl, -nl, q); r = neck; }
@@ -230,7 +230,7 @@ export const KINETIC_TEMPLATES: Template[] = [
       group('Look'), range('grow', 'Grow', 0, 1.2, 0.7), range('fadeAt', 'Fade start', 0.3, 0.95, 0.85)]),
     fill: ripplesFill,
     layout(i, P, E) {
-      const Rn = Math.round(num(P.rings, 5)), C = Math.round(num(P.per, 16)), j = Math.floor(i / C), k = i % C, q = wrap(j / Rn + E.p * Math.round(num(P.waves, 1)), 1);
+      const Rn = Math.max(1, Math.round(num(P.rings, 5))), C = Math.max(1, Math.round(num(P.per, 16))), j = Math.floor(i / C), k = i % C, q = wrap(j / Rn + E.p * Math.round(num(P.waves, 1)), 1);
       const tilt = num(P.tilt, 0.95), Rmax = num(P.reach, 1.25) * Math.hypot(E.vx, E.vy) / Math.max(0.35, Math.cos(tilt) + 0.2), r = q * Rmax;
       const a = k / C * TAU + j * 0.37 + num(P.twist, 0.5) * q * TAU * 0.25, px = r * Math.cos(a), pz = r * Math.sin(a), hz = num(P.swell) * 0.5 * Math.sin(TAU * 2 * q);
       return { m: M(T(px, pz * Math.cos(tilt), -pz * Math.sin(tilt)), RX(-tilt), T(0, 0, hz), RZ(a + PI / 2 * (1 - num(P.align)))),

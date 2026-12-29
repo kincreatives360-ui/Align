@@ -1,5 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import { TEXT_PRESETS, TEXT_PRESET_CATEGORIES, byTextPresetId } from './textPresets';
+import {
+  TEXT_PRESET_GROUPS,
+  getTextPresetMeta,
+  indexAllTextPresets,
+  matchesTextPresetQuery,
+} from './textPresetMetadata';
 
 describe('textPresets catalog', () => {
   it('includes all 20 Swash preset categories and exact 203 presets with no duplicates', () => {
@@ -26,5 +32,22 @@ describe('textPresets catalog', () => {
       }
       expect(byTextPresetId(preset.id)).toBe(preset);
     }
+  });
+
+  it('indexes metadata and high-level categories for every text preset', () => {
+    const groupedCats = new Set(TEXT_PRESET_GROUPS.flatMap(g => g.categories));
+    expect(groupedCats.size).toBe(TEXT_PRESET_CATEGORIES.length);
+
+    const indexed = indexAllTextPresets();
+    expect(indexed).toHaveLength(TEXT_PRESETS.length);
+    for (const p of TEXT_PRESETS) {
+      const meta = getTextPresetMeta(p);
+      expect(meta.tags.length).toBeGreaterThan(0);
+      expect(meta.mood).toBeTruthy();
+      expect(meta.searchText.length).toBeGreaterThan(0);
+    }
+
+    const audioMatches = TEXT_PRESETS.filter(p => matchesTextPresetQuery(p, 'beat rhythmic'));
+    expect(audioMatches.length).toBeGreaterThan(0);
   });
 });

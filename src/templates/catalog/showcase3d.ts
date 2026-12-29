@@ -136,7 +136,8 @@ function rolodexLayout(i: number, P: P, E: Env) {
 
 function goldenZoomLayout(i: number, P: P, E: Env) {
   const q = wrap(i - E.p * E.n * Math.round(num(P.laps, 1)), E.n);
-  const s = Math.pow(num(P.ratio, 0.7), q + num(P.start, -1.1));
+  const ratio = Math.max(0.15, Math.min(2, num(P.ratio, 0.7)));
+  const s = Math.pow(ratio, q + num(P.start, -1.1));
   const th = q * num(P.turn, 0.2);
   const r = 0.3 * num(P.spread, 1) * s;
   const k = th * num(P.swirl, 2.2);

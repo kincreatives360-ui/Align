@@ -145,6 +145,16 @@ export function VisualPanel() {
       next = setPath(next, 'style.fx.contrastOn', fx.contrast !== 1);
       next = setPath(next, 'style.fx.saturationOn', fx.saturation !== 1 || (fx.vibrance ?? 0) !== 0);
       next = setPath(next, 'style.fx.exposureOn', fx.exposure !== 1 || (fx.gamma ?? 1) !== 1);
+      next = setPath(next, 'style.fx.halftoneOn', Boolean(preset.s.fx.halftoneOn));
+      next = setPath(next, 'style.fx.scanlinesOn', Boolean(preset.s.fx.scanlinesOn));
+      next = setPath(next, 'style.fx.posterizeOn', Boolean(preset.s.fx.posterizeOn));
+      next = setPath(next, 'style.fx.pixelateOn', Boolean(preset.s.fx.pixelateOn));
+      next = setPath(next, 'style.fx.halationOn', Boolean(preset.s.fx.halationOn));
+      next = setPath(next, 'style.fx.gradientMapOn', Boolean(preset.s.fx.gradientMapOn));
+      if (preset.s.card.material === undefined) next = setPath(next, 'style.card.material', 'none');
+      if (preset.s.card.bodyMode === undefined) next = setPath(next, 'style.card.bodyMode', 'smooth');
+      if (preset.s.card.tangent === undefined) next = setPath(next, 'style.card.tangent', 'auto');
+      if (preset.s.card.inertia === undefined) next = setPath(next, 'style.card.inertia', 0);
       return next;
     });
     useProject.getState().commit();

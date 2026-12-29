@@ -515,8 +515,9 @@ export const RING_PRO_TEMPLATES: Template[] = [
       const { k, f, h1, q } = olBeat(p, e);
       const [fx, fy] = FR(e);
       const n = e.n;
-      const Hs = heroS(e, 1, 0.82) * Math.pow(p.sunS, 0.3);
-      const Ss = (Math.min(0.44 * 2 * fy, 0.5 * 2 * fx) / e.h) * p.sunS;
+      const sunS = Math.max(0.1, p.sunS);
+      const Hs = heroS(e, 1, 0.82) * Math.pow(sunS, 0.3);
+      const Ss = (Math.min(0.44 * 2 * fy, 0.5 * 2 * fx) / e.h) * sunS;
       const U = Math.min(fx, fy * 1.25);
       if (i === 0) {
         const out = expoInOut(clamp01(q / 0.2));

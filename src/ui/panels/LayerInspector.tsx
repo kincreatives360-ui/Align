@@ -47,7 +47,7 @@ export function LayerInspector({ layer }: Props) {
 
   const isStyle = layer.kind === 'style' || layer.kind === 'shader';
   const stack: StyleStackEntry[] = isStyle
-    ? (layer.styles && layer.styles.length > 0
+    ? (Array.isArray(layer.styles)
         ? layer.styles
         : layer.shader
           ? [{ ...layer.shader }]
@@ -127,6 +127,60 @@ export function LayerInspector({ layer }: Props) {
           )}
           {layer.vector.preset === 'path' && (
             <>
+              <div className="preset-grid mb-xs">
+                <button
+                  type="button"
+                  className="ib sm"
+                  onClick={() => {
+                    useUi.getState().setSelectedLayerId(layer.id);
+                    if (!useUi.getState().stagePen) useUi.getState().toggleStagePen();
+                  }}
+                >
+                  Draw (Pen)
+                </button>
+                <button
+                  type="button"
+                  className="ib sm"
+                  onClick={() => {
+                    useUi.getState().setSelectedLayerId(layer.id);
+                    useUi.getState().setStageVectorEdit(true);
+                  }}
+                >
+                  Edit nodes
+                </button>
+              </div>
+              <Select
+                def={{
+                  type: 'select',
+                  path: 'li.vector.mirroring',
+                  label: 'Handles',
+                  options: [
+                    { value: 'ANGLE_AND_LENGTH', label: 'Mirror angle & length' },
+                    { value: 'ANGLE', label: 'Mirror angle' },
+                    { value: 'NO_MIRRORING', label: 'Independent' },
+                  ],
+                  def: 'ANGLE_AND_LENGTH',
+                }}
+                value={layer.vector.network?.vertices[0]?.handleMirroring ?? 'ANGLE_AND_LENGTH'}
+                onChange={v =>
+                  updateLayer(l => ({
+                    ...l,
+                    vector: l.vector?.network
+                      ? {
+                          ...l.vector,
+                          network: {
+                            ...l.vector.network,
+                            vertices: l.vector.network.vertices.map(vx => ({
+                              ...vx,
+                              handleMirroring: v as 'NO_MIRRORING' | 'ANGLE' | 'ANGLE_AND_LENGTH',
+                            })),
+                          },
+                        }
+                      : l.vector,
+                  }))
+                }
+                onCommit={() => {}}
+              />
               <Slider
                 def={{ type: 'range', path: 'li.vector.strokeWidth', label: 'Stroke', min: 1, max: 24, step: 0.5, def: 4 }}
                 value={layer.vector.strokeWidth ?? 4}
@@ -134,7 +188,7 @@ export function LayerInspector({ layer }: Props) {
                 onCommit={() => useProject.getState().commit()}
               />
               <Toggle
-                def={{ type: 'toggle', path: 'li.vector.closed', label: 'Closed fill', def: false }}
+                def={{ type: 'toggle', path: 'li.vector.closed', label: 'Fill loops', def: false }}
                 value={Boolean(layer.vector.closed)}
                 onChange={v => updateLayer(l => ({ ...l, vector: { ...l.vector!, closed: v } }))}
                 onCommit={() => {}}
@@ -193,38 +247,91 @@ export function LayerInspector({ layer }: Props) {
         {!isStyle && (
           <>
             <Row label="Align">
-              <div className="sg" role="group" aria-label="Align layer">
-                <button type="button" title="Align left" onClick={() => updateLayer(l => ({ ...l, x: -0.35 }))}>L</button>
-                <button type="button" title="Center horizontally" onClick={() => updateLayer(l => ({ ...l, x: 0 }))}>C</button>
-                <button type="button" title="Align right" onClick={() => updateLayer(l => ({ ...l, x: 0.35 }))}>R</button>
-                <button type="button" title="Align top" onClick={() => updateLayer(l => ({ ...l, y: -0.35 }))}>T</button>
-                <button type="button" title="Center vertically" onClick={() => updateLayer(l => ({ ...l, y: 0 }))}>M</button>
-                <button type="button" title="Align bottom" onClick={() => updateLayer(l => ({ ...l, y: 0.35 }))}>B</button>
+              <div className="sg sg-icons" role="group" aria-label="Align layer">
+                <button type="button" title="Align left" aria-label="Align left" onClick={() => updateLayer(l => ({ ...l, x: -0.35 }))}>
+                  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M2.5 2v12" />
+                    <rect x="5" y="4" width="8.5" height="3" rx="0.8" />
+                    <rect x="5" y="9" width="5.5" height="3" rx="0.8" />
+                  </svg>
+                </button>
+                <button type="button" title="Center horizontally" aria-label="Center horizontally" onClick={() => updateLayer(l => ({ ...l, x: 0 }))}>
+                  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M8 2v2M8 7v2M8 12v2" />
+                    <rect x="3" y="4" width="10" height="3" rx="0.8" />
+                    <rect x="4.5" y="9" width="7" height="3" rx="0.8" />
+                  </svg>
+                </button>
+                <button type="button" title="Align right" aria-label="Align right" onClick={() => updateLayer(l => ({ ...l, x: 0.35 }))}>
+                  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M13.5 2v12" />
+                    <rect x="2.5" y="4" width="8.5" height="3" rx="0.8" />
+                    <rect x="5.5" y="9" width="5.5" height="3" rx="0.8" />
+                  </svg>
+                </button>
+                <button type="button" title="Align top" aria-label="Align top" onClick={() => updateLayer(l => ({ ...l, y: -0.35 }))}>
+                  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M2 2.5h12" />
+                    <rect x="4" y="5" width="3" height="8.5" rx="0.8" />
+                    <rect x="9" y="5" width="3" height="5.5" rx="0.8" />
+                  </svg>
+                </button>
+                <button type="button" title="Center vertically" aria-label="Center vertically" onClick={() => updateLayer(l => ({ ...l, y: 0 }))}>
+                  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M2 8h2M7 8h2M12 8h2" />
+                    <rect x="4" y="3" width="3" height="10" rx="0.8" />
+                    <rect x="9" y="4.5" width="3" height="7" rx="0.8" />
+                  </svg>
+                </button>
+                <button type="button" title="Align bottom" aria-label="Align bottom" onClick={() => updateLayer(l => ({ ...l, y: 0.35 }))}>
+                  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M2 13.5h12" />
+                    <rect x="4" y="2.5" width="3" height="8.5" rx="0.8" />
+                    <rect x="9" y="5.5" width="3" height="5.5" rx="0.8" />
+                  </svg>
+                </button>
               </div>
             </Row>
             <Row label="Flip / Turn">
-              <div className="sg" role="group" aria-label="Flip and rotate layer">
+              <div className="sg sg-icons" role="group" aria-label="Flip and rotate layer">
                 <button
                   type="button"
+                  title="Flip horizontal"
+                  aria-label="Flip horizontal"
                   className={layer.flipX ? 'on' : ''}
                   aria-pressed={Boolean(layer.flipX)}
                   onClick={() => updateLayer(l => ({ ...l, flipX: !l.flipX }))}
                 >
-                  Flip H
+                  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M8 2v12" strokeDasharray="2 2" />
+                    <path d="M5.5 4.5 2.5 8l3 3.5V4.5z" />
+                    <path d="M10.5 4.5 13.5 8l-3 3.5V4.5z" />
+                  </svg>
                 </button>
                 <button
                   type="button"
+                  title="Flip vertical"
+                  aria-label="Flip vertical"
                   className={layer.flipY ? 'on' : ''}
                   aria-pressed={Boolean(layer.flipY)}
                   onClick={() => updateLayer(l => ({ ...l, flipY: !l.flipY }))}
                 >
-                  Flip V
+                  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M2 8h12" strokeDasharray="2 2" />
+                    <path d="M4.5 5.5 8 2.5l3.5 3h-7z" />
+                    <path d="M4.5 10.5 8 13.5l3.5-3h-7z" />
+                  </svg>
                 </button>
                 <button
                   type="button"
+                  title="Rotate 90° clockwise"
+                  aria-label="Rotate 90 degrees clockwise"
                   onClick={() => updateLayer(l => ({ ...l, rotation: ((l.rotation || 0) + 90) % 360 }))}
                 >
-                  +90°
+                  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M13 8a5 5 0 1 1-1.5-3.5" />
+                    <path d="M13 2.5v3h-3" />
+                  </svg>
                 </button>
               </div>
             </Row>
@@ -287,15 +394,42 @@ export function LayerInspector({ layer }: Props) {
                     className="ib layer-act"
                     title="Remove style from layer"
                     onClick={() => {
-                      if (lookSection?.togglePath) {
-                        useProject.getState().set(lookSection.togglePath, false);
-                      }
                       const nextStack = stack.filter((_, i) => i !== idx);
-                      updateLayer(l => ({
-                        ...l,
-                        name: nextStack.length > 0 ? `Adjustment (${nextStack.length})` : l.name,
-                        styles: nextStack,
-                      }));
+                      useProject.getState().mutate(s => {
+                        const shotIdx = getActiveShotIndex(s);
+                        let next = s;
+                        if (lookSection?.togglePath) {
+                          next = setPath(next, lookSection.togglePath, false);
+                        }
+                        const syncedStyle = lookSection?.togglePath ? next.style : next.shots[shotIdx].style;
+                        const curLayers = next.shots[shotIdx]?.layers ?? [];
+                        const nextLayers = nextStack.length === 0
+                          ? curLayers.filter(l => l.id !== layer.id)
+                          : curLayers.map(l =>
+                              l.id === layer.id
+                                ? {
+                                    ...l,
+                                    name: nextStack.length > 1 ? `Adjustment (${nextStack.length} styles)` : (
+                                      STYLES_SECTIONS.find(sec => sec.id === nextStack[0].id)?.title
+                                      ?? (nextStack[0].isRecipe
+                                        ? SHADER_RECIPES.find(r => r.id === nextStack[0].id)?.name
+                                        : SHADER_CATALOG.find(c => c.id === nextStack[0].id)?.name)
+                                      ?? l.name
+                                    ),
+                                    shader: undefined,
+                                    styles: nextStack,
+                                  }
+                                : l,
+                            );
+                        return {
+                          ...next,
+                          shots: next.shots.map((sh, i) =>
+                            i === shotIdx ? { ...sh, style: syncedStyle, layers: nextLayers } : sh,
+                          ),
+                        };
+                      });
+                      if (nextStack.length === 0) useUi.getState().setSelectedLayerId(null);
+                      useProject.getState().commit();
                     }}
                   >
                     <CloseIcon size={12} />
@@ -346,7 +480,24 @@ export function LayerInspector({ layer }: Props) {
                       if (sec.togglePath) next = setPath(next, sec.togglePath, false);
                     }
                   }
-                  return next;
+                  const shotIdx = getActiveShotIndex(next);
+                  const resetStack = stack.map(entry =>
+                    entry.isLookSection ? entry : { ...entry, intensity: 0.75, speed: 1, params: {} },
+                  );
+                  return {
+                    ...next,
+                    shots: next.shots.map((sh, i) =>
+                      i === shotIdx
+                        ? {
+                            ...sh,
+                            style: next.style,
+                            layers: (sh.layers ?? []).map(l =>
+                              l.id === layer.id ? { ...l, styles: resetStack, shader: undefined } : l,
+                            ),
+                          }
+                        : sh,
+                    ),
+                  };
                 });
                 useProject.getState().commit();
               }}
@@ -354,6 +505,71 @@ export function LayerInspector({ layer }: Props) {
               Reset Layer Parameters
             </button>
           )}
+        </Section>
+      )}
+
+      {layer.kind === 'shape' && layer.shape && (
+        <Section id="li-shape" title="Shape Parameters" flat>
+          <Select
+            def={{
+              type: 'select',
+              path: 'li.shape.kind',
+              label: 'Shape',
+              options: [
+                { value: 'rectangle', label: 'Rectangle' },
+                { value: 'circle', label: 'Circle' },
+                { value: 'capsule', label: 'Capsule' },
+                { value: 'triangle', label: 'Triangle' },
+                { value: 'diamond', label: 'Diamond' },
+                { value: 'pentagon', label: 'Pentagon' },
+                { value: 'hexagon', label: 'Hexagon' },
+                { value: 'star', label: 'Star' },
+              ],
+              def: 'rectangle',
+            }}
+            value={layer.shape.kind}
+            onChange={v =>
+              updateLayer(l => ({ ...l, shape: { ...l.shape!, kind: v as NonNullable<ShotLayer['shape']>['kind'] } }))
+            }
+            onCommit={() => {}}
+          />
+          <ColorInput
+            def={{ type: 'color', path: 'li.shape.color', label: 'Fill', def: '#eac1ff' }}
+            value={layer.shape.color}
+            onChange={v => updateLayer(l => ({ ...l, shape: { ...l.shape!, color: v } }), false)}
+            onCommit={() => useProject.getState().commit()}
+          />
+          <Slider
+            def={{ type: 'range', path: 'li.shape.width', label: 'Width', min: 0.05, max: 1.5, step: 0.01, def: 0.32, format: 'percent' }}
+            value={layer.shape.width}
+            onChange={v => updateLayer(l => ({ ...l, shape: { ...l.shape!, width: v } }), false)}
+            onCommit={() => useProject.getState().commit()}
+          />
+          <Slider
+            def={{ type: 'range', path: 'li.shape.height', label: 'Height', min: 0.05, max: 1.5, step: 0.01, def: 0.32, format: 'percent' }}
+            value={layer.shape.height}
+            onChange={v => updateLayer(l => ({ ...l, shape: { ...l.shape!, height: v } }), false)}
+            onCommit={() => useProject.getState().commit()}
+          />
+          {layer.shape.kind === 'rectangle' && (
+            <Slider
+              def={{ type: 'range', path: 'li.shape.cornerRadius', label: 'Corners', min: 0, max: 1, step: 0.02, def: 0.12, format: 'percent' }}
+              value={layer.shape.cornerRadius}
+              onChange={v => updateLayer(l => ({ ...l, shape: { ...l.shape!, cornerRadius: v } }), false)}
+              onCommit={() => useProject.getState().commit()}
+            />
+          )}
+        </Section>
+      )}
+
+      {layer.kind === 'media' && layer.media && (
+        <Section id="li-media" title="Media Parameters" flat>
+          <Slider
+            def={{ type: 'range', path: 'li.media.cornerRadius', label: 'Corners', min: 0, max: 1, step: 0.02, def: 0.06, format: 'percent' }}
+            value={layer.media.cornerRadius}
+            onChange={v => updateLayer(l => ({ ...l, media: { ...l.media!, cornerRadius: v } }), false)}
+            onCommit={() => useProject.getState().commit()}
+          />
         </Section>
       )}
 
@@ -369,6 +585,12 @@ export function LayerInspector({ layer }: Props) {
               onBlur={() => useProject.getState().commit()}
             />
           </div>
+          <ColorInput
+            def={{ type: 'color', path: 'lt.color', label: 'Colour', def: '#ffffff' }}
+            value={layer.text.color}
+            onChange={v => updateLayer(l => ({ ...l, text: { ...l.text!, color: v } }), false)}
+            onCommit={() => useProject.getState().commit()}
+          />
           <Slider
             def={{ type: 'range', path: 'lt.size', label: 'Size', min: 0.03, max: 0.28, step: 0.005, def: 0.09 }}
             value={layer.text.size}

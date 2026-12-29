@@ -7,6 +7,7 @@ import { setPath } from '../../state/path';
 import { STYLES_SECTIONS } from './sections';
 import { SHADER_CATALOG, SHADER_RECIPES } from '../../render/shaderPipeline';
 import { EffectPreviewCard } from '../controls/EffectPreviewCard';
+import { FilterAccordion } from '../controls/FilterAccordion';
 import { toast } from '../../state/toastStore';
 
 type StyleFilter = 'all' | 'look' | 'styles' | 'recipes';
@@ -40,14 +41,30 @@ export function StylesPanel() {
 
     useProject.getState().mutate(s => {
       let next = s;
+      const idx = getActiveShotIndex(next);
+
       if (opts.togglePath) {
         next = setPath(next, opts.togglePath, true);
+        // Ensure Look Style toggle persists on shots[idx].style (store.mutate syncs shots -> root when shots change)
+        const sec = STYLES_SECTIONS.find(x => x.id === id);
+        if (sec) {
+          for (const c of sec.controls) {
+            if (c.type === 'range' && c.def > 0) {
+              const parts = c.path.split('.');
+              let curVal: unknown = next;
+              for (const p of parts) curVal = (curVal as Record<string, unknown> | undefined)?.[p];
+              if (typeof curVal === 'number' && curVal === 0) {
+                next = setPath(next, c.path, c.def);
+              }
+            }
+          }
+        }
       }
 
-      const idx = getActiveShotIndex(next);
       const curShot = next.shots[idx];
       const curLayers = curShot?.layers ?? [];
       const existing = curLayers.find(l => l.id === targetLayerId && (l.kind === 'style' || l.kind === 'shader'));
+      const syncedStyle = opts.togglePath ? next.style : curShot.style;
 
       if (existing) {
         const curStack = existing.styles ?? (existing.shader ? [existing.shader] : []);
@@ -66,7 +83,7 @@ export function StylesPanel() {
         );
         return {
           ...next,
-          shots: next.shots.map((sh, i) => (i === idx ? { ...sh, layers: nextLayers } : sh)),
+          shots: next.shots.map((sh, i) => (i === idx ? { ...sh, style: syncedStyle, layers: nextLayers } : sh)),
         };
       }
 
@@ -74,7 +91,7 @@ export function StylesPanel() {
       targetLayerId = created.id;
       return {
         ...next,
-        shots: next.shots.map((sh, i) => (i === idx ? { ...sh, layers: [...curLayers, created] } : sh)),
+        shots: next.shots.map((sh, i) => (i === idx ? { ...sh, style: syncedStyle, layers: [...curLayers, created] } : sh)),
       };
     });
 
@@ -108,7 +125,11 @@ export function StylesPanel() {
         />
       </div>
 
-      <div className="tpl-filter-bar">
+      <FilterAccordion
+        label="Filter"
+        summary={filter === 'all' ? 'All' : filter === 'look' ? 'Look' : filter === 'styles' ? 'Styles' : 'Recipes'}
+        active={filter !== 'all'}
+      >
         <div className="chips tpl-filters" role="group" aria-label="Filter styles">
           {([
             ['all', 'All'],
@@ -127,7 +148,7 @@ export function StylesPanel() {
             </button>
           ))}
         </div>
-      </div>
+      </FilterAccordion>
 
       <div className="style-adj-bar">
         <span className="hint">
