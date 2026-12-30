@@ -1,13 +1,29 @@
 import {
-  VS_FULL, FS_BG, VS_CARD, FS_CARD, FS_SHADOW, FS_FLARE, FS_POST, VS_SIDE, FS_SIDE, FS_TRANSITION, FS_LAYER
+  VS_FULL, FS_BG, VS_CARD, FS_CARD, FS_SHADOW, FS_FLARE, FS_POST, VS_SIDE, FS_SIDE, FS_TRANSITION, FS_LAYER, FS_FX
 } from './shaders';
 import { mat4, lookAt, hexToRgb } from '../engine/math';
 import { faceSize, paintFace, faceLayers } from './faces';
-import type { FrameDescriptor, CardDesc, FaceRef, FaceEntry, ShotTransition, TransitionKind } from '../state/types';
+import type { FrameDescriptor, CardDesc, FaceRef, FaceEntry, ShotTransition, TransitionKind, ShaderRegion } from '../state/types';
 import { easeTransition } from '../engine/timing';
+
+export interface GpuFxPass {
+  effectId: number;
+  intensity: number;
+  time: number;
+  opacity: number;
+  region?: ShaderRegion;
+}
 
 const VIDEO_MAX = 1024;
 const VIDEO_BLUR_MS = 90;
+/** Cap face texture cache by estimated GPU VRAM (~160 MB) instead of an unbounded pixel count. */
+const MAX_FACE_VRAM_BYTES = 160 * 1024 * 1024;
+const MAX_FACE_ENTRIES = 160;
+
+interface ManagedFaceEntry extends FaceEntry {
+  hasBlur?: boolean;
+  bytes?: number;
+}
 
 interface VideoElement extends HTMLVideoElement {
   _ver?: number;
@@ -41,8 +57,8 @@ export class Renderer {
   meshCount: number;
   side: WebGLVertexArrayObject;
   sideCount: number;
-  faces: Map<string, FaceEntry>;
-  live: Set<FaceEntry>;
+  faces: Map<string, ManagedFaceEntry>;
+  live: Set<ManagedFaceEntry>;
   exact: boolean;
   targets: Map<string, FramebufferEntry>;
   label: WebGLTexture;
@@ -50,14 +66,15 @@ export class Renderer {
   white: WebGLTexture;
   layerTex: WebGLTexture;
   onInvalidate?: () => void;
+  private faceBytes = 0;
   private bgImg: { url: string; tex: WebGLTexture; w: number; h: number; ready: boolean } | null = null;
 
-  constructor(canvas: HTMLCanvasElement) {
+  constructor(canvas: HTMLCanvasElement, opts?: { preserveDrawingBuffer?: boolean }) {
     this.canvas = canvas;
     const gl = canvas.getContext('webgl2', {
       alpha: true,
       premultipliedAlpha: true,
-      preserveDrawingBuffer: true,
+      preserveDrawingBuffer: opts?.preserveDrawingBuffer ?? false,
       antialias: true,
     });
     if (!gl) throw new Error('WebGL2 is not available in this browser.');
@@ -81,6 +98,7 @@ export class Renderer {
       side: this.program(VS_SIDE, FS_SIDE),
       transition: this.program(VS_FULL, FS_TRANSITION),
       layer: this.program(VS_FULL, FS_LAYER),
+      fx: this.program(VS_FULL, FS_FX),
     };
 
     // Fullscreen triangle
@@ -90,7 +108,7 @@ export class Renderer {
     this.buffers.push(fb);
     gl.bindBuffer(gl.ARRAY_BUFFER, fb);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-    for (const p of [this.progs.bg, this.progs.flare, this.progs.post, this.progs.transition, this.progs.layer]) {
+    for (const p of [this.progs.bg, this.progs.flare, this.progs.post, this.progs.transition, this.progs.layer, this.progs.fx]) {
       const l = gl.getAttribLocation(p.p, 'aPos');
       if (l >= 0) {
         gl.enableVertexAttribArray(l);
@@ -121,7 +139,6 @@ export class Renderer {
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(verts), gl.STATIC_DRAW);
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-    for (const p of [this.progs.card, this.progs.shadow]) gl.bindAttribLocation(p.p, 0, 'aUV');
     const ib = gl.createBuffer()!;
     this.buffers.push(ib);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib);
@@ -170,11 +187,21 @@ export class Renderer {
       return s;
     };
     const p = gl.createProgram()!;
-    gl.attachShader(p, sh(gl.VERTEX_SHADER, vs));
-    gl.attachShader(p, sh(gl.FRAGMENT_SHADER, fs));
+    const vShader = sh(gl.VERTEX_SHADER, vs);
+    const fShader = sh(gl.FRAGMENT_SHADER, fs);
+    gl.attachShader(p, vShader);
+    gl.attachShader(p, fShader);
     gl.bindAttribLocation(p, 0, vs.includes('aUV') ? 'aUV' : 'aPos');
     gl.linkProgram(p);
-    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p)!);
+    gl.detachShader(p, vShader);
+    gl.detachShader(p, fShader);
+    gl.deleteShader(vShader);
+    gl.deleteShader(fShader);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+      const log = gl.getProgramInfoLog(p)!;
+      gl.deleteProgram(p);
+      throw new Error(log);
+    }
 
     const ty: Record<string, number> = {};
     const count = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS) as number;
@@ -242,15 +269,44 @@ export class Renderer {
     }
   }
 
+  private estimateSharpBytes(w: number, h: number): number {
+    return Math.ceil(w * h * 4 * 1.334);
+  }
+
+  private estimateBlurBytes(w: number, h: number): number {
+    const bw = Math.max(16, w >> 1);
+    const bh = Math.max(16, h >> 1);
+    return bw * bh * 4 * 3;
+  }
+
+  private ensureFaceBlur(entry: ManagedFaceEntry): void {
+    if (entry.hasBlur) return;
+    const blurTex = [this.texture(), this.texture(), this.texture()];
+    faceLayers(entry.face.img as HTMLCanvasElement).forEach((layer, i) => this.upload(blurTex[i], layer, false));
+    entry.tex[1] = blurTex[0];
+    entry.tex[2] = blurTex[1];
+    entry.tex[3] = blurTex[2];
+    entry.hasBlur = true;
+    const extra = this.estimateBlurBytes(entry.w, entry.h);
+    entry.bytes = (entry.bytes ?? 0) + extra;
+    this.faceBytes += extra;
+    if (this.faceBytes > MAX_FACE_VRAM_BYTES) this.evict();
+  }
+
+  private deleteFaceTextures(entry: ManagedFaceEntry): void {
+    const seen = new Set<WebGLTexture>(entry.tex);
+    seen.forEach(t => this.gl.deleteTexture(t));
+    this.faceBytes = Math.max(0, this.faceBytes - (entry.bytes ?? 0));
+  }
+
   /**
    * The GPU textures for a card face, built once and cached.
    *
-   * Paints the media onto a canvas at the card's aspect, uploads it as the sharp
-   * texture (with mipmaps), then uploads three blurred copies for depth of field.
-   * The old version uploaded a blank placeholder and wrote one texture past the end
-   * of the 4-element array.
+   * Paints the media onto a canvas at the card's aspect and uploads the sharp
+   * mipmapped texture. The three blurred copies are generated lazily only when
+   * `needBlur` is true (depth-of-field blur, glass refraction, or frosted glass).
    */
-  face(item: FaceRef, aspect: number, res: number): FaceEntry {
+  face(item: FaceRef, aspect: number, res: number, needBlur = false): ManagedFaceEntry {
     const vid = item.kind === 'video';
     if (vid) {
       const video = item.img as VideoElement;
@@ -262,6 +318,7 @@ export class Renderer {
     const hit = this.faces.get(k);
     if (hit) {
       hit.used = performance.now();
+      if (needBlur && !hit.hasBlur) this.ensureFaceBlur(hit);
       if (vid) this.live.add(hit);
       return hit;
     }
@@ -272,17 +329,27 @@ export class Renderer {
     canvas.height = h;
     paintFace(canvas, item);
 
-    const tex = [this.texture(), this.texture(), this.texture(), this.texture()];
-    this.upload(tex[0], canvas, true);
-    faceLayers(canvas).forEach((layer, i) => this.upload(tex[i + 1], layer, false));
+    const sharp = this.texture();
+    this.upload(sharp, canvas, true);
+    let tex: WebGLTexture[];
+    let bytes = this.estimateSharpBytes(w, h);
+    if (needBlur) {
+      tex = [sharp, this.texture(), this.texture(), this.texture()];
+      faceLayers(canvas).forEach((layer, i) => this.upload(tex[i + 1], layer, false));
+      bytes += this.estimateBlurBytes(w, h);
+    } else {
+      tex = [sharp, sharp, sharp, sharp];
+    }
 
-    const entry: FaceEntry = {
+    const entry: ManagedFaceEntry = {
       tex,
       w,
       h,
       used: performance.now(),
       face: { key: item.key, aspect, res, kind: 'image', img: canvas },
       info: { sharp: true },
+      hasBlur: needBlur,
+      bytes,
     };
     if (vid) {
       const video = item.img as VideoElement;
@@ -294,12 +361,13 @@ export class Renderer {
       this.live.add(entry);
     }
     this.faces.set(k, entry);
-    if (this.faces.size > 160) this.evict();
+    this.faceBytes += bytes;
+    if (this.faces.size > MAX_FACE_ENTRIES || this.faceBytes > MAX_FACE_VRAM_BYTES) this.evict();
     return entry;
   }
 
   /** Video faces used by this frame repaint in place when their video has a new frame. */
-  syncVideos(blurred: Set<FaceEntry>): void {
+  syncVideos(blurred: Set<ManagedFaceEntry>): void {
     if (!this.live.size) return;
     const now = performance.now();
 
@@ -318,7 +386,11 @@ export class Renderer {
       // The blurred copies are expensive, so refresh them at most every VIDEO_BLUR_MS
       // and only for faces that are actually drawn blurred this frame.
       if (e.stale && blurred.has(e) && (this.exact || now - (e.blurT ?? 0) >= VIDEO_BLUR_MS)) {
-        faceLayers(e.face.img as HTMLCanvasElement).forEach((layer, i) => this.upload(e.tex[i + 1], layer, false));
+        if (!e.hasBlur) {
+          this.ensureFaceBlur(e);
+        } else {
+          faceLayers(e.face.img as HTMLCanvasElement).forEach((layer, i) => this.upload(e.tex[i + 1], layer, false));
+        }
         e.stale = false;
         e.blurT = now;
       }
@@ -335,9 +407,13 @@ export class Renderer {
   }
 
   evict(): void {
+    const targetBytes = MAX_FACE_VRAM_BYTES * 0.75;
+    const targetEntries = Math.floor(MAX_FACE_ENTRIES * 0.75);
     const list = [...this.faces.entries()].sort((a, b) => a[1].used - b[1].used);
-    for (const [k, e] of list.slice(0, 40)) {
-      e.tex.forEach(t => this.gl.deleteTexture(t));
+    for (const [k, e] of list) {
+      if (this.faceBytes <= targetBytes && this.faces.size <= targetEntries) break;
+      if (this.live.has(e) && this.faces.size > 8) continue;
+      this.deleteFaceTextures(e);
       this.faces.delete(k);
     }
   }
@@ -345,7 +421,7 @@ export class Renderer {
   dropFaces(match?: string): void {
     for (const [k, e] of [...this.faces.entries()]) {
       if (!match || k.startsWith(match)) {
-        e.tex.forEach(t => this.gl.deleteTexture(t));
+        this.deleteFaceTextures(e);
         this.faces.delete(k);
       }
     }
@@ -397,22 +473,25 @@ export class Renderer {
 
     // Resolve every card's face to GPU textures. `entries[i]` belongs to `desc.cards[i]`;
     // the descriptor itself is left untouched so it can be reused (e.g. for snapshots).
-    const entries = desc.cards.map(c => this.face(c.face, c.face.aspect, c.face.res || 256));
+    const entries = desc.cards.map(c => {
+      const needBlur = c.blur > 0.002 || c.glassW > 0 || Math.round(c.material ?? 0) === 1;
+      return this.face(c.face, c.face.aspect, c.face.res || 256, needBlur);
+    });
     const flareEntries = desc.flare?.a && desc.flare?.b
       ? [
-          this.face(desc.flare.a, desc.flare.a.aspect, desc.flare.a.res || 256),
-          this.face(desc.flare.b, desc.flare.b.aspect, desc.flare.b.res || 256),
-        ] as [FaceEntry, FaceEntry]
+          this.face(desc.flare.a, desc.flare.a.aspect, desc.flare.a.res || 256, desc.flare.u.uBlurO > 0.002),
+          this.face(desc.flare.b, desc.flare.b.aspect, desc.flare.b.res || 256, desc.flare.u.uBlurN > 0.002),
+        ] as [ManagedFaceEntry, ManagedFaceEntry]
       : null;
-    const blurred = new Set<FaceEntry>();
+    const blurred = new Set<ManagedFaceEntry>();
     desc.cards.forEach((card, i) => {
-      if (card.blur > 0.002) blurred.add(entries[i]);
+      if (card.blur > 0.002 || card.glassW > 0 || Math.round(card.material ?? 0) === 1) blurred.add(entries[i]);
     });
     if (flareEntries && desc.flare.u.uBlurO > 0.002) blurred.add(flareEntries[0]);
     if (flareEntries && desc.flare.u.uBlurN > 0.002) blurred.add(flareEntries[1]);
     this.syncVideos(blurred);
 
-    const scene = this.target(out ? 'scene-' + W + 'x' + H : 'scene', W, H);
+    const scene = this.target(out ? 'scene-offscreen' : 'scene', W, H);
     gl.bindFramebuffer(gl.FRAMEBUFFER, scene.fbo);
     gl.viewport(0, 0, W, H);
     gl.disable(gl.DEPTH_TEST);
@@ -492,6 +571,76 @@ export class Renderer {
     gl.viewport(0, 0, W, H);
     gl.disable(gl.BLEND);
     this.drawLayerCanvas(overlay, W, H);
+  }
+
+  /**
+   * Run a stack of post-processing shader passes entirely on the GPU via WebGL2
+   * ping-pong FBOs, avoiding GPU -> CPU -> GPU round-trips.
+   */
+  applyGpuEffects(passes: GpuFxPass[], W: number, H: number, out: FramebufferEntry | null = null): void {
+    const gl = this.gl;
+    if (!passes.length || gl.isContextLost()) return;
+
+    const fxA = this.target('fx-a', W, H);
+    const fxB = passes.length > 1 ? this.target('fx-b', W, H) : null;
+
+    // Copy active framebuffer (default or offscreen target) into fxA entirely on GPU
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, out ? out.fbo : null);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, fxA.fbo);
+    gl.blitFramebuffer(0, 0, W, H, 0, 0, W, H, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+
+    const P = this.progs.fx;
+    gl.useProgram(P.p);
+    gl.bindVertexArray(this.full);
+    gl.disable(gl.DEPTH_TEST);
+    gl.disable(gl.BLEND);
+    gl.viewport(0, 0, W, H);
+    this.u(P, 'uRes', [W, H]);
+
+    let src = fxA;
+    let dst = fxB ?? fxA;
+
+    for (let i = 0; i < passes.length; i++) {
+      const pass = passes[i];
+      const isLast = i === passes.length - 1;
+      const targetFbo = isLast ? (out ? out.fbo : null) : dst.fbo;
+
+      const needsMips = pass.effectId <= 7 || pass.effectId === 56;
+      gl.bindTexture(gl.TEXTURE_2D, src.tex);
+      if (needsMips) {
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+        gl.generateMipmap(gl.TEXTURE_2D);
+      } else {
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      }
+
+      gl.bindFramebuffer(gl.FRAMEBUFFER, targetFbo);
+      this.bindTex(0, src.tex);
+      this.u(P, 'uSrc', { i: 0 });
+      this.u(P, 'uEffect', { i: pass.effectId });
+      this.u(P, 'uAmt', pass.intensity);
+      this.u(P, 'uTime', pass.time);
+      this.u(P, 'uOpacity', pass.opacity);
+
+      const r = pass.region;
+      const hasRegion = Boolean(r && (r.w < 0.99 || r.h < 0.99 || r.radius > 0));
+      this.u(P, 'uHasRegion', { i: hasRegion ? 1 : 0 });
+      if (hasRegion && r) {
+        this.u(P, 'uRegion', [r.x, r.y, r.w, r.h]);
+        this.u(P, 'uRegionR', r.radius);
+      }
+
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+      if (!isLast && fxB) {
+        const tmp = src;
+        src = dst;
+        dst = tmp;
+      }
+    }
+
+    gl.bindVertexArray(null);
   }
 
   drawCards(desc: FrameDescriptor, entries: FaceEntry[]): void {
@@ -676,8 +825,8 @@ export class Renderer {
   ): void {
     const gl = this.gl;
     const { W, H } = fromDesc;
-    const tA = this.target(`trans-a-${W}x${H}`, W, H);
-    const tB = this.target(`trans-b-${W}x${H}`, W, H);
+    const tA = this.target('trans-a', W, H);
+    const tB = this.target('trans-b', W, H);
     // target() defaults to LINEAR_MIPMAP_LINEAR; transition textures don't use mipmaps.
     gl.bindTexture(gl.TEXTURE_2D, tA.tex);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
@@ -718,10 +867,26 @@ export class Renderer {
     gl.bindVertexArray(null);
   }
 
-  // Render to offscreen buffer and read back (thumbnails, image export)
+  /** Render directly to this renderer's canvas and GPU-blit into a 2D context (avoids gl.readPixels stalls). */
+  blitTo2D(desc: FrameDescriptor, ctx2d: CanvasRenderingContext2D, layerCanvas: HTMLCanvasElement | null = null): void {
+    const { W, H } = desc;
+    if (this.canvas.width !== W || this.canvas.height !== H) {
+      this.canvas.width = W;
+      this.canvas.height = H;
+    }
+    this.render(desc, null, layerCanvas);
+    if (ctx2d.canvas.width !== W || ctx2d.canvas.height !== H) {
+      ctx2d.canvas.width = W;
+      ctx2d.canvas.height = H;
+    }
+    ctx2d.clearRect(0, 0, W, H);
+    ctx2d.drawImage(this.canvas, 0, 0, W, H);
+  }
+
+  // Render to offscreen buffer and read back (image/GIF/sequence export needing raw ImageData)
   snapshot(desc: FrameDescriptor, ctx2d?: CanvasRenderingContext2D | null, layerCanvas: HTMLCanvasElement | null = null): ImageData {
     const { W, H } = desc;
-    const t = this.target('snap-' + W + 'x' + H, W, H);
+    const t = this.target('snap', W, H);
     this.render(desc, t, layerCanvas);
     return this.readFramebuffer(t, W, H, ctx2d);
   }
@@ -736,7 +901,7 @@ export class Renderer {
     toLayer: HTMLCanvasElement | null = null,
   ): ImageData {
     const { W, H } = fromDesc;
-    const t = this.target('snap-' + W + 'x' + H, W, H);
+    const t = this.target('snap', W, H);
     this.renderTransition(fromDesc, toDesc, transition, t, fromLayer, toLayer);
     return this.readFramebuffer(t, W, H, ctx2d);
   }
@@ -763,34 +928,50 @@ export class Renderer {
       entry.ready = true;
       this.onInvalidate?.();
     };
+    img.onerror = () => {
+      if (this.bgImg !== entry) return;
+      if (!this.gl.isContextLost()) this.gl.deleteTexture(entry.tex);
+      this.bgImg = null;
+    };
     img.src = url;
     return null;
   }
 
-  /** Free every GPU object this renderer made. */
-  dispose(): void {
+  /**
+   * Free every GPU object this renderer made.
+   * Pass `releaseContext = true` for transient offscreen canvases (e.g. export)
+   * so the browser immediately reclaims the WebGL context slot.
+   */
+  dispose(releaseContext = false): void {
     const gl = this.gl;
-    if (this.bgImg) {
-      gl.deleteTexture(this.bgImg.tex);
-      this.bgImg = null;
+    if (!gl.isContextLost()) {
+      if (this.bgImg) {
+        gl.deleteTexture(this.bgImg.tex);
+        this.bgImg = null;
+      }
+      this.faces.forEach(e => this.deleteFaceTextures(e));
+      this.targets.forEach(t => {
+        gl.deleteTexture(t.tex);
+        gl.deleteFramebuffer(t.fbo);
+      });
+      gl.deleteTexture(this.label);
+      gl.deleteTexture(this.layerTex);
+      gl.deleteTexture(this.white);
+      this.buffers.forEach(b => gl.deleteBuffer(b));
+      gl.deleteVertexArray(this.full);
+      gl.deleteVertexArray(this.mesh);
+      gl.deleteVertexArray(this.side);
+      Object.values(this.progs).forEach(p => gl.deleteProgram(p.p));
+      if (releaseContext) {
+        gl.getExtension('WEBGL_lose_context')?.loseContext();
+      }
     }
-    this.faces.forEach(e => e.tex.forEach(t => gl.deleteTexture(t)));
+    this.bgImg = null;
     this.faces.clear();
     this.live.clear();
-    this.targets.forEach(t => {
-      gl.deleteTexture(t.tex);
-      gl.deleteFramebuffer(t.fbo);
-    });
+    this.faceBytes = 0;
     this.targets.clear();
-    gl.deleteTexture(this.label);
-    gl.deleteTexture(this.layerTex);
-    gl.deleteTexture(this.white);
-    this.buffers.forEach(b => gl.deleteBuffer(b));
     this.buffers = [];
-    gl.deleteVertexArray(this.full);
-    gl.deleteVertexArray(this.mesh);
-    gl.deleteVertexArray(this.side);
-    Object.values(this.progs).forEach(p => gl.deleteProgram(p.p));
   }
 
   /**
@@ -800,6 +981,7 @@ export class Renderer {
   abandon(): void {
     this.faces.clear();
     this.live.clear();
+    this.faceBytes = 0;
     this.targets.clear();
     this.buffers = [];
   }

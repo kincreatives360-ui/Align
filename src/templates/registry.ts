@@ -80,8 +80,6 @@ export const SURFACE_TEMPLATES_READY: Template[] = SURFACE_TEMPLATES;
  * when a surface category is selected or the Solar panel is opened.
  */
 export async function loadSurfaceData() {
-  // This is a no-op if surface data is already loaded (modules cached)
-  const { SURFACE_CATEGORIES, SURFACE_TEMPLATES } = await import('./catalog/surface');
   return { SURFACE_CATEGORIES, SURFACE_TEMPLATES };
 }
 

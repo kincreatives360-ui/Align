@@ -7,3 +7,4 @@ export { FS_FLARE } from './flare.glsl';
 export { FS_POST } from './post.glsl';
 export { FS_TRANSITION } from './transition.glsl';
 export { FS_LAYER } from './layer.glsl';
+export { FS_FX, GPU_FX_ID } from './fx.glsl';

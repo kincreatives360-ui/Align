@@ -341,7 +341,11 @@ export function applyAlignParamsToDef(
 }
 
 let sharedInstance: QuintComponentInstance | null = null;
+let sharedMount: HTMLDivElement | null = null;
 let thumbInstance: QuintComponentInstance | null = null;
+let thumbMount: HTMLDivElement | null = null;
+let thumbIdleTimer: ReturnType<typeof setTimeout> | null = null;
+const THUMB_IDLE_DISPOSE_MS = 12_000;
 let solarBackCanvas: HTMLCanvasElement | null = null;
 let solarFrontCanvas: HTMLCanvasElement | null = null;
 let solarCompositeCanvas: HTMLCanvasElement | null = null;
@@ -371,17 +375,30 @@ export function getMediaImagePool(media: MediaState): string[] {
   return urls.length > 0 ? urls : DEFAULT_SOLAR_IMAGES;
 }
 
+function isHexLight(hex?: string): boolean {
+  if (!hex || typeof hex !== 'string') return false;
+  const h = hex.replace('#', '').trim();
+  const full = h.length === 3 ? h.split('').map(c => c + c).join('') : h;
+  if (full.length !== 6) return false;
+  const r = parseInt(full.slice(0, 2), 16) / 255;
+  const g = parseInt(full.slice(2, 4), 16) / 255;
+  const b = parseInt(full.slice(4, 6), 16) / 255;
+  if (Number.isNaN(r) || Number.isNaN(g) || Number.isNaN(b)) return false;
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.68;
+}
+
 function compositeSolarOutput(
   inst: QuintComponentInstance,
   def: ComponentDefinition,
   W: number,
   H: number,
   imagePool: string[],
+  isLightBg = false,
 ): HTMLCanvasElement {
   const w = Math.max(1, Math.round(W));
   const h = Math.max(1, Math.round(H));
   const { back, front, comp } = getSolarCanvases();
-  renderSolarLayers(inst, def, back, front, w, h, imagePool, notifyLoaded);
+  renderSolarLayers(inst, def, back, front, w, h, imagePool, notifyLoaded, isLightBg);
   if (comp.width !== w || comp.height !== h) {
     comp.width = w;
     comp.height = h;
@@ -418,9 +435,44 @@ function ensureSurfaceEngine(): boolean {
   return false;
 }
 
+function teardownSurfaceSlot(isThumb: boolean): void {
+  if (isThumb) {
+    if (thumbIdleTimer !== null) {
+      clearTimeout(thumbIdleTimer);
+      thumbIdleTimer = null;
+    }
+    if (thumbInstance) {
+      try { thumbInstance.dispose(); } catch { /* context already lost */ }
+      thumbInstance = null;
+    }
+    if (thumbMount) {
+      thumbMount.remove();
+      thumbMount = null;
+    }
+  } else {
+    if (sharedInstance) {
+      try { sharedInstance.dispose(); } catch { /* context already lost */ }
+      sharedInstance = null;
+    }
+    if (sharedMount) {
+      sharedMount.remove();
+      sharedMount = null;
+    }
+  }
+}
+
+function scheduleThumbIdleDispose(): void {
+  if (thumbIdleTimer !== null) clearTimeout(thumbIdleTimer);
+  thumbIdleTimer = setTimeout(() => {
+    thumbIdleTimer = null;
+    teardownSurfaceSlot(true);
+  }, THUMB_IDLE_DISPOSE_MS);
+}
+
 function createSurfaceInst(
   def: ComponentDefinition,
   format: string,
+  isThumb: boolean,
 ): { mount: HTMLDivElement; inst: QuintComponentInstance } | null {
   try {
     const mount = document.createElement('div');
@@ -429,12 +481,19 @@ function createSurfaceInst(
     const inst = loadedCreateComponent!(def, {
       THREE: loadedThree!,
       format,
-      preserveDrawingBuffer: true,
+      preserveDrawingBuffer: false,
     });
     inst.mount(mount);
     inst.setPaused(true);
     inst.setExportDriving(true);
     inst.setBackground(null);
+    inst.canvas?.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+      if ((isThumb && thumbInstance === inst) || (!isThumb && sharedInstance === inst)) {
+        teardownSurfaceSlot(isThumb);
+        notifyLoaded();
+      }
+    });
     return { mount, inst };
   } catch (err) {
     console.warn('Align: Surface Three.js renderer failed to start:', err);
@@ -447,16 +506,19 @@ function getSurfaceInstance(def: ComponentDefinition, format: string, isThumb = 
   if (!ensureSurfaceEngine() || !loadedThree || !loadedCreateComponent) return null;
   if (isThumb) {
     if (!thumbInstance) {
-      const created = createSurfaceInst(def, format);
+      const created = createSurfaceInst(def, format, true);
       if (!created) return null;
       thumbInstance = created.inst;
+      thumbMount = created.mount;
     }
+    scheduleThumbIdleDispose();
     return thumbInstance;
   }
   if (!sharedInstance) {
-    const created = createSurfaceInst(def, format);
+    const created = createSurfaceInst(def, format, false);
     if (!created) return null;
     sharedInstance = created.inst;
+    sharedMount = created.mount;
   }
   return sharedInstance;
 }
@@ -714,6 +776,20 @@ export function hitTestSurfaceSolarLayer(nx: number, ny: number): string | null 
   return bestId;
 }
 
+interface SurfaceInstCache {
+  aspect: string;
+  fadeColor: string | null;
+  w: number;
+  h: number;
+  defKey: string;
+  def: ComponentDefinition;
+  uniKey: string;
+  backColor: string | null;
+  contentKey: string;
+}
+
+const surfaceInstCache = new WeakMap<QuintComponentInstance, SurfaceInstCache>();
+
 /**
  * Render a Surface Studio template frame at `localTime` and pixel size `W x H`
  * using Surface's exact `quintComponent` Three.js engine.
@@ -741,36 +817,105 @@ export function renderSurfaceFrame(
     return getEmptySurfaceLayer(W, H);
   }
 
-  const def = applyAlignParamsToDef(rawDef, state, localTime);
+  const timeDependentDef =
+    (Number(state.style?.card?.inertia) || 0) > 0 ||
+    (Number(state.style?.camera?.drift) || 0) > 0;
+  const defKey = timeDependentDef
+    ? ''
+    : JSON.stringify([
+        state.templateId,
+        state.params,
+        state.media?.images?.length ?? 0,
+        state.style?.card?.aspect,
+        state.style?.card?.radius,
+        state.style?.card?.bodyMode,
+        state.style?.card?.tangent,
+        state.style?.camera?.orbit,
+        state.style?.camera?.tilt,
+        state.style?.camera?.zoom,
+        state.style?.camera?.fov,
+      ]);
+
   const isThumb = Boolean(opts?.thumb);
+  const existingInst = isThumb ? thumbInstance : sharedInstance;
+  const prev = existingInst ? surfaceInstCache.get(existingInst) : undefined;
+  const def =
+    prev && !timeDependentDef && prev.defKey === defKey
+      ? prev.def
+      : applyAlignParamsToDef(rawDef, state, localTime);
+
   const inst = getSurfaceInstance(def, state.frame.aspect, isThumb);
   if (!inst) return null;
 
-  inst.setFormat(state.frame.aspect);
-  inst.setBackground(null);
-  if (!state.style.bg.transparent && state.style.bg.c?.[0]) {
-    inst.setFadeColor(state.style.bg.c[0]);
-  }
-  inst.setRenderSize(Math.max(1, W), Math.max(1, H));
-  inst.setDefinition(def);
+  const cached = surfaceInstCache.get(inst);
+  const rw = Math.max(1, W);
+  const rh = Math.max(1, H);
+  const fadeColor = !state.style.bg.transparent && state.style.bg.c?.[0] ? state.style.bg.c[0] : null;
   const imagePool = getMediaImagePool(state.media);
-  if (def.layout?.type === 'universe') {
-    inst.setUniLayers(buildUniTargets(def, imagePool));
-  } else {
-    inst.setUniLayers([]);
-  }
+  const uniKey = def.layout?.type === 'universe' ? `${defKey}|${imagePool.join(',')}` : '';
   const backMode = state.style.card.back;
-  inst.setBackColor(backMode === 'solid' ? state.style.card.backColor : null);
-  inst.setBackContent(
-    backMode === 'same' || backMode === 'inverted'
-      ? makeAlignContentFn(state.media, { border: state.style.card.border, backMode })
-      : null,
-  );
-  inst.setContent(makeAlignContentFn(state.media, { border: state.style.card.border }));
+  const backColor = backMode === 'solid' ? state.style.card.backColor : null;
+  const hasVideo = (state.media?.images ?? []).some(m => m.kind === 'video');
+  const contentKey = hasVideo
+    ? ''
+    : JSON.stringify([
+        (state.media?.images ?? []).map(m => m.id),
+        state.media?.pins ?? null,
+        backMode,
+        state.style.card.border,
+      ]);
+
+  if (!cached || cached.aspect !== state.frame.aspect) {
+    inst.setFormat(state.frame.aspect);
+  }
+  if (!cached) {
+    inst.setBackground(null);
+  }
+  if (fadeColor && (!cached || cached.fadeColor !== fadeColor)) {
+    inst.setFadeColor(fadeColor);
+  }
+  if (!cached || cached.w !== rw || cached.h !== rh) {
+    inst.setRenderSize(rw, rh);
+  }
+  if (!cached || timeDependentDef || cached.defKey !== defKey) {
+    inst.setDefinition(def);
+  }
+  if (!cached || timeDependentDef || cached.uniKey !== uniKey) {
+    if (def.layout?.type === 'universe') {
+      inst.setUniLayers(buildUniTargets(def, imagePool));
+    } else {
+      inst.setUniLayers([]);
+    }
+  }
+  if (!cached || cached.backColor !== backColor) {
+    inst.setBackColor(backColor);
+  }
+  if (!cached || hasVideo || cached.contentKey !== contentKey) {
+    inst.setBackContent(
+      backMode === 'same' || backMode === 'inverted'
+        ? makeAlignContentFn(state.media, { border: state.style.card.border, backMode })
+        : null,
+    );
+    inst.setContent(makeAlignContentFn(state.media, { border: state.style.card.border }));
+  }
+
+  surfaceInstCache.set(inst, {
+    aspect: state.frame.aspect,
+    fadeColor,
+    w: rw,
+    h: rh,
+    defKey,
+    def,
+    uniKey,
+    backColor,
+    contentKey,
+  });
+
   inst.renderAt(localTime);
+  const isLightBg = !state.style.bg.transparent && isHexLight(state.style.bg.c?.[0]);
   const baseOut =
     def.layout?.type === 'universe'
-      ? compositeSolarOutput(inst, def, W, H, imagePool)
+      ? compositeSolarOutput(inst, def, W, H, imagePool, isLightBg)
       : inst.canvas;
   if (isThumb) {
     if (!thumbStyledCanvas) thumbStyledCanvas = document.createElement('canvas');

@@ -28,6 +28,7 @@ import { syncAudioPlayback, applyAudioBeatReact } from '../../media/audio';
 import { applyShotKeyframes } from '../../engine/keyframes';
 import { evalCameraStops } from '../../engine/layerAnimators';
 import { renderShotLayers } from '../../engine/kineticLayerRenderer';
+import { splitGpuShaderLayers } from '../../render/shaderPipeline';
 import { syncProceduralSfx } from '../../media/sfxEngine';
 import { addFiles } from '../../media/ingest';
 import { toast } from '../../state/toastStore';
@@ -126,7 +127,6 @@ export function StageCanvas() {
 
     let renderer: Renderer | null = null;
     const textRenderer = new TextAnimationRenderer();
-    let labelCanvas: HTMLCanvasElement | null = null;
     let contextLost = false;
     let force = true;
     let lastT = Number.NaN;
@@ -138,7 +138,9 @@ export function StageCanvas() {
 
     const create = () => {
       try {
-        renderer = new Renderer(canvas);
+        // preserveDrawingBuffer is required on the onscreen #canvas because Copy PNG
+        // and Save Project Thumbnail read `#canvas` outside the RAF turn on click.
+        renderer = new Renderer(canvas, { preserveDrawingBuffer: true });
         renderer.onInvalidate = () => { force = true; };
         setError(null);
       } catch (e) {
@@ -179,7 +181,31 @@ export function StageCanvas() {
       if (s.playing !== prev.playing) setVideosPlaying(s.playing);
     });
 
+    // Track canvas CSS dimensions via ResizeObserver instead of polling getBoundingClientRect() every frame
+    let cssW = Math.max(1, Math.round(canvas.getBoundingClientRect().width));
+    let cssH = Math.max(1, Math.round(canvas.getBoundingClientRect().height));
+    const syncSize = (w: number, h: number) => {
+      const nw = Math.max(1, Math.round(w));
+      const nh = Math.max(1, Math.round(h));
+      if (nw !== cssW || nh !== cssH) {
+        cssW = nw;
+        cssH = nh;
+        force = true;
+      }
+    };
+    const resizeObserver = typeof ResizeObserver !== 'undefined'
+      ? new ResizeObserver((entries) => {
+          const entry = entries[0];
+          if (entry) syncSize(entry.contentRect.width, entry.contentRect.height);
+        })
+      : null;
+    resizeObserver?.observe(canvas);
+
     const loop = (now: number) => {
+      if (document.hidden) {
+        raf = 0;
+        return;
+      }
       raf = requestAnimationFrame(loop);
 
       const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
@@ -188,10 +214,9 @@ export function StageCanvas() {
       if (useClock.getState().playing) useClock.getState().advance(dt);
       const t = useClock.getState().t;
 
-      const rect = canvas.getBoundingClientRect();
       const dpr = Math.min(window.devicePixelRatio || 1, MAX_DPR);
-      const pw = Math.max(1, Math.round(rect.width * dpr));
-      const ph = Math.max(1, Math.round(rect.height * dpr));
+      const pw = Math.max(1, Math.round(cssW * dpr));
+      const ph = Math.max(1, Math.round(cssH * dpr));
       if (canvas.width !== pw || canvas.height !== ph) {
         canvas.width = pw; // resizing clears the buffer...
         canvas.height = ph;
@@ -214,8 +239,6 @@ export function StageCanvas() {
 
       try {
         // buildFrame needs CSS pixels for layout; then we set device pixels on the descriptor
-        const cssW = Math.max(1, Math.round(rect.width));
-        const cssH = Math.max(1, Math.round(rect.height));
 
         const shots = store.state.shots;
         const isMultishot =
@@ -313,7 +336,7 @@ export function StageCanvas() {
 
         const draw = (textOverlay: HTMLCanvasElement | null) => {
           if (renderer && !contextLost) {
-            syncLabels({ state: primaryState, logos, labelCanvas, renderer, textOverlay }, pw, ph, primaryTime);
+            syncLabels({ state: primaryState, logos, renderer, textOverlay }, pw, ph, primaryTime);
             if (toDesc && resolved?.transition && incomingState && resolved.incoming) {
               const tr = resolved.transition.transition;
               if (tr.kind === 'morph') {
@@ -353,17 +376,27 @@ export function StageCanvas() {
               renderer.render(desc, null, primaryLayer);
             }
             if (primaryShot?.layers && primaryShot.layers.some(l => l.visible)) {
-              const composited = renderShotLayers(
+              const { gpuPasses, remainingLayers } = splitGpuShaderLayers(
                 primaryShot.layers,
-                renderer.canvas,
-                pw,
-                ph,
                 primaryTime,
                 primaryDuration,
-                primaryState.media.images,
               );
-              if (composited) {
-                renderer.drawFullCanvasOverlay(composited, pw, ph);
+              if (gpuPasses.length > 0) {
+                renderer.applyGpuEffects(gpuPasses, pw, ph);
+              }
+              if (remainingLayers.length > 0) {
+                const composited = renderShotLayers(
+                  remainingLayers,
+                  renderer.canvas,
+                  pw,
+                  ph,
+                  primaryTime,
+                  primaryDuration,
+                  primaryState.media.images,
+                );
+                if (composited) {
+                  renderer.drawFullCanvasOverlay(composited, pw, ph);
+                }
               }
             }
           }
@@ -393,10 +426,27 @@ export function StageCanvas() {
       force = false;
       store.clearDirty();
     };
-    raf = requestAnimationFrame(loop);
+    const onVisibility = () => {
+      if (document.hidden) {
+        if (raf) {
+          cancelAnimationFrame(raf);
+          raf = 0;
+        }
+      } else if (!raf) {
+        last = performance.now();
+        force = true;
+        raf = requestAnimationFrame(loop);
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    if (!document.hidden) {
+      raf = requestAnimationFrame(loop);
+    }
 
     return () => {
-      cancelAnimationFrame(raf);
+      if (raf) cancelAnimationFrame(raf);
+      document.removeEventListener('visibilitychange', onVisibility);
+      resizeObserver?.disconnect();
       canvas.removeEventListener('webglcontextlost', onLost);
       canvas.removeEventListener('webglcontextrestored', onRestored);
       unsubClock();

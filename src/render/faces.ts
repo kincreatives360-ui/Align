@@ -89,6 +89,10 @@ function supportsFilter(): boolean {
   return filterSupport;
 }
 
+/** Reusable scratch canvases for the three half-res blur layers (avoids per-call canvas churn). */
+let blurScratch: HTMLCanvasElement[] | null = null;
+let safariSmallScratch: HTMLCanvasElement | null = null;
+
 /**
  * The three blurred copies of a painted face, at half resolution (they are
  * blurry anyway, so the memory is better spent elsewhere).
@@ -99,12 +103,19 @@ export function faceLayers(base: HTMLCanvasElement): HTMLCanvasElement[] {
   const long = Math.max(w, h);
   const filter = supportsFilter();
 
-  return BLUR.map(fraction => {
-    const c = document.createElement('canvas');
-    c.width = w;
-    c.height = h;
+  if (!blurScratch) {
+    blurScratch = BLUR.map(() => document.createElement('canvas'));
+  }
+
+  return BLUR.map((fraction, idx) => {
+    const c = blurScratch![idx];
+    if (c.width !== w || c.height !== h) {
+      c.width = w;
+      c.height = h;
+    }
     const g = c.getContext('2d');
     if (!g) return c;
+    g.clearRect(0, 0, w, h);
     const r = fraction * long;
     g.imageSmoothingQuality = 'high';
 
@@ -117,14 +128,19 @@ export function faceLayers(base: HTMLCanvasElement): HTMLCanvasElement[] {
     } else {
       // Safari fallback: shrink then stretch back up.
       const k = Math.max(2, Math.round(r));
-      const small = document.createElement('canvas');
-      small.width = Math.max(2, Math.round(w / k));
-      small.height = Math.max(2, Math.round(h / k));
-      const sg = small.getContext('2d');
+      const sw = Math.max(2, Math.round(w / k));
+      const sh = Math.max(2, Math.round(h / k));
+      if (!safariSmallScratch) safariSmallScratch = document.createElement('canvas');
+      if (safariSmallScratch.width !== sw || safariSmallScratch.height !== sh) {
+        safariSmallScratch.width = sw;
+        safariSmallScratch.height = sh;
+      }
+      const sg = safariSmallScratch.getContext('2d');
       if (sg) {
+        sg.clearRect(0, 0, sw, sh);
         sg.imageSmoothingQuality = 'high';
-        sg.drawImage(base, 0, 0, small.width, small.height);
-        g.drawImage(small, 0, 0, w, h);
+        sg.drawImage(base, 0, 0, sw, sh);
+        g.drawImage(safariSmallScratch, 0, 0, w, h);
       }
     }
     return c;

@@ -78,12 +78,22 @@ function getWebGLRenderer(w: number, h: number): THREE.WebGLRenderer | null {
         alpha: true,
         antialias: true,
         premultipliedAlpha: false,
-        preserveDrawingBuffer: true,
+        preserveDrawingBuffer: false,
       });
       glRenderer.setPixelRatio(1);
       glRenderer.setClearColor(0x000000, 0);
       glWidth = rw;
       glHeight = rh;
+      canvas.addEventListener('webglcontextlost', (e) => {
+        e.preventDefault();
+        texCache.clear();
+        swashMatPool.length = 0;
+        deformMatPool.length = 0;
+        gridGeoPool.clear();
+        glRenderer = null;
+        glWidth = 0;
+        glHeight = 0;
+      });
     } catch {
       glFailed = true;
       return null;
@@ -217,29 +227,106 @@ interface SwashMatOpts {
   depthWrite?: boolean;
 }
 
-function makeSwashMaterial(opts: SwashMatOpts): THREE.ShaderMaterial {
-  return new THREE.ShaderMaterial({
-    vertexShader: SWASH_VERT,
-    fragmentShader: SWASH_FRAG,
-    side: opts.side ?? THREE.DoubleSide,
-    transparent: opts.transparent ?? true,
-    depthWrite: opts.depthWrite ?? !(opts.transparent ?? true),
-    uniforms: {
-      uMap: { value: opts.map },
-      uUvOffset: { value: new THREE.Vector2(opts.uvOffset?.[0] ?? 0, opts.uvOffset?.[1] ?? 0) },
-      uUvScale: { value: new THREE.Vector2(opts.uvScale?.[0] ?? 1, opts.uvScale?.[1] ?? 1) },
-      uBackAlpha: { value: opts.backAlpha ?? 1.0 },
-      uBackDim: { value: opts.backDim ?? 0.0 },
-      uDepthTint: { value: opts.depthTint ?? 0.0 },
-      uDepthTintCol: { value: opts.depthTintCol ?? new THREE.Vector3(0, 0, 0) },
-      uZNear: { value: opts.zNear ?? -2.5 },
-      uZFar: { value: opts.zFar ?? -6.0 },
-      uShade: { value: opts.shade ?? 0.0 },
-      uLightDir: { value: opts.lightDir ?? new THREE.Vector3(0.35046, 0.45059, 0.82107) },
-      uShadeBias: { value: opts.shadeBias ?? 0.62 },
-      uShadeGain: { value: opts.shadeGain ?? 0.72 },
-    },
+// Reusable per-frame pools to avoid allocating/destroying GPU buffers & materials at 60fps
+const swashMatPool: THREE.ShaderMaterial[] = [];
+let swashMatCursor = 0;
+const deformMatPool: THREE.MeshBasicMaterial[] = [];
+let deformMatCursor = 0;
+const gridGeoPool = new Map<string, { list: THREE.BufferGeometry[]; cursor: number }>();
+
+const shared3DScene = new THREE.Scene();
+const shared3DRoot = new THREE.Group();
+shared3DRoot.rotation.order = 'ZXY';
+shared3DScene.add(shared3DRoot);
+const shared3DCamera = new THREE.PerspectiveCamera(45, 1, 0.05, 100);
+
+const sharedDeformScene = new THREE.Scene();
+const sharedDeformCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, -100, 100);
+sharedDeformCamera.position.set(0, 0, 10);
+
+function beginFramePools(): void {
+  swashMatCursor = 0;
+  deformMatCursor = 0;
+  gridGeoPool.forEach((bucket) => {
+    bucket.cursor = 0;
   });
+}
+
+function makeSwashMaterial(opts: SwashMatOpts): THREE.ShaderMaterial {
+  const transparent = opts.transparent ?? true;
+  const depthWrite = opts.depthWrite ?? !transparent;
+  const side = opts.side ?? THREE.DoubleSide;
+  const uvOffX = opts.uvOffset?.[0] ?? 0;
+  const uvOffY = opts.uvOffset?.[1] ?? 0;
+  const uvScX = opts.uvScale?.[0] ?? 1;
+  const uvScY = opts.uvScale?.[1] ?? 1;
+  const dc = opts.depthTintCol;
+  const ld = opts.lightDir;
+
+  let mat = swashMatPool[swashMatCursor++];
+  if (!mat) {
+    mat = new THREE.ShaderMaterial({
+      vertexShader: SWASH_VERT,
+      fragmentShader: SWASH_FRAG,
+      side,
+      transparent,
+      depthWrite,
+      uniforms: {
+        uMap: { value: opts.map },
+        uUvOffset: { value: new THREE.Vector2(uvOffX, uvOffY) },
+        uUvScale: { value: new THREE.Vector2(uvScX, uvScY) },
+        uBackAlpha: { value: opts.backAlpha ?? 1.0 },
+        uBackDim: { value: opts.backDim ?? 0.0 },
+        uDepthTint: { value: opts.depthTint ?? 0.0 },
+        uDepthTintCol: { value: new THREE.Vector3(dc ? dc.x : 0, dc ? dc.y : 0, dc ? dc.z : 0) },
+        uZNear: { value: opts.zNear ?? -2.5 },
+        uZFar: { value: opts.zFar ?? -6.0 },
+        uShade: { value: opts.shade ?? 0.0 },
+        uLightDir: { value: new THREE.Vector3(ld ? ld.x : 0.35046, ld ? ld.y : 0.45059, ld ? ld.z : 0.82107) },
+        uShadeBias: { value: opts.shadeBias ?? 0.62 },
+        uShadeGain: { value: opts.shadeGain ?? 0.72 },
+      },
+    });
+    (mat as unknown as { __pooled?: boolean }).__pooled = true;
+    swashMatPool.push(mat);
+    return mat;
+  }
+
+  mat.side = side;
+  mat.transparent = transparent;
+  mat.depthWrite = depthWrite;
+  mat.uniforms.uMap.value = opts.map;
+  (mat.uniforms.uUvOffset.value as THREE.Vector2).set(uvOffX, uvOffY);
+  (mat.uniforms.uUvScale.value as THREE.Vector2).set(uvScX, uvScY);
+  mat.uniforms.uBackAlpha.value = opts.backAlpha ?? 1.0;
+  mat.uniforms.uBackDim.value = opts.backDim ?? 0.0;
+  mat.uniforms.uDepthTint.value = opts.depthTint ?? 0.0;
+  (mat.uniforms.uDepthTintCol.value as THREE.Vector3).set(dc ? dc.x : 0, dc ? dc.y : 0, dc ? dc.z : 0);
+  mat.uniforms.uZNear.value = opts.zNear ?? -2.5;
+  mat.uniforms.uZFar.value = opts.zFar ?? -6.0;
+  mat.uniforms.uShade.value = opts.shade ?? 0.0;
+  (mat.uniforms.uLightDir.value as THREE.Vector3).set(ld ? ld.x : 0.35046, ld ? ld.y : 0.45059, ld ? ld.z : 0.82107);
+  mat.uniforms.uShadeBias.value = opts.shadeBias ?? 0.62;
+  mat.uniforms.uShadeGain.value = opts.shadeGain ?? 0.72;
+  return mat;
+}
+
+function acquireDeformMaterial(tex: THREE.Texture): THREE.MeshBasicMaterial {
+  let mat = deformMatPool[deformMatCursor++];
+  if (!mat) {
+    mat = new THREE.MeshBasicMaterial({
+      map: tex,
+      transparent: true,
+      depthTest: false,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    (mat as unknown as { __pooled?: boolean }).__pooled = true;
+    deformMatPool.push(mat);
+    return mat;
+  }
+  mat.map = tex;
+  return mat;
 }
 
 function drawTextStripTexture(
@@ -401,14 +488,41 @@ function drawTextStripTexture(
   );
 }
 
-// Build parametric UV grid BufferGeometry
+// Build or reuse a pooled parametric UV grid BufferGeometry (updates positions in-place)
 function buildParametricGrid(
   segU: number,
   segV: number,
   evalPos: (u: number, v: number) => [number, number, number],
 ): THREE.BufferGeometry {
+  const key = `${segU}x${segV}`;
+  let bucket = gridGeoPool.get(key);
+  if (!bucket) {
+    bucket = { list: [], cursor: 0 };
+    gridGeoPool.set(key, bucket);
+  }
   const cols = segU + 1;
   const rows = segV + 1;
+
+  let geo = bucket.list[bucket.cursor++];
+  if (geo) {
+    const posAttr = geo.getAttribute('position') as THREE.BufferAttribute;
+    const positions = posAttr.array as Float32Array;
+    let pIdx = 0;
+    for (let j = 0; j < rows; j++) {
+      const v = j / segV;
+      for (let i = 0; i < cols; i++) {
+        const u = i / segU;
+        const [x, y, z] = evalPos(u, v);
+        positions[pIdx++] = x;
+        positions[pIdx++] = y;
+        positions[pIdx++] = z;
+      }
+    }
+    posAttr.needsUpdate = true;
+    geo.computeVertexNormals();
+    return geo;
+  }
+
   const positions = new Float32Array(cols * rows * 3);
   const uvs = new Float32Array(cols * rows * 2);
   let pIdx = 0;
@@ -435,11 +549,15 @@ function buildParametricGrid(
       indices.push(a, b, d, a, d, c);
     }
   }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geo = new THREE.BufferGeometry();
+  const posAttr = new THREE.BufferAttribute(positions, 3);
+  posAttr.setUsage(THREE.DynamicDrawUsage);
+  geo.setAttribute('position', posAttr);
   geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
   geo.setIndex(indices);
   geo.computeVertexNormals();
+  (geo as unknown as { __pooled?: boolean }).__pooled = true;
+  bucket.list.push(geo);
   return geo;
 }
 
@@ -482,19 +600,23 @@ export function renderSwash3DWebGL(
   const cleanText = rawLines[0] || 'KINETIC';
   const multiText = rawLines.length >= 2 ? rawLines.join('\n') : `${cleanText}\nTYPE\nMOTION`;
 
+  beginFramePools();
   const fov = 5 + 55 * perspective;
   const aspect = w / Math.max(1, h);
-  const camera = new THREE.PerspectiveCamera(fov, aspect, 0.05, 100);
+  const camera = shared3DCamera;
+  camera.fov = fov;
+  camera.aspect = aspect;
+  camera.updateProjectionMatrix();
   const camDist = 2.4 / Math.tan((fov * Math.PI) / 360);
   camera.position.set(0, 0, camDist);
   camera.lookAt(0, 0, 0);
 
-  const scene = new THREE.Scene();
-  const root = new THREE.Group();
+  const scene = shared3DScene;
+  const root = shared3DRoot;
+  root.clear();
   // Exact Swash ZXY Euler order: Rz * Rx * Ry
   root.rotation.order = 'ZXY';
   root.rotation.set(tiltX, tiltY, tiltZ);
-  scene.add(root);
 
   const disposables: Array<{ dispose: () => void }> = [];
   const zNear = -camDist + 1.4;
@@ -1246,8 +1368,10 @@ export function renderSwash3DWebGL(
   ctx.drawImage(renderer.domElement, -w / 2, -h / 2, w, h);
   ctx.restore();
 
-  // Dispose per-frame geometries & materials (textures remain cached)
-  for (const d of disposables) d.dispose();
+  // Dispose only non-pooled per-frame geometries/materials (pooled grids, materials & textures remain cached)
+  for (const d of disposables) {
+    if (!(d as { __pooled?: boolean }).__pooled) d.dispose();
+  }
   return true;
 }
 
@@ -1423,10 +1547,15 @@ export function renderSwashDeformWebGL(
     return [px, py];
   };
 
-  const camera = new THREE.OrthographicCamera(-w / 2, w / 2, h / 2, -h / 2, -100, 100);
-  camera.position.set(0, 0, 10);
-  const scene = new THREE.Scene();
-  const disposables: Array<{ dispose: () => void }> = [];
+  beginFramePools();
+  const camera = sharedDeformCamera;
+  camera.left = -w / 2;
+  camera.right = w / 2;
+  camera.top = h / 2;
+  camera.bottom = -h / 2;
+  camera.updateProjectionMatrix();
+  const scene = sharedDeformScene;
+  scene.clear();
 
   const padBox = fontSize * 0.22;
   for (const g of glyphs) {
@@ -1456,23 +1585,14 @@ export function renderSwashDeformWebGL(
       const [wx, wy] = warpPoint(g.cx + lx, g.cy + ly, g, m);
       return [wx, wy, 0];
     });
-    const mat = new THREE.MeshBasicMaterial({
-      map: tex,
-      transparent: true,
-      depthTest: false,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-    });
+    const mat = acquireDeformMaterial(tex);
     const mesh = new THREE.Mesh(geo, mat);
     scene.add(mesh);
-    disposables.push(geo, mat);
   }
 
   renderer.render(scene, camera);
   ctx.save();
   ctx.drawImage(renderer.domElement, -w / 2, -h / 2, w, h);
   ctx.restore();
-
-  for (const d of disposables) d.dispose();
   return true;
 }

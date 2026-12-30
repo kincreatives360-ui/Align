@@ -1,4 +1,6 @@
-import type { ParamValue, ShaderRegion } from '../state/types';
+import type { ParamValue, ShaderRegion, ShotLayer } from '../state/types';
+import type { GpuFxPass } from './Renderer';
+import { GPU_FX_ID } from './shaders/fx.glsl';
 
 export interface ShaderDef {
   id: string;
@@ -82,7 +84,7 @@ export const SHADER_RECIPES: ShaderRecipeDef[] = [
   { id: 'thermal-camera', name: 'Thermal Camera', stack: [{ shaderId: 'gradient-map', intensity: 1.0 }, { shaderId: 'blur', intensity: 0.2 }, { shaderId: 'vignette', intensity: 0.5 }] },
   { id: 'bad-signal', name: 'Bad Signal', stack: [{ shaderId: 'vhs', intensity: 0.8 }, { shaderId: 'glitch', intensity: 0.65 }, { shaderId: 'chromatic', intensity: 0.5 }] },
   { id: 'star-burst', name: 'Star Burst', stack: [{ shaderId: 'star-glow', intensity: 0.85 }, { shaderId: 'bloom', intensity: 0.5 }] },
-  { id: 'line-halftone', name: 'Line Halftone', stack: [{ shaderId: 'halftone', intensity: 0.85 }, { shaderId: 'contrast', intensity: 0.3 }].filter(s => SHADER_CATALOG.some(d => d.id === s.shaderId)) },
+  { id: 'line-halftone', name: 'Line Halftone', stack: [{ shaderId: 'halftone', intensity: 0.85 }, { shaderId: 'adjust', intensity: 0.3 }] },
   { id: 'cotton-halftone', name: 'Cotton Halftone', stack: [{ shaderId: 'halftone', intensity: 0.7 }, { shaderId: 'paper-texture', intensity: 0.5 }] },
   { id: 'cyberpunk', name: 'Cyberpunk', stack: [{ shaderId: 'chromatic', intensity: 0.75 }, { shaderId: 'bloom', intensity: 0.7 }, { shaderId: 'crt', intensity: 0.45 }] },
   { id: 'led-dots', name: 'LED Dots', stack: [{ shaderId: 'pixelate', intensity: 0.65 }, { shaderId: 'halftone', intensity: 0.7 }, { shaderId: 'bloom', intensity: 0.4 }] },
@@ -125,7 +127,7 @@ function ensureWork(w: number, h: number): CanvasRenderingContext2D | null {
   if (typeof document === 'undefined') return null;
   if (!workCanvas) {
     workCanvas = document.createElement('canvas');
-    workCtx = workCanvas.getContext('2d');
+    workCtx = workCanvas.getContext('2d', { willReadFrequently: true });
   }
   if (!workCtx) return null;
   if (workCanvas.width !== w || workCanvas.height !== h) {
@@ -611,4 +613,70 @@ export function applyShaderLayerToCanvas(
   if (hasSubRegion) {
     ctx.restore();
   }
+}
+
+/**
+ * Partition active visible shot layers into leading GPU-accelerated shader passes
+ * and any remaining 2D layers (text/shape/media/vector or `glyph-dither`).
+ * When `remainingLayers` is empty, the entire shot layer stack runs 100% on the GPU
+ * with zero GPU -> CPU -> GPU round-trip.
+ */
+export function splitGpuShaderLayers(
+  layers: ShotLayer[] | undefined,
+  localTime: number,
+  duration: number,
+): { gpuPasses: GpuFxPass[]; remainingLayers: ShotLayer[] } {
+  if (!layers || layers.length === 0) return { gpuPasses: [], remainingLayers: [] };
+  const normT = duration > 0 ? (localTime % duration) / duration : 0;
+  const active = layers.filter(l => l.visible && normT >= l.start && normT <= l.end);
+  if (active.length === 0) return { gpuPasses: [], remainingLayers: [] };
+
+  const gpuPasses: GpuFxPass[] = [];
+  let splitIdx = active.length;
+
+  for (let i = 0; i < active.length; i++) {
+    const layer = active[i];
+    if (layer.kind !== 'style' && layer.kind !== 'shader') {
+      splitIdx = i;
+      break;
+    }
+    const stack = Array.isArray(layer.styles)
+      ? layer.styles
+      : layer.shader
+        ? [layer.shader]
+        : [];
+    const layerPasses: GpuFxPass[] = [];
+    let allGpu = true;
+    for (const entry of stack) {
+      if ((entry as { isLookSection?: boolean }).isLookSection || entry.id.startsWith('v-')) continue;
+      const steps = entry.isRecipe
+        ? (SHADER_RECIPES.find(r => r.id === entry.id)?.stack ?? [{ shaderId: 'grain', intensity: 0.5 }])
+        : [{ shaderId: entry.id, intensity: 1 }];
+      for (const step of steps) {
+        const effectId = GPU_FX_ID[step.shaderId];
+        if (!effectId) {
+          allGpu = false;
+          break;
+        }
+        layerPasses.push({
+          effectId,
+          intensity: step.intensity * entry.intensity,
+          time: localTime * (entry.speed || 1),
+          opacity: Math.max(0, Math.min(1, layer.opacity)),
+          region: layer.shader?.region,
+        });
+      }
+      if (!allGpu) break;
+    }
+    if (!allGpu) {
+      splitIdx = i;
+      break;
+    }
+    gpuPasses.push(...layerPasses);
+  }
+
+  return {
+    gpuPasses,
+    remainingLayers: active.slice(splitIdx),
+  };
 }

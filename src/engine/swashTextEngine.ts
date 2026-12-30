@@ -1,7 +1,24 @@
 import type { AnimatorEasing, ParamValue, ShotLayer } from '../state/types';
 import { byTextPresetId } from '../templates/textPresets';
 import { evalAnimatorEasing, evalUnitAnimators } from './layerAnimators';
-import { renderSwash3DWebGL, renderSwashDeformWebGL } from './swash3dRenderer';
+
+type Swash3DModule = typeof import('./swash3dRenderer');
+let swash3dMod: Swash3DModule | null = null;
+let swash3dLoading: Promise<void> | null = null;
+
+function getSwash3DModule(): Swash3DModule | null {
+  if (swash3dMod) return swash3dMod;
+  if (!swash3dLoading) {
+    swash3dLoading = import('./swash3dRenderer')
+      .then((mod) => {
+        swash3dMod = mod;
+      })
+      .catch(() => {
+        swash3dLoading = null;
+      });
+  }
+  return null;
+}
 
 const SCRAMBLE_UPPER = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
 const SCRAMBLE_LOWER = 'abcdefghijklmnopqrstuvwxyz0123456789';
@@ -3434,7 +3451,8 @@ function render3DPreset(
   params: Record<string, ParamValue> | undefined,
 ): void {
   // Primary: true Three.js WebGL 3D textured/shaded mesh renderer matching Swash 3D GIFs
-  if (renderSwash3DWebGL(ctx, presetId, text, fontSize, fontFamily, weight, color, w, h, t, params)) {
+  const sw3d = getSwash3DModule();
+  if (sw3d?.renderSwash3DWebGL(ctx, presetId, text, fontSize, fontFamily, weight, color, w, h, t, params)) {
     return;
   }
   const speed = getParamNum(params, 'speed', 0.22);
@@ -5120,7 +5138,8 @@ export function renderSwashTextLayer(
 
   // 6b. Swash Deform (8 exact ktWarpOne WebGL vertex-warped presets)
   if (preset?.category === 'deform' && presetId) {
-    if (renderSwashDeformWebGL(ctx, presetId, text, fontSize, fontFamily, weight, baseColor, w, h, localTime, params)) {
+    const sw3d = getSwash3DModule();
+    if (sw3d?.renderSwashDeformWebGL(ctx, presetId, text, fontSize, fontFamily, weight, baseColor, w, h, localTime, params)) {
       return true;
     }
   }

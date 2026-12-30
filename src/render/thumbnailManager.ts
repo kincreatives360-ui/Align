@@ -26,16 +26,27 @@ interface RegisteredCard {
   visible: boolean;
 }
 
-let offscreenCanvas: HTMLCanvasElement | null = null;
 let thumbRenderer: Renderer | null = null;
 
 function getThumbRenderer(): Renderer | null {
+  if (thumbRenderer && thumbRenderer.gl.isContextLost()) {
+    thumbRenderer.abandon();
+    thumbRenderer = null;
+  }
   if (!thumbRenderer && typeof document !== 'undefined') {
     try {
-      offscreenCanvas = document.createElement('canvas');
-      offscreenCanvas.width = THUMB_W;
-      offscreenCanvas.height = THUMB_H;
-      thumbRenderer = new Renderer(offscreenCanvas);
+      const canvas = document.createElement('canvas');
+      canvas.width = THUMB_W;
+      canvas.height = THUMB_H;
+      const r = new Renderer(canvas);
+      canvas.addEventListener('webglcontextlost', (e) => {
+        e.preventDefault();
+        if (thumbRenderer === r) {
+          r.abandon();
+          thumbRenderer = null;
+        }
+      });
+      thumbRenderer = r;
     } catch (e) {
       console.warn('Align: thumbnail WebGL renderer failed to initialize:', e);
       return null;
@@ -102,7 +113,7 @@ export function renderShotThumb(
     const layer = byId(shot.templateId).kind === 'surface'
       ? renderSurfaceFrame(shotState, localTime, w, h)
       : null;
-    renderer.snapshot(desc, stripCtx, layer);
+    renderer.blitTo2D(desc, stripCtx, layer);
     return stripCanvas.toDataURL('image/jpeg', 0.75);
   } catch {
     return null;
@@ -286,7 +297,7 @@ class ThumbnailQueue {
         // Triggered async load of Three.js or preset JSON; wait for onSurfaceTemplateLoaded
         return false;
       }
-      r.snapshot(desc, card.ctx, layer);
+      r.blitTo2D(desc, card.ctx, layer);
       if (timeOffset === undefined && typeof document !== 'undefined') {
         const snap = document.createElement('canvas');
         snap.width = THUMB_W;

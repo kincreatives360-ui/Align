@@ -20,6 +20,7 @@ import { applyShotKeyframes } from '../engine/keyframes';
 import { applyAudioBeatReact } from '../media/audio';
 import { evalCameraStops } from '../engine/layerAnimators';
 import { renderShotLayers } from '../engine/kineticLayerRenderer';
+import { splitGpuShaderLayers } from '../render/shaderPipeline';
 
 /**
  * Produce the file for the current export settings.
@@ -116,7 +117,7 @@ function makeAppLike(
     }
 
     const desc = buildFrame(primaryState, primaryTime, W, H, { resBoost: 1.15 });
-    syncLabels({ state: primaryState, logos, labelCanvas: null, renderer, textOverlay }, W, H, primaryTime);
+    syncLabels({ state: primaryState, logos, renderer, textOverlay }, W, H, primaryTime);
     const primaryLayer = byId(primaryState.templateId).kind === 'surface'
       ? renderSurfaceFrame(primaryState, primaryTime, W, H)
       : null;
@@ -182,17 +183,27 @@ function makeAppLike(
         renderer.render(desc, null, primaryLayer);
       }
       if (primaryShot?.layers && primaryShot.layers.some(l => l.visible)) {
-        const composited = renderShotLayers(
+        const { gpuPasses, remainingLayers } = splitGpuShaderLayers(
           primaryShot.layers,
-          renderer.canvas,
-          W,
-          H,
           primaryTime,
           primaryDur,
-          primaryState.media.images,
         );
-        if (composited) {
-          renderer.drawFullCanvasOverlay(composited, W, H);
+        if (gpuPasses.length > 0) {
+          renderer.applyGpuEffects(gpuPasses, W, H);
+        }
+        if (remainingLayers.length > 0) {
+          const composited = renderShotLayers(
+            remainingLayers,
+            renderer.canvas,
+            W,
+            H,
+            primaryTime,
+            primaryDur,
+            primaryState.media.images,
+          );
+          if (composited) {
+            renderer.drawFullCanvasOverlay(composited, W, H);
+          }
         }
       }
     },
@@ -401,7 +412,7 @@ export async function runExport(state: ProjectState): Promise<void> {
       useClock.getState().play();
       setVideosPlaying(true);
     }
-    renderer?.dispose();
+    renderer?.dispose(true);
     textRenderer.dispose();
   }
 }

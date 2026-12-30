@@ -179,12 +179,13 @@ import { drawKineticTitle } from './kineticText';
 interface SyncLabelsApp {
   state: ProjectState;
   logos: Map<string, HTMLImageElement>;
-  labelCanvas: HTMLCanvasElement | null;
+  labelCanvas?: HTMLCanvasElement | null;
   textOverlay?: HTMLCanvasElement | null;
   renderer: Renderer;
 }
 
 let labelKeyMap = new WeakMap<Renderer, string>();
+let labelCanvasMap = new WeakMap<Renderer, HTMLCanvasElement>();
 
 function luminance(rgb: number[]): number {
   return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
@@ -282,8 +283,11 @@ export function syncLabels(app: SyncLabelsApp, W: number, H: number, T = 0): voi
   if (key === prevKey && !app.textOverlay) return;
   labelKeyMap.set(app.renderer, key);
   
-  if (!app.labelCanvas) app.labelCanvas = document.createElement('canvas');
-  const c = app.labelCanvas;
+  let c = app.labelCanvas ?? labelCanvasMap.get(app.renderer);
+  if (!c) {
+    c = document.createElement('canvas');
+    labelCanvasMap.set(app.renderer, c);
+  }
   if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
   
   const x = c.getContext('2d')!;
@@ -474,4 +478,7 @@ export function syncLabels(app: SyncLabelsApp, W: number, H: number, T = 0): voi
   app.renderer.setLabels(c);
 }
 
-export const resetLabels = () => { labelKeyMap = new WeakMap<Renderer, string>(); }
+export const resetLabels = () => {
+  labelKeyMap = new WeakMap<Renderer, string>();
+  labelCanvasMap = new WeakMap<Renderer, HTMLCanvasElement>();
+};

@@ -14,6 +14,7 @@ export function renderSolarLayers(
   h: number,
   imagePool: string[] = DEFAULT_SOLAR_IMAGES,
   onImgLoad?: () => void,
+  isLightBg = false,
 ) {
   if (!backCanvas || !frontCanvas || w <= 0 || h <= 0) return;
   [backCanvas, frontCanvas].forEach((cv) => {
@@ -38,7 +39,7 @@ export function renderSolarLayers(
     onImgLoad ??
     (() => {
       if (def.layout?.type !== 'universe') return;
-      renderSolarLayers(comp, def, backCanvas, frontCanvas, w, h, imagePool);
+      renderSolarLayers(comp, def, backCanvas, frontCanvas, w, h, imagePool, undefined, isLightBg);
     });
 
   const sorted = out.slice().sort((a, b) => a.z - b.z);
@@ -56,19 +57,19 @@ export function renderSolarLayers(
     if (backCtx && backAlpha > 0.01) {
       if (useWarp) {
         const [hw, hh2] = estimateHalfBox(L, U);
-        uniWarp(backCtx, w, h, o, hw, hh2, (sc) => drawUniLayerItem(sc, L, cx, cy, U, backAlpha, reloadCb));
+        uniWarp(backCtx, w, h, o, hw, hh2, (sc) => drawUniLayerItem(sc, L, cx, cy, U, backAlpha, reloadCb, isLightBg));
       } else {
-        drawUniLayerItem(backCtx, L, cx, cy, U, backAlpha, reloadCb);
+        drawUniLayerItem(backCtx, L, cx, cy, U, backAlpha, reloadCb, isLightBg);
       }
     }
     if (frontCtx && frontAlpha > 0.01) {
       if (useWarp) {
         const [hw, hh2] = estimateHalfBox(L, U);
         uniWarp(frontCtx, w, h, o, hw, hh2, (sc) =>
-          drawUniLayerItem(sc, L, cx, cy, U, frontAlpha, reloadCb),
+          drawUniLayerItem(sc, L, cx, cy, U, frontAlpha, reloadCb, isLightBg),
         );
       } else {
-        drawUniLayerItem(frontCtx, L, cx, cy, U, frontAlpha, reloadCb);
+        drawUniLayerItem(frontCtx, L, cx, cy, U, frontAlpha, reloadCb, isLightBg);
       }
     }
   }

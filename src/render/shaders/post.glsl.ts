@@ -115,7 +115,7 @@ void main(){
   float sm = length(smear * uRes), dp = length(D * uRes);
   if (sm + dp > .75){
     bool smr = sm > .5;
-    int N = smr ? 32 : int(clamp(ceil(dp * .75), 3., 16.));
+    int N = smr ? (uRes.x * uRes.y > 2073600. ? 20 : 32) : int(clamp(ceil(dp * .75), 3., 16.));
     float fN = float(N), j = smr ? .5 : ign(gl_FragCoord.xy), j2 = hash12(gl_FragCoord.xy + 7.13);
     // each colour only sees about a third of the taps, so the blur covers that colour's tap spacing
     float l2 = lod + clamp(log2(max(sm * 3.2, dp * 2.) / fN), 0., 5.);

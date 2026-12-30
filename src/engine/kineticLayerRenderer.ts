@@ -711,7 +711,7 @@ export function renderShotLayers(
 
   if (!layerCanvas) {
     layerCanvas = document.createElement('canvas');
-    layerCtx = layerCanvas.getContext('2d');
+    layerCtx = layerCanvas.getContext('2d', { willReadFrequently: true });
   }
   if (!layerCtx) return null;
   if (layerCanvas.width !== w || layerCanvas.height !== h) {

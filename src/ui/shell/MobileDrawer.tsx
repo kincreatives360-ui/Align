@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { useUi } from '../../state/uiStore';
 import { TemplateBrowser } from '../panels/TemplateBrowser';
 import { MediaPanel } from '../panels/MediaPanel';
@@ -8,6 +9,25 @@ import { ControlsPanel } from '../panels/ControlsPanel';
 import { VisualPanel } from '../panels/VisualPanel';
 import { ExportPanel } from '../panels/ExportPanel';
 import { TransitionPanel } from '../panels/TransitionPanel';
+
+const MOBILE_QUERY = '(max-width: 860px)';
+
+function useIsMobileViewport(): boolean {
+  const [isMobile, setIsMobile] = useState(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia(MOBILE_QUERY).matches
+      : false,
+  );
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia(MOBILE_QUERY);
+    const onChange = (e: MediaQueryListEvent) => setIsMobile(e.matches);
+    setIsMobile(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+  return isMobile;
+}
 
 const TABS = [
   { id: 'templates', label: 'Templates' },
@@ -25,9 +45,12 @@ const TABS = [
  * replacing the two stacked sidebars so the canvas and timeline remain visible.
  */
 export function MobileDrawer() {
+  const isMobile = useIsMobileViewport();
   const mobileTab = useUi(s => s.mobileTab);
   const open = useUi(s => s.mobileDrawerOpen);
   const transitionShotId = useUi(s => s.transitionShotId);
+
+  if (!isMobile) return null;
 
   return (
     <section

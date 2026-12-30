@@ -60,6 +60,11 @@ function drawBuiltinShape(
   ctx.restore();
 }
 
+function isNearWhite(col: string): boolean {
+  const c = col.trim().toLowerCase();
+  return c === '#fff' || c === '#ffffff' || c === 'white' || c === 'rgb(255,255,255)' || c === 'rgb(255, 255, 255)';
+}
+
 export function drawUniLayerItem(
   ctx: CanvasRenderingContext2D,
   L: UniLayerSpec,
@@ -68,6 +73,7 @@ export function drawUniLayerItem(
   U: number,
   alpha: number,
   onImgLoad?: () => void,
+  isLightBg = false,
 ) {
   const opts = L.o || {};
   ctx.save();
@@ -79,7 +85,8 @@ export function drawUniLayerItem(
     const font = String(opts.font || 'Inter');
     const weight = String(opts.weight || '500');
     ctx.font = `${weight} ${px}px "${font}", Inter, sans-serif`;
-    ctx.fillStyle = String(opts.color || '#ffffff');
+    const rawColor = String(opts.color || '#ffffff');
+    ctx.fillStyle = isLightBg && isNearWhite(rawColor) ? '#111827' : rawColor;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     const lines = String(opts.text || 'Surface').split('\n');
@@ -109,10 +116,10 @@ export function drawUniLayerItem(
     const isGlass = opts.fill === 'glass';
     const gradCfg = opts.fillGrad as { g?: boolean; c1?: string; c2?: string } | undefined;
     if (isGlass) {
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+      ctx.fillStyle = isLightBg ? 'rgba(15, 23, 42, 0.08)' : 'rgba(255, 255, 255, 0.14)';
       ctx.fill();
       ctx.lineWidth = 1;
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+      ctx.strokeStyle = isLightBg ? 'rgba(15, 23, 42, 0.22)' : 'rgba(255, 255, 255, 0.35)';
       ctx.stroke();
     } else if (gradCfg?.g) {
       const g = ctx.createLinearGradient(x0, y0, x0 + pw, y0 + ph);
@@ -132,7 +139,8 @@ export function drawUniLayerItem(
       }
     }
 
-    ctx.fillStyle = String(opts.color || '#ffffff');
+    const rawTextCol = String(opts.color || '#ffffff');
+    ctx.fillStyle = isLightBg && isGlass && isNearWhite(rawTextCol) ? '#111827' : rawTextCol;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.fillText(text, x0 + padX + (hasIcon ? iconW + px * 0.45 : 0), cy + 0.5);

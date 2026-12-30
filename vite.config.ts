@@ -12,6 +12,10 @@ export default defineConfig({
         codeSplitting: {
           groups: [
             {
+              name: 'three',
+              test: /[/\\]node_modules[/\\]three[/\\]/,
+            },
+            {
               name: 'surface-catalog',
               test: /[/\\]src[/\\]templates[/\\]catalog[/\\]surfaceData/,
             },
